@@ -1,0 +1,357 @@
+{
+  "source_type": "DEMO_SYNTHETIC",
+  "snapshot_id": "cat_case2_demo_20261222_v1",
+  "captured_at": "2026-12-22T10:00:00+08:00",
+  "currency": "CNY",
+  "parts": [
+    {
+      "lcsc": "C900001",
+      "mpn": "DEMO-CAP-OLD",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "voltage_rating_v": "25",
+        "dielectric": "X7R",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "NRND",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900002",
+      "mpn": "DEMO-CAP-PARTIAL",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "dielectric": "X7R",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "NRND",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900003",
+      "mpn": "DEMO-FUSE-OLD",
+      "manufacturer": "DemoSemi",
+      "category": "fuse",
+      "footprint": "1206",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.5",
+        "width_mm": "1.6",
+        "pitch_mm": "3.2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.5"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "NRND",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/fuse"
+    },
+    {
+      "lcsc": "C900011",
+      "mpn": "DEMO-CAP-10V",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "voltage_rating_v": "10",
+        "dielectric": "X7R",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900012",
+      "mpn": "DEMO-CAP-Y5V",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "voltage_rating_v": "25",
+        "dielectric": "Y5V",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900013",
+      "mpn": "DEMO-CAP-ACTIVE",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "voltage_rating_v": "25",
+        "dielectric": "X7R",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900014",
+      "mpn": "DEMO-CAP-EOL",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "value_base": "1e-5",
+        "unit": "F",
+        "voltage_rating_v": "25",
+        "dielectric": "X7R",
+        "tolerance_pct": "10",
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.2"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "EOL",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.001"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/cap"
+    },
+    {
+      "lcsc": "C900015",
+      "mpn": "DEMO-FUSE-ACTIVE",
+      "manufacturer": "DemoSemi",
+      "category": "fuse",
+      "footprint": "1206",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.5",
+        "width_mm": "1.6",
+        "pitch_mm": "3.2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "1.5"
+      },
+      "library_tier": "basic",
+      "stock": 5000,
+      "moq": 1,
+      "mpq": 1,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.08"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/fuse"
+    }
+  ]
+}

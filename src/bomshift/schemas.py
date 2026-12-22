@@ -83,9 +83,25 @@ class Specs(Contract):
     esr_ohm: Nonnegative | None = None
     dcr_ohm: Nonnegative | None = None
     saturation_current_a: Positive | None = None
+    tempco_ppm: Nonnegative | None = None
+    dc_bias_retention_pct: Annotated[Nonnegative, Field(le=100)] | None = None
+    forward_voltage_v: Positive | None = None
+    junction_capacitance_pf: Nonnegative | None = None
+    supply_min_v: Nonnegative | None = None
+    supply_max_v: Positive | None = None
+    output_voltage_v: Positive | None = None
+    enable_polarity: Literal["HIGH", "LOW", "NONE"] | None = None
+    vih_min_v: Nonnegative | None = None
+    vil_max_v: Nonnegative | None = None
+    voh_min_v: Nonnegative | None = None
+    vol_max_v: Nonnegative | None = None
+    drive_current_a: Positive | None = None
 
     @model_validator(mode="after")
     def check_bounds(self) -> Self:
+        if self.supply_min_v is not None and self.supply_max_v is not None:
+            if self.supply_min_v > self.supply_max_v:
+                raise ValueError("供电范围反向")
         if self.temp_min_c is not None and self.temp_max_c is not None:
             if self.temp_min_c > self.temp_max_c:
                 raise ValueError("最低温度高于最高温度")
@@ -109,6 +125,9 @@ class ParsedSpecs(Specs):
 
 class NormalizedPart(Contract):
     designator: Text
+    source_line: PositiveCount | None = None
+    quantity: PositiveCount = 1
+    variant_id: Text | None = None
     ref_group: Text | None = None
     source_lcsc: Lcsc | None = None
     source_footprint: Text | None = None
@@ -146,6 +165,12 @@ class PriceTier(Contract):
     unit_price: Nonnegative
 
 
+class PadGeometry(Contract):
+    length_mm: Positive
+    width_mm: Positive
+    pitch_mm: Positive
+
+
 class CatalogPart(Contract):
     lcsc: Lcsc
     mpn: Text
@@ -154,6 +179,13 @@ class CatalogPart(Contract):
     footprint: Text | None = None
     pin_count: PositiveCount | None = None
     pin_map: dict[Text, Text] | None = None
+    pads: PadGeometry | None = None
+    default_mux: dict[Text, Text] | None = None
+    exposed_pad: Text | None = None
+    internal_shorts: tuple[tuple[Text, ...], ...] | None = None
+    pin1_mark: Text | None = None
+    tape_rotation_deg: Exact | None = None
+    tape_length_mm: Nonnegative | None = None
     specs: Specs
     library_tier: Literal["basic", "extended", "private_reel"] | None = None
     stock: Count | None = None
@@ -286,6 +318,16 @@ class DecisionEnvelope(Contract):
     designator: Text | None = None
     candidate_lcsc: Lcsc | None = None
     source_line: PositiveCount | None = None
+    variant_id: Text | None = None
+    snapshot_ids: tuple[Text, ...] = ()
+    snapshot_fingerprints: tuple[Text, ...] = ()
+    source_types: tuple[SourceType, ...] = ()
+    eval_clock: AwareDatetime | None = None
+    policy_id: Text | None = None
+    checked_gates: tuple[GateId, ...] = ()
+    field_provenance: dict[Text, FieldProvenance] = Field(default_factory=dict)
+    revision_cost_profile: RevisionCostProfile | None = None
+    eco_only: StrictBool = False
     rejected_gates: tuple[GateId, ...] = ()
     review_gates: tuple[GateId, ...] = ()
     insufficient_gates: tuple[GateId, ...] = ()

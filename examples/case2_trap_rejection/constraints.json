@@ -1,0 +1,57 @@
+{
+  "boards": 5,
+  "eval_clock": "2026-12-23T10:00:00+08:00",
+  "sites": {
+    "C1": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C2": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C3": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C4": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C5": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C6": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C7": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C8": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C9": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C10": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C11": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "C12": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true
+    },
+    "F1": {
+      "bottom_copper_verified": true
+    }
+  }
+}

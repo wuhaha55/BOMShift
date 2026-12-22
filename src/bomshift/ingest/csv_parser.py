@@ -1,0 +1,151 @@
+"""模式 B CSV。每个位号独立输出，坏行隔离，重复位号的所有出现位置均失效。"""
+
+import csv
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from pydantic import Field
+
+from bomshift.normalize.units import UnitParseError, normalize_footprint, parse_specs
+from bomshift.schemas import Contract, DecisionEnvelope, NormalizedPart, ParsedSpecs, Verdict
+
+
+class ParsedBom(Contract):
+    parts: tuple[NormalizedPart, ...]
+    issues: tuple[DecisionEnvelope, ...]
+    # 坏行仍是配对组的成员，避免另一半被误放行。
+    group_members: tuple[tuple[str | None, str, str], ...] = Field(default_factory=tuple)
+
+
+_COLUMNS = {
+    "ref": ("designator", "reference", "refdes", "位号", "元件位号"),
+    "value": ("value", "comment", "值", "参数", "规格", "元件值", "注释"),
+    "package": ("footprint", "package", "封装", "封装名称"),
+    "lcsc": ("lcscpart#", "lcscpartnumber", "lcsc", "立创编号", "立创料号", "嘉立创料号", "立创商城编号"),
+    "qty": ("quantity", "qty", "数量", "用量"),
+    "dnp": ("dnp", "不贴装", "不装", "不焊接"),
+    "populate": ("populate", "贴装", "是否贴装", "装配"),
+    "category": ("category", "类别", "分类"),
+    "lock": ("protectedlock", "锁定", "保护锁"),
+    "reason": ("lockreason", "锁定原因"),
+    "group": ("refgroup", "配对组", "分组"),
+    "variant": ("variantid", "变体", "装配变体"),
+}
+_ALIASES = {alias: key for key, names in _COLUMNS.items() for alias in names}
+_PREFIX = {"R": "resistor", "C": "capacitor", "L": "inductor", "F": "fuse",
+           "U": "ic", "D": "diode", "TVS": "tvs"}
+_PASSIVES = {"resistor", "capacitor", "mlcc_cap", "inductor"}
+
+
+def _flag(text: str) -> bool:
+    if text.casefold() in {"1", "yes", "true", "y", "是"}:
+        return True
+    if text.casefold() in {"0", "no", "false", "n", "否"}:
+        return False
+    raise ValueError(f"无效布尔字段 {text!r}")
+
+
+def _issue(line, ref, gate, reason, field, variant=None):
+    return DecisionEnvelope(
+        designator=ref or None, variant_id=variant, source_line=line,
+        verdict=Verdict.INSUFFICIENT_EVIDENCE, insufficient_gates=(gate,),
+        reasons=(f"{gate} CSV 第 {line} 行 {reason}",), missing_fields=(field,),
+        next_action="请核对 CSV 原行与位号，补齐字段并消除冲突后重新导入。",
+    )
+
+
+def _part(row, ref, count, line, variant):
+    if not re.fullmatch(r"[A-Z]+[A-Z0-9_.-]*", ref):
+        raise ValueError("位号格式无效")
+    qty = row.get("qty", "")
+    if qty and not re.fullmatch(r"[1-9][0-9]*", qty):
+        raise ValueError("数量须为正整数")
+    if count > 1 and qty and int(qty) != count:
+        raise ValueError("合并行数量与位号数不符")
+    states = []
+    if row.get("dnp"):
+        states.append(True if row["dnp"].upper() in {"DNP", "不贴装"} else _flag(row["dnp"]))
+    if row.get("populate"):
+        states.append(False if row["populate"].upper() in {"POPULATE", "贴装"} else not _flag(row["populate"]))
+    if not states:
+        return _issue(line, ref, "G21", "未说明是否装配", "dnp", variant)
+    if len(set(states)) > 1:
+        raise ValueError("DNP 和 Populate 相互矛盾")
+    raw = row.get("value")
+    if not raw:
+        return _issue(line, ref, "G21", "缺少 Value/Comment", "raw_value", variant)
+    prefix = re.match(r"[A-Z]+", ref)[0]
+    category = row.get("category", "").lower() or _PREFIX.get(prefix, "unknown")
+    if raw.upper() in {"TBD", "0R/NC", "10M"}:
+        raise UnitParseError(raw, "raw_value", line)
+    specs = parse_specs(raw, category, line=line) if category in _PASSIVES else ParsedSpecs(category=category)
+    package = normalize_footprint(row["package"], line=line) if row.get("package") else None
+    origins = {k: "SOURCE_FILE" if v is not None else "UNKNOWN" for k, v in specs.model_dump().items()}
+    lock = _flag(row["lock"]) if row.get("lock") else False
+    if row.get("reason") and not lock:
+        raise ValueError("有锁定原因但未声明锁定")
+    return NormalizedPart(
+        designator=ref, source_line=line, variant_id=variant, ref_group=row.get("group"),
+        quantity=int(qty) if qty and count == 1 else 1, raw_value=raw,
+        source_lcsc=row.get("lcsc", "").upper() or None, source_footprint=package,
+        dnp=states[0], protected_lock=lock, lock_reason=row.get("reason"),
+        parsed_specs=specs, field_provenance=origins,
+    )
+
+
+def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
+    """缺省 UTF-8/BOM。旧版导出可显式传入 encoding='gb18030'。"""
+    parts, issues, groups = [], [], []
+    seen = defaultdict(list)
+    with Path(path).open(encoding=encoding, newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        try:
+            header = next(reader, [])
+            keys = [_ALIASES.get(re.sub(r"[\s_]+", "", name.casefold())) for name in header]
+            if "ref" not in keys:
+                return ParsedBom(parts=(), issues=(_issue(1, None, "G21", "缺位号列", "designator"),))
+            if keys.count("ref") != 1:
+                return ParsedBom(parts=(), issues=(_issue(1, None, "G22", "重复位号列", "designator"),))
+            while True:
+                line = reader.line_num + 1
+                cells = next(reader, None)
+                if cells is None:
+                    break
+                if not any(cell.strip() for cell in cells):
+                    continue
+                values = defaultdict(set)
+                for key, cell in zip(keys, cells):
+                    if key and cell.strip():
+                        values[key].add(cell.strip())
+                row = {key: next(iter(items)) for key, items in values.items() if len(items) == 1}
+                variant = row.get("variant")
+                refs = re.split(r"[,;，、；\s]+", row.get("ref", "").upper())
+                for ref in refs:
+                    if ref:
+                        seen[variant, ref].append(line)
+                        for group in sorted(values["group"]):
+                            groups.append((variant, group, ref))
+                    if len(cells) != len(keys) or any(len(items) > 1 for items in values.values()):
+                        issues.append(_issue(line, ref, "G22", "列数或同义列值冲突", "row", variant))
+                    elif not ref:
+                        issues.append(_issue(line, None, "G21", "位号为空", "designator", variant))
+                    else:
+                        try:
+                            item = _part(row, ref, len(refs), line, variant)
+                        except UnitParseError as exc:
+                            item = _issue(line, ref, "G22", str(exc), exc.decision.missing_fields[0], variant)
+                        except ValueError as exc:
+                            item = _issue(line, ref, "G22", str(exc), "row", variant)
+                        (parts if isinstance(item, NormalizedPart) else issues).append(item)
+        except csv.Error as exc:
+            # CSV 结构破损，无法确认后续是否存在重复位号。整份文件停止放行。
+            return ParsedBom(parts=(), issues=(_issue(reader.line_num or 1, None, "G22", str(exc), "csv"),))
+    for (variant, ref), lines in seen.items():
+        if len(lines) > 1:
+            for line in lines:
+                issues.append(_issue(line, ref, "G22", f"{ref} 位号重复，涉及行 {lines}", "designator", variant))
+    valid = [p for p in parts if len(seen[p.variant_id, p.designator]) == 1]
+    if not valid and not issues:
+        issues.append(_issue(1, None, "G21", "无 BOM 记录", "row"))
+    return ParsedBom(parts=valid, issues=issues, group_members=groups)
