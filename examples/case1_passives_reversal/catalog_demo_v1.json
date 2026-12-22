@@ -1,0 +1,326 @@
+{
+  "source_type": "DEMO_SYNTHETIC",
+  "snapshot_id": "cat_case1_demo_20261222_v1",
+  "captured_at": "2026-12-22T10:00:00+08:00",
+  "currency": "CNY",
+  "parts": [
+    {
+      "lcsc": "C95001",
+      "mpn": "DEMO-001",
+      "manufacturer": "DemoSemi",
+      "category": "resistor",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "10000",
+        "unit": "Ω",
+        "power_rating_w": "0.125",
+        "tempco_ppm": 100,
+        "tolerance_pct": 1
+      },
+      "library_tier": "extended",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.015"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.012"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.009"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95001"
+    },
+    {
+      "lcsc": "C95002",
+      "mpn": "DEMO-002",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "1e-7",
+        "unit": "F",
+        "tolerance_pct": 10,
+        "dielectric": "X7R",
+        "voltage_rating_v": 25
+      },
+      "library_tier": "extended",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.025"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.020"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.016"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95002"
+    },
+    {
+      "lcsc": "C95003",
+      "mpn": "DEMO-003",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "1e-6",
+        "unit": "F",
+        "tolerance_pct": 10,
+        "dielectric": "X7R",
+        "voltage_rating_v": 25
+      },
+      "library_tier": "extended",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.040"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.030"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.022"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95003"
+    },
+    {
+      "lcsc": "C95004",
+      "mpn": "DEMO-004",
+      "manufacturer": "DemoSemi",
+      "category": "resistor",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "10000",
+        "unit": "Ω",
+        "power_rating_w": "0.125",
+        "tempco_ppm": 100,
+        "tolerance_pct": 1
+      },
+      "library_tier": "basic",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.018"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.015"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.013"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95004"
+    },
+    {
+      "lcsc": "C95005",
+      "mpn": "DEMO-005",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "1e-7",
+        "unit": "F",
+        "tolerance_pct": 10,
+        "dielectric": "X7R",
+        "voltage_rating_v": 25
+      },
+      "library_tier": "basic",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.032"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.028"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.025"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95005"
+    },
+    {
+      "lcsc": "C95006",
+      "mpn": "DEMO-006",
+      "manufacturer": "DemoSemi",
+      "category": "mlcc_cap",
+      "footprint": "0805",
+      "pin_count": 2,
+      "pin_map": {
+        "1": "PASSIVE",
+        "2": "PASSIVE"
+      },
+      "pads": {
+        "length_mm": "1.0",
+        "width_mm": "1.25",
+        "pitch_mm": "2"
+      },
+      "exposed_pad": "NONE",
+      "internal_shorts": [],
+      "pin1_mark": "NONPOLAR",
+      "tape_rotation_deg": "0",
+      "tape_length_mm": "120",
+      "specs": {
+        "temp_min_c": -55,
+        "temp_max_c": 125,
+        "height_mm": "0.6",
+        "value_base": "1e-6",
+        "unit": "F",
+        "tolerance_pct": 10,
+        "dielectric": "X7R",
+        "voltage_rating_v": 25
+      },
+      "library_tier": "basic",
+      "stock": 50000,
+      "moq": 10,
+      "mpq": 10,
+      "eol_status": "ACTIVE",
+      "price_tiers": [
+        {
+          "min_qty": 1,
+          "unit_price": "0.050"
+        },
+        {
+          "min_qty": 100,
+          "unit_price": "0.044"
+        },
+        {
+          "min_qty": 500,
+          "unit_price": "0.039"
+        }
+      ],
+      "param_confidence": "VERIFIED",
+      "datasheet_ref": "demo://DEMO_SYNTHETIC/C95006"
+    }
+  ]
+}

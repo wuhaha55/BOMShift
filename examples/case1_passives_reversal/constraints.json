@@ -1,0 +1,55 @@
+{
+  "eval_clock": "2026-12-23T10:00:00+08:00",
+  "boards": 5,
+  "sites": {
+    "R1": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "R2": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "R3": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "R4": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C1": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C2": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C3": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C4": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C5": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C6": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C7": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    },
+    "C8": {
+      "orientation_verified": true,
+      "bottom_copper_verified": true
+    }
+  },
+  "allow_pkg_change": false
+}

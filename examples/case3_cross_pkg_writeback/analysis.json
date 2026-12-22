@@ -1,0 +1,28 @@
+{
+  "title": "电源板 LDO 改版评估",
+  "quantities": [
+    50,
+    500,
+    1000
+  ],
+  "plans": {
+    "同封装": {
+      "U1": "C95008"
+    },
+    "跨封装": {
+      "U1": "C95009"
+    },
+    "高起订量": {
+      "U1": "C95013"
+    }
+  },
+  "scan_end": 1000,
+  "revision_profile": {
+    "require_confirmation": true,
+    "layout_labor_cny": "300.00",
+    "pcb_reproto_cny": "150.00",
+    "test_validation_cny": "100.00",
+    "scrap_old_inventory_cny": "50.00",
+    "recert_cny": "0.00"
+  }
+}

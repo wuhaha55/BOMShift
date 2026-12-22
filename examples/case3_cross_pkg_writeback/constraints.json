@@ -1,0 +1,17 @@
+{
+  "eval_clock": "2026-12-23T10:00:00+08:00",
+  "boards": 50,
+  "sites": {
+    "U1": {
+      "bottom_copper_verified": true,
+      "orientation_verified": true,
+      "pad_tolerance_mm": "0.05",
+      "pin_whitelist": [
+        "C95008",
+        "C95009",
+        "C95013"
+      ]
+    }
+  },
+  "allow_pkg_change": true
+}
