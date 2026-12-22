@@ -1,0 +1,6 @@
+# Keep demo inputs byte-identical across Windows checkout and git archive.
+examples/**/*.csv text eol=lf
+examples/**/*.json text eol=lf
+rules/*.yaml text eol=lf
+snapshots/*.json text eol=lf
+tests/data/*.json text eol=lf
