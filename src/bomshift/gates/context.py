@@ -72,6 +72,7 @@ class Check:
         self.messages = defaultdict(list)
         self.eco_only = False
         self.risk_gain = False
+        self.cost_gain = False
 
     def note(self, gate, message):
         if message not in self.messages[gate]:
@@ -135,7 +136,7 @@ class Check:
             verdict = Verdict.INSUFFICIENT_EVIDENCE
         elif self.review:
             verdict = Verdict.CONDITIONAL_REVIEW
-        elif self.risk_gain:
+        elif self.risk_gain or self.cost_gain:
             verdict = Verdict.APPROVED_CANDIDATE
         else:
             self.lack("G21", "cost_or_risk_benefit")
@@ -151,6 +152,9 @@ class Check:
             action = "请逐项人工复核 " + "、".join(sorted(self.review)) + " 后重新评估。"
         else:
             action = None
+        benefit = None
+        if not self.blocked:
+            benefit = "both" if self.cost_gain and self.risk_gain else "cost" if self.cost_gain else "risk"
         reasons = [f"{g} {self.gates[g]['name']}，{msg}"
                    for g in sorted(self.messages) for msg in self.messages[g]]
         return DecisionEnvelope(
@@ -161,7 +165,7 @@ class Check:
             insufficient_gates=sorted(self.insufficient), missing_fields=sorted(self.missing),
             checked_gates=sorted(checked),
             evidence_complete=not self.insufficient, all_gates_passed=not self.blocked,
-            benefit="risk" if self.risk_gain and not self.blocked else None,
+            benefit=benefit,
             eco_only=self.eco_only, field_provenance=self.origins,
             revision_cost_profile=self.rules.revision_cost_profile if self.eco_only else None,
         )

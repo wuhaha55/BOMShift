@@ -1,0 +1,430 @@
+{
+  "catalog": {
+    "source_type": "DEMO_SYNTHETIC",
+    "snapshot_id": "golden_abc_20261222_v1",
+    "captured_at": "2026-12-22T10:00:00+08:00",
+    "currency": "CNY",
+    "parts": [
+      {
+        "lcsc": "C95001",
+        "mpn": "DEMO-001",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.015"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.012"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.009"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95002",
+        "mpn": "DEMO-002",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.025"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.020"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.016"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95003",
+        "mpn": "DEMO-003",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.040"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.030"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.022"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95004",
+        "mpn": "DEMO-004",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "basic",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.018"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.015"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.013"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95005",
+        "mpn": "DEMO-005",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "basic",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.032"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.028"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.025"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95006",
+        "mpn": "DEMO-006",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 2,
+        "specs": {},
+        "library_tier": "basic",
+        "moq": 10,
+        "mpq": 10,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.050"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.044"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.039"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95007",
+        "mpn": "DEMO-007",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 8,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 1,
+        "mpq": 1,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "2.40"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "1.95"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "1.65"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95008",
+        "mpn": "DEMO-008",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 8,
+        "specs": {},
+        "library_tier": "basic",
+        "moq": 1,
+        "mpq": 1,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "2.15"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "1.80"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "1.55"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95009",
+        "mpn": "DEMO-009",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 8,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 10,
+        "mpq": 1,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "1.15"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.92"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.78"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95010",
+        "mpn": "DEMO-010",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 6,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 5,
+        "mpq": 1,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.35"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.28"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.24"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95011",
+        "mpn": "DEMO-011",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 6,
+        "specs": {},
+        "library_tier": "basic",
+        "moq": 1,
+        "mpq": 1,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.42"
+          },
+          {
+            "min_qty": 100,
+            "unit_price": "0.36"
+          },
+          {
+            "min_qty": 500,
+            "unit_price": "0.31"
+          }
+        ]
+      },
+      {
+        "lcsc": "C95012",
+        "mpn": "DEMO-012",
+        "manufacturer": "DemoSemi",
+        "category": "pricing_example",
+        "pin_count": 6,
+        "specs": {},
+        "library_tier": "extended",
+        "moq": 500,
+        "mpq": 500,
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.16"
+          }
+        ]
+      }
+    ]
+  },
+  "examples": {
+    "A": [
+      {
+        "name": "original",
+        "scope": "subset",
+        "original": true,
+        "lines": [
+          {
+            "designator": "A",
+            "lcsc": "C95001",
+            "quantity": 4
+          },
+          {
+            "designator": "B",
+            "lcsc": "C95002",
+            "quantity": 6
+          },
+          {
+            "designator": "C",
+            "lcsc": "C95003",
+            "quantity": 2
+          }
+        ]
+      },
+      {
+        "name": "basic",
+        "scope": "subset",
+        "original": false,
+        "lines": [
+          {
+            "designator": "A",
+            "lcsc": "C95004",
+            "quantity": 4
+          },
+          {
+            "designator": "B",
+            "lcsc": "C95005",
+            "quantity": 6
+          },
+          {
+            "designator": "C",
+            "lcsc": "C95006",
+            "quantity": 2
+          }
+        ]
+      }
+    ],
+    "B": [
+      {
+        "name": "original",
+        "scope": "subset",
+        "original": true,
+        "lines": [
+          {
+            "designator": "U1",
+            "lcsc": "C95007",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "name": "basic",
+        "scope": "subset",
+        "original": false,
+        "lines": [
+          {
+            "designator": "U1",
+            "lcsc": "C95008",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "name": "cross",
+        "scope": "subset",
+        "original": false,
+        "cross_package": true,
+        "revision_cny": "600.00",
+        "lines": [
+          {
+            "designator": "U1",
+            "lcsc": "C95009",
+            "quantity": 1
+          }
+        ]
+      }
+    ],
+    "C": [
+      {
+        "name": "original",
+        "scope": "subset",
+        "original": true,
+        "lines": [
+          {
+            "designator": "U2",
+            "lcsc": "C95010",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "name": "basic",
+        "scope": "subset",
+        "original": false,
+        "lines": [
+          {
+            "designator": "U2",
+            "lcsc": "C95011",
+            "quantity": 1
+          }
+        ]
+      },
+      {
+        "name": "cross",
+        "scope": "subset",
+        "original": false,
+        "cross_package": true,
+        "revision_cny": "350.00",
+        "lines": [
+          {
+            "designator": "U2",
+            "lcsc": "C95012",
+            "quantity": 1
+          }
+        ]
+      }
+    ]
+  }
+}

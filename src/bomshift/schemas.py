@@ -245,6 +245,7 @@ class PrivateReel(Contract):
     enabled: StrictBool
     require_full_reel: Literal[True]
     require_private_library: Literal[True]
+    loss_tier: Literal["basic", "extended"] | None = None
 
 
 class LossBand(Contract):

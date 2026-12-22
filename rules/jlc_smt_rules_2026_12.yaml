@@ -20,6 +20,7 @@ modes:
     solder_joint_fee_table: null
 private_reel:
   enabled: false
+  loss_tier: null  # 启用整盘私有库时须显式指定 basic 或 extended 的损耗规则。
   require_full_reel: true
   require_private_library: true
 

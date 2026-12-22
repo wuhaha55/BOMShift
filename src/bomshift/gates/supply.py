@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from bomshift.gates.context import Check
+from bomshift.pricing.tco import PricingError, solve_purchase
 
 
 def freshness(c: Check, catalog):
@@ -15,48 +16,21 @@ def freshness(c: Check, catalog):
 
 
 def _required_units(c: Check, need: int):
-    """在快照有限分档中验证自洽的采购数量。多解或无解时禁止猜测损耗。"""
+    """与 TCO 共用五轮定点求解。多解或无解时禁止自动推荐。"""
     part = c.new
-    for name in ("price_tiers", "library_tier", "moq", "mpq"):
-        if not getattr(part, name):
-            c.lack("G16", "candidate." + name)
-    if not (part.price_tiers and part.library_tier and part.moq and part.mpq):
+    try:
+        result = solve_purchase(part, need, c.rules)
+    except PricingError as exc:
+        c.lack("G16", *("candidate." + field for field in exc.missing_fields))
         return None
-    table = c.rules.attrition_loss_table
-    if part.library_tier == "private_reel":
-        if not c.rules.private_reel.enabled or not part.reel_qty:
-            c.lack("G16", "private_reel.enabled", "reel_qty")
-        c.warn("G16", "整盘私有库需确认整盘采购与入库")
-        c.lack("G14", "private_reel_loss_policy")
-        return None
-    if part.library_tier == "basic":
-        losses = {table.basic}
-    else:
-        if part.pin_count is None:
-            c.lack("G14", "candidate.pin_count")
-            return None
-        group = next(g for g in table.extended
-                     if g.min_pins <= part.pin_count and (g.max_pins is None or part.pin_count <= g.max_pins))
-        if group.review:
-            c.warn("G16", "大芯片需人工复核上机与损耗")
-        losses = {band.loss for band in group.bands}
-
-    matches = []
-    for loss in sorted(losses):
-        required = need + loss
-        buy = max(part.moq, ((required + part.mpq - 1) // part.mpq) * part.mpq)
-        tier = next((t for t in reversed(part.price_tiers) if t.min_qty <= buy), None)
-        if tier is None:
-            continue
-        if part.library_tier == "extended":
-            actual = next(b.loss for b in group.bands if b.price_lt is None or tier.unit_price < b.price_lt)
-            if actual != loss:
-                continue
-        matches.append((loss, buy))
-    if len(matches) != 1:
+    if result.ambiguous:
         c.lack("G16", "unique_price_loss_tier")
         return None
-    loss, buy = matches[0]
+    if result.review:
+        c.warn("G16", "大芯片需人工复核上机与损耗")
+    if part.library_tier == "private_reel":
+        c.warn("G16", "整盘私有库需确认整盘采购与入库")
+    loss, buy = result.loss, result.buy
     c.note("G14", f"合计需求 {need}，损耗 {loss}，需采购 {buy}")
     if buy > need + loss:
         c.warn("G16", f"MOQ/MPQ 导致额外采购 {buy - need - loss} 颗")

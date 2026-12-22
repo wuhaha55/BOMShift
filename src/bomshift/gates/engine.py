@@ -108,7 +108,7 @@ def _check_plan(checks, sites, groups, boards):
                 continue
             c.messages.pop("G14", None)
             supply(c, need[c.new.lcsc])
-            if not c.blocked and not c.risk_gain:
+            if not c.blocked and not (c.risk_gain or c.cost_gain):
                 c.lack("G21", "cost_or_risk_benefit")
         _groups(checks, groups)
         remaining = {ref for ref in active if not checks[ref].blocked}
@@ -141,7 +141,7 @@ class GateEngine:
         with localcontext(Context(prec=64, rounding=ROUND_HALF_UP)):
             return self._evaluate(bom, TypeAdapter(dict[Text, Lcsc]).validate_python(replacements), constraints)
 
-    def _evaluate(self, bom, plan, cfg):
+    def _evaluate(self, bom, plan, cfg, *, savings=None):
         trace = dict(self.trace, eval_clock=cfg.eval_clock)
         selected = [p for p in bom.parts if p.variant_id == cfg.variant_id]
         counts = Counter(p.designator for p in selected)
@@ -178,6 +178,9 @@ class GateEngine:
             old = self.index.get(p.source_lcsc)
             new = self.index.get(plan[ref])
             c = checks[ref] = Check(p, old, new, self.rules, self.policy, cfg)
+            if savings is not None and savings > 0:
+                c.cost_gain = True
+                c.note("G21", f"当前批量下整组可控成本减少 {savings} 元，须整组评估")
             _protect(c)
             freshness(c, self.catalog)
             if not old:
