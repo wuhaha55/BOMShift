@@ -40,6 +40,7 @@ class Frontier:
     switches: tuple[int, ...]
     strict_switches: tuple[int, ...]
     events: tuple[Event, ...]
+    curves_cny: dict[str, tuple[Decimal, ...]]
 
 
 def _events(engine, before, after):
@@ -105,7 +106,8 @@ def scan_frontier(engine: TCOEngine, plans: tuple[CostPlan, ...], start: int, en
             first, previous_best = n, best
     segments.append(Segment(first, end, previous_best[0], previous_best[1:]))
     events.sort(key=lambda e: (e.boards, e.plan, e.lcsc))
-    return Frontier(tuple(segments), tuple(switches), tuple(strict_switches), tuple(events))
+    return Frontier(tuple(segments), tuple(switches), tuple(strict_switches), tuple(events),
+                    {key: tuple(curve) for key, curve in curves.items()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +228,9 @@ def optimize(gates: GateEngine, bom: ParsedBom, candidates: dict[str, tuple[str,
             for changes in _assignments(refs, parts, options, groups, constraints):
                 evaluated += 1
                 if not changes:
+                    continue
+                if any(set(changes).intersection(group) and not group.issubset(changes)
+                       for group in groups.values()):
                     continue
                 try:
                     estimate = cost.quote(_plan(subset, changes, False, None), boards)

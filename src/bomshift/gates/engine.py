@@ -118,14 +118,15 @@ def _check_plan(checks, sites, groups, boards):
 
 
 class GateEngine:
-    def __init__(self, catalog: CatalogSnapshot, rules_dir: str | Path | None = None):
+    def __init__(self, catalog: CatalogSnapshot, rules_dir: str | Path | None = None,
+                 *, pricing_path: str | Path | None = None):
         directory = Path(rules_dir) if rules_dir else Path(__file__).resolve().parents[3] / "rules"
         if rules_dir is None and not directory.is_dir():
             directory = Path(sys.prefix) / "share/bomshift/rules"
         data = (directory / "gate_policies.yaml").read_bytes()
         self.policy = _policy(data)
-        self.rules = PricingRuleSnapshot.model_validate(
-            yaml.safe_load((directory / "jlc_smt_rules_2026_12.yaml").read_bytes()))
+        pricing = Path(pricing_path) if pricing_path else directory / "jlc_smt_rules_2026_12.yaml"
+        self.rules = PricingRuleSnapshot.model_validate(yaml.safe_load(pricing.read_bytes()))
         self.catalog = catalog
         self.index = {p.lcsc: p for p in catalog.parts}
         self.trace = dict(
@@ -180,7 +181,7 @@ class GateEngine:
             c = checks[ref] = Check(p, old, new, self.rules, self.policy, cfg)
             if savings is not None and savings > 0:
                 c.cost_gain = True
-                c.note("G21", f"当前批量下整组可控成本减少 {savings} 元，须整组评估")
+                c.savings_cny = savings
             _protect(c)
             freshness(c, self.catalog)
             if not old:

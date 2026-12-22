@@ -74,6 +74,7 @@ gates:
     include_extra_process_fees: true
   G14:
     name: 库存覆盖需求与损耗
+    warn_below: "1.10"  # 仅报告预警，非库存硬门槛
     on_fail: REJECT
     on_low_safety_margin: REVIEW
   G15:

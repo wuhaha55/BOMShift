@@ -73,6 +73,7 @@ class Check:
         self.eco_only = False
         self.risk_gain = False
         self.cost_gain = False
+        self.savings_cny = None
 
     def note(self, gate, message):
         if message not in self.messages[gate]:
@@ -157,6 +158,8 @@ class Check:
             benefit = "both" if self.cost_gain and self.risk_gain else "cost" if self.cost_gain else "risk"
         reasons = [f"{g} {self.gates[g]['name']}，{msg}"
                    for g in sorted(self.messages) for msg in self.messages[g]]
+        if self.savings_cny is not None and not self.blocked:
+            reasons.append(f"当前批量下整组可控成本减少 {self.savings_cny} 元，须整组评估")
         return DecisionEnvelope(
             **trace, verdict=verdict, reasons=reasons, next_action=action,
             designator=self.part.designator, variant_id=self.part.variant_id,
