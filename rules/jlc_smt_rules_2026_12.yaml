@@ -1,0 +1,57 @@
+# DEMO_SYNTHETIC | 手册 §3.4 演示数据，非实时或官方报价。null 表示待确认，禁止按零计费。
+source_type: DEMO_SYNTHETIC
+snapshot_id: jlc_smt_demo_202612_v1
+captured_at: "2026-12-22T10:00:00+08:00"
+currency: CNY
+snapshot_max_age_days: 30
+order_mode: economic
+modes:
+  economic:
+    engineering_fee_cny: "50.00"
+    stencil_fee_cny: "0.00"
+    feeder_change_fee: {basic: "0.00", extended: "20.00", private_reel: "5.00"}
+    # 手册仅给出 0.07–0.10 范围。演示取上限单档，不推测实际分档点。
+    solder_joint_fee_table:
+      - {min_joints: 1, unit_price: "0.10"}
+  standard:
+    engineering_fee_cny: null
+    stencil_fee_cny: null
+    feeder_change_fee: {basic: "8.00", extended: "8.00", private_reel: "5.00"}
+    solder_joint_fee_table: null
+private_reel:
+  enabled: false
+  require_full_reel: true
+  require_private_library: true
+
+# 引脚数闭区间。price_lt 为严格上界，按序取第一命中档，末档 null 表示无上界。
+attrition_loss_table:
+  basic: 0
+  extended:
+    - min_pins: 1
+      max_pins: 2
+      bands:
+        - {price_lt: "0.1", loss: 10}
+        - {price_lt: "0.2", loss: 8}
+        - {price_lt: "0.5", loss: 4}
+        - {price_lt: "1.0", loss: 2}
+        - {price_lt: null, loss: 0}
+    - min_pins: 3
+      max_pins: 8
+      bands:
+        - {price_lt: "0.2", loss: 5}
+        - {price_lt: "0.5", loss: 4}
+        - {price_lt: "1.0", loss: 2}
+        - {price_lt: null, loss: 0}
+    - min_pins: 9
+      max_pins: null
+      review: true
+      bands:
+        - {price_lt: null, loss: 0}
+min_tape_length_mm: 80
+revision_cost_profile:
+  require_confirmation: true
+  layout_labor_cny: null
+  pcb_reproto_cny: null
+  test_validation_cny: null
+  scrap_old_inventory_cny: null
+  recert_cny: null

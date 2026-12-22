@@ -1,0 +1,144 @@
+"""严格解析单个规格或带明确类别的阻容感规格串。无法唯一解释时给出 G22。"""
+
+import re
+from decimal import Decimal
+from typing import NoReturn
+
+from bomshift.schemas import DecisionEnvelope, ParsedSpecs, Verdict
+
+_NUMBER = r"(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)"
+_RESISTOR = re.compile(rf"({_NUMBER})\s*([RrKkMm]?)(Ω|[Oo][Hh][Mm][Ss]?)?")
+_RKM = re.compile(r"([0-9]+)([RrKkM])([0-9]+)(?:Ω)?")
+_REACTIVE = re.compile(rf"({_NUMBER})\s*([pnuµμm]?)([FfHh])")
+_VOLTAGE = re.compile(rf"({_NUMBER})\s*([mkK]?)[Vv]")
+_TOLERANCE = re.compile(rf"(?:±|\+/-)?({_NUMBER})%")
+_DIELECTRICS = {"C0G", "NP0", "X7R", "X5R", "Y5V", "Z5U"}
+_EXPONENT = {"": 0, "R": 0, "r": 0, "k": 3, "K": 3, "M": 6, "m": -3,
+             "u": -6, "µ": -6, "μ": -6, "n": -9, "p": -12}
+_PASSIVE = re.compile(r"(?:[RCL]-?)?((?!0000)[0-9]{4}|01005)")
+_IC = re.compile(r"(SOT|SOP|SSOP|TSSOP|SOIC|QFN|DFN|DIP|BGA)[ -]?([1-9][0-9]*(?:-[1-9][0-9]*)?)")
+
+
+class UnitParseError(ValueError):
+    """失败包含可直接序列化的待核结果，不返回猜测值。"""
+
+    def __init__(self, raw: object, field: str, line: int | None):
+        reason = f"G22 无法唯一解析 {field} 原文 {raw!r}"
+        self.decision = DecisionEnvelope(
+            verdict=Verdict.INSUFFICIENT_EVIDENCE,
+            insufficient_gates=("G22",),
+            reasons=(reason,),
+            source_line=line,
+            missing_fields=(field,),
+            next_action="请核对原始行、器件类别及数据手册，给出唯一且带单位的规格或明确封装名。",
+        )
+        super().__init__(reason)
+
+
+def _fail(raw: object, field: str, line: int | None) -> NoReturn:
+    raise UnitParseError(raw, field, line)
+
+
+def _text(raw: str, field: str, line: int | None) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        _fail(raw, field, line)
+    return raw.strip().replace("Ω", "Ω")
+
+
+def _scaled(digits: str, prefix: str) -> Decimal:
+    # 构造十进制科学记数值，避免乘法受调用者的精度上下文影响。
+    return Decimal(f"{digits}e{_EXPONENT[prefix]}")
+
+
+def parse_resistance(raw: str, *, line: int | None = None) -> Decimal:
+    """返回 Ω。接受 0R、10K、10kΩ、4K7、10MΩ，裸 M/m 与无单位数字均不猜。"""
+    text = _text(raw, "resistance", line)
+    if match := _RKM.fullmatch(text):
+        whole, mark, fraction = match.groups()
+        return _scaled(f"{whole}.{fraction}", mark)
+    if match := _RESISTOR.fullmatch(text):
+        digits, mark, unit = match.groups()
+        if (unit and mark not in {"R", "r"}) or (not unit and mark in {"R", "r", "K", "k"}):
+            return _scaled(digits, mark)
+    _fail(raw, "resistance", line)
+
+
+def _reactive(raw: str, unit: str, line: int | None) -> Decimal:
+    field = "capacitance" if unit == "F" else "inductance"
+    text = _text(raw, field, line)
+    if unit == "F" and re.fullmatch(r"[1-9][0-9][0-9]", text):
+        # 电容三位码 (pF)。8、9 分别表示 ×0.01、×0.1。
+        multiplier = int(text[-1])
+        if multiplier >= 8:
+            multiplier -= 10
+        return Decimal(f"{text[:2]}e{multiplier - 12}")
+    if match := _REACTIVE.fullmatch(text):
+        digits, prefix, suffix = match.groups()
+        value = _scaled(digits, prefix)
+        if suffix.upper() == unit and value > 0:
+            return value
+    _fail(raw, field, line)
+
+
+def parse_capacitance(raw: str, *, line: int | None = None) -> Decimal:
+    """返回 F。只有在明确的电容上下文中才接受三位码。"""
+    return _reactive(raw, "F", line)
+
+
+def parse_inductance(raw: str, *, line: int | None = None) -> Decimal:
+    """返回 H。"""
+    return _reactive(raw, "H", line)
+
+
+def parse_voltage(raw: str, *, line: int | None = None) -> Decimal:
+    """返回额定耐压 V，禁止从网络名、工作电压或无单位数字推断。"""
+    text = _text(raw, "voltage_rating_v", line)
+    if match := _VOLTAGE.fullmatch(text):
+        value = _scaled(*match.groups())
+        if value > 0:
+            return value
+    _fail(raw, "voltage_rating_v", line)
+
+
+def normalize_footprint(raw: str, *, line: int | None = None) -> str:
+    """只归一化名称，绝不据此判断焊盘、宽度或引脚兼容。"""
+    text = _text(raw, "footprint", line).upper()
+    if match := _PASSIVE.fullmatch(text):
+        return match[1]
+    if match := _IC.fullmatch(text):
+        return f"{match[1]}-{match[2]}"
+    _fail(raw, "footprint", line)
+
+
+_PARSERS = {
+    "resistor": (parse_resistance, "Ω"),
+    "capacitor": (parse_capacitance, "F"),
+    "mlcc_cap": (parse_capacitance, "F"),
+    "inductor": (parse_inductance, "H"),
+}
+
+
+def parse_specs(raw: str, category: str, *, line: int | None = None) -> ParsedSpecs:
+    """解析如 100nF 16V X7R ±10% 的完整字段。缺项保留 None，供 G21 检查。"""
+    text = _text(raw, "raw_value", line)
+    if category not in _PARSERS:
+        _fail(raw, "category", line)
+    parse_value, unit = _PARSERS[category]
+    # 仅合并数字与独立单位间的空白，禁止拼合相邻的两个数字。
+    text = re.sub(r"(?<=[0-9])\s+(?=(?:[pnuµμm]?[FfHh]|[mkK]?[Vv]|[KkMm]?Ω|%)(?:\s|$))", "", text)
+    first, *rest = text.split()
+    nominal = parse_value(first, line=line)
+    extra = {}
+    for token in rest:
+        if _VOLTAGE.fullmatch(token):
+            key, value = "voltage_rating_v", parse_voltage(token, line=line)
+        elif unit == "F" and token.upper() in _DIELECTRICS:
+            key, value = "dielectric", token.upper()
+        elif match := _TOLERANCE.fullmatch(token):
+            key, value = "tolerance_pct", Decimal(match[1])
+        else:
+            _fail(raw, "raw_value", line)
+        if key in extra:
+            _fail(raw, key, line)
+        extra[key] = value
+    return ParsedSpecs(category=category, value_base=nominal, unit=unit, **extra)

@@ -1,0 +1,116 @@
+# BOMShift §4.1–4.2。全部启用。未指定的降额系数与几何公差不可自行补值。
+policy_id: gate_policies_20261222_v1
+source_type: DEMO_SYNTHETIC
+captured_at: "2026-12-22T10:00:00+08:00"
+allow_pkg_change: false
+relax_tolerance: false
+gates:
+  G01:
+    name: 耐压与降额
+    on_fail: REJECT
+    require_original_rating_floor: true
+    k_v: null
+    missing_operating_voltage: KEEP_ORIGINAL_FLOOR
+    missing_required_factor: INSUFFICIENT
+  G02:
+    name: 功率与电流降额
+    on_fail: REJECT
+    max_power_utilization: null
+    missing_required_factor: INSUFFICIENT
+    review_above_temp_c: 70
+  G03:
+    name: 标称值与容差
+    on_fail: REJECT
+    nominal: EXACT_UNLESS_USER_RANGE
+    tolerance: NO_WORSE_UNLESS_DECLARED
+  G04:
+    name: 介质与温度等级
+    on_fail: REJECT
+    dielectric_best_first: [[C0G, NP0], [X7R], [X5R], [Y5V, Z5U]]
+    require_temperature_coverage: true
+    cross_brand_high_capacitance: REVIEW
+  G05:
+    name: 动态参数
+    on_fail: REJECT
+    required_when_applicable: [esr, dc_bias, dcr, saturation_current]
+    on_uncertain_margin: REVIEW
+    on_missing: INSUFFICIENT
+  G06:
+    name: IC 供电范围、电平、使能、阈值与驱动
+    on_fail: REJECT
+    auto_scope: SAME_MPN_PACKAGING_OR_PIN_WHITELIST
+    cross_brand_pin_compatible: REVIEW
+  G07:
+    name: 封装名称与焊盘几何
+    on_fail: G10
+    on_missing_geometry: REVIEW
+    pad_tolerance_mm: null
+  G08:
+    name: 引脚编号与功能逐脚匹配
+    on_fail: REJECT
+    on_missing_pin_map: INSUFFICIENT
+    require_default_mux_check: true
+  G09:
+    name: EPAD、NC、内部短接
+    on_fail: REJECT
+    on_unknown_bottom_copper: REVIEW
+  G10:
+    name: 跨封装改版
+    on_fail: REJECT
+    when_allowed: REVIEW
+    require_revision_cost_profile: true
+    writeback: L3_ECO_ONLY
+  G11:
+    name: 高度与净空
+    on_fail: REJECT
+    on_missing_limit: REPORT_HEIGHT_DELTA
+  G12:
+    name: 极性、Pin1 与卷带方向
+    on_fail: REVIEW
+    require_assembly_preview: true
+  G13:
+    name: 钢网与工艺兼容性
+    on_fail: REVIEW
+    include_extra_process_fees: true
+  G14:
+    name: 库存覆盖需求与损耗
+    on_fail: REJECT
+    on_low_safety_margin: REVIEW
+  G15:
+    name: 生命周期
+    on_fail: REJECT
+    reject: [EOL, OBSOLETE]
+    review: [NRND, LAST_TIME_BUY]
+    on_unknown: INSUFFICIENT
+  G16:
+    name: MOQ、MPQ 与最小上机长度
+    on_fail: REVIEW
+    require_purchase_cost: true
+  G17:
+    name: 快照时效
+    on_fail: REVIEW
+    age_limit_ref: snapshot_max_age_days
+    warning: STALE_SNAPSHOT
+  G18:
+    name: 安全件与用户锁定
+    on_fail: REJECT
+    protected_categories: [fuse, safety_cap, tvs, medical, automotive]
+    require_audited_unlock_reason: true
+  G19:
+    name: DNP 与装配变体
+    on_fail: REJECT
+    exclude_dnp_from_cost: true
+    preserve_variant: true
+  G20:
+    name: 配对组同进同退
+    on_fail: REJECT
+    heuristic_only: REVIEW
+  G21:
+    name: 必查字段缺失
+    on_fail: INSUFFICIENT
+    require_missing_fields: true
+    require_remediation: true
+  G22:
+    name: 歧义、异常规格或位号冲突
+    on_fail: INSUFFICIENT
+    require_source_line_on_import: true
