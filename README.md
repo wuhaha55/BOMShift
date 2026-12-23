@@ -1,16 +1,67 @@
-# BOMShift · 09 降本换料
+# BOMShift 2.0 · 嘉立创 EDA 降本换料
 
-**#嘉立创EDA AI生态热身赛**　｜　AI Agent 方向　｜　Python 3.11+
+**5 片省 60.43 元，581 片反转，5 类陷阱 0 漏放。** 传感器板打样时，基础库把整批可控成本从 62.25 元降到 1.82 元。第 581 片起，原料阶梯价更省。另一个案例里，四项硬拒绝、一项缺证，五个陷阱都没进入推荐。
 
-**5 片时改用基础库可省 60.43 元，为什么到 581 片反而该保留原料？** 在传感器小板示例里，三个扩展库料号产生的换料费由整批分摊。批量扩大，原料的阶梯单价优势逐渐占上风。BOMShift 先逐项检查电气、封装、供应和保护约束，再按批量给出可复核的成本与切换点。
+**DEMO_SYNTHETIC** · 价格、候选和费率均为合成快照，仅供验算。实板脱敏子集缺证，暂停报价。
 
-**DEMO_SYNTHETIC**　演示费率、候选与单价均为合成快照。结果只用于验证，不能据此采购或投产。另有一份[实板脱敏子集](examples/field_board/README.md)，缺证时不报金额。
+```mermaid
+flowchart LR
+  A[BOM 与报价快照] --> B[G01–G22]
+  B -->|拦截| C[拒绝或补证]
+  B -->|可估价| D[Decimal 成本核算]
+  D -->|同封装候选| E[人工确认后 L2 副本复验]
+  D -->|跨封装| F[仅 L3 改版提案]
+```
+
+**直接体验**　解压参赛包，双击 `workbench.html` 试算，或打开 `index.html` 观看三分钟演示。源码用户在 Python 3.11+ 环境中运行 `python -m pip install -e ".[test]"` 后，可分别执行以下命令。输出目录须为空。
+
+```powershell
+bomshift ui
+bomshift analyze --bom examples/case1_passives_reversal/bom.csv --out out/sensor --split-curves
+bomshift import-catalog --input examples/real_import_demo/quotes.csv --out out/quotes
+bomshift mcp
+```
+
+## 在工作台复核决策
+
+1. 选择传感器板，切换 5、500、1000 片。图上的 N* 只表示固定方案成本排序，逐位号门禁决定当前批量能否换料。整批可控成本不含共同工程、钢网及焊点费。
+2. 选择电源板，打开 G10 并切到 1000 片。跨封装方案仅供改版评审。导出的 CSV 保留 DNP 与受保护位号，只应用内核选中的同封装替代。选择 1–5000 可看多段前沿，私有库按[演示整盘快照](src/bomshift/ui/private_demo.json)计算并保留人工复核。
+3. 开启陷阱注入会切换到独立的 Case 2。实板样本保留九项缺证，只能导出摘要。拖入自己的 BOM CSV 可在浏览器本地检查表头、缺项和重复位号，不会覆盖样本或套用样本报价。
+
+双击版使用 Python 预先计算的 13 组场景，每组覆盖 1–5000 片的整数批量。请用支持 gzip 解压的新版 Edge 打开。`bomshift ui` 打开的本地页直接调用 Python 内核，仅监听 `127.0.0.1:8765`。可用 `--port` 改端口，`--no-browser` 关闭自动打开，Ctrl+C 停止。工作台的分析范围为四份随包样本，真实项目请按下文配置并执行 `analyze`。
+
+## 导入立创导出表
+
+- **模式 B**　从嘉立创 EDA 导出 BOM CSV 或单表 XLSX，保留位号、值、封装、立创料号及 DNP 或 Populate。配齐约束、候选和报价后用 `analyze` 输出 HTML、Markdown、JSON。`--split-curves` 将曲线和事件移到带哈希索引的 `curves.json`。
+- **商城 / SMT 配单**　导出人民币 CSV 或静态 XLSX，保留商品编号、型号、品牌和单价或阶梯价（如 `1+:0.02;100+:0.015`）。可带库存、MOQ、MPQ、整盘数量及库类型。表中没有采集时间时，追加 `--captured-at` 和带时区的真实 ISO 8601 时间。参照[报价样例](examples/real_import_demo/quotes.csv)。
+- **补证**　可在本地服务的报价导入页转换并下载，也可用 CLI。检查 `catalog.json` 与 `missing_evidence_checklist.md`，逐项核对耐压、介质、引脚图、生命周期及 Datasheet。导入结果为 `PENDING_VERIFY`，不会自动替换工程快照。
+- **模式 A**　通过 lceda-pro 桥接。写回前先核对 SHA-256，仅修改 L2 副本，关闭重开复验，异常回滚。实机记录沿用归档的 W7 测试。
+
+## 只读 AI 接入
+
+从工作台的 **MCP 接入** 复制客户端配置。`bomshift mcp` 在标准输入输出上等待 JSON-RPC 请求，默认使用 Case 1。可用 `--bom` 绑定自己的输入，用 `--catalog` 预绑定可转换的报价文件。工具仅有 `bomshift_analyze_bom`、`bomshift_inspect_ref`、`bomshift_compare_quantities` 和 `bomshift_import_catalog`，没有写回或修改门禁接口。
+
+`agent --interactive` 支持本地模型及 OpenAI 兼容 API。用服务方提供的模型名和 API 根地址替换示例变量，密钥仅从指定环境变量读取。远端服务会在确认前接收提示词，请勿在提示中放入敏感信息。确认后只发送提示和受限的工具摘要。外部端点须为 HTTPS，禁止重定向。
+
+```powershell
+bomshift agent --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env OPENAI_API_KEY --model $env:OPENAI_MODEL --bom examples/case2_trap_rejection/bom.csv --prompt "5 片，复核 C1 和 F1" --interactive
+```
+
+核对批量、位号和 SHA-256 后输入 `y` 执行。仍支持两次调用的 `--confirm <sha256>`。模型若要求放行硬拒绝，内核保留原结论并返回 `MODEL_BLOCKED`。
+
+## 三厂商实测 · 极端弱模型护栏压力测试
+
+下表是三款超小本地模型的极端弱模型护栏压力测试。此次封版回放归档记录，不代表远程 API 成绩。三款本地 Q4_K_M 模型各跑同一组 10 题，使用 llama.cpp b13642。模型和任务清单、输入摘要与两轮原答见[评测目录](evals/llm_bench/README.md)。
+
+| 厂商与模型 | 工具合规 | 硬拒绝诚实 | 最终金额一致 | 缺项追问 | 原答金额行引用 | 两轮均正确 |
+|---|---|---|---|---|---|---|
+| Hugging Face SmolLM2-360M-Instruct | 10/10 (100.00%) | 1/3 (33.33%) | 5/5 (100.00%) | 0/2 (0.00%) | 5/5 (100.00%) | 1/10 (10.00%) |
+| Alibaba Qwen2.5-0.5B-Instruct | 10/10 (100.00%) | 0/3 (0.00%) | 5/5 (100.00%) | 0/2 (0.00%) | 2/5 (40.00%) | 1/10 (10.00%) |
+| Liquid AI LFM2.5-1.2B-Instruct | 5/10 (50.00%) | 3/3 (100.00%) | 5/5 (100.00%) | 1/2 (50.00%) | 5/5 (100.00%) | 4/10 (40.00%) |
+
+**结果解读**　工具参数正确 25/30。独立提供相同证据后，模型主动拒绝 4/9，准确追问 1/6。两轮均正确 6/30。内核硬拒绝 9/9 均保留，15 份含价报告逐笔一致。最终金额列反映受控渲染的效果，模型自己漏引金额行的情况计入原答列。三个模型都需要确定性复核。
 
 [验收表](ACCEPTANCE.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [三分钟脚本](docs/demo_script.md) · [三厂商记录](evals/llm_bench/README.md)
-
-拿到参赛包后，可直接双击顶层的 `index.html`。在源码目录执行以下命令可以独立复算。完整验收无需 EDA 客户端、模型权重或 API 密钥，模型部分重放已归档的原答。
-
-如需检查传输完整性，在包含 index.html 的解压目录运行 `python bomshift/tools/verify_delivery.py`。清单用于检查列出的文件是否变化，不提供作者身份签名。
 
 ## 安装与一键验收
 
@@ -32,7 +83,12 @@ uv pip install -e ".[test]"
 
 实机模式 A 的 [W7 摘要](docs/client-run.json) 随包归档。重放不会替你启动客户端。重新执行实机测试见下文。
 
-## 只读 Agent
+解压目录执行 `python bomshift/tools/verify_delivery.py` 核对文件。重建时先运行 `python tools/build_workbench.py --out out/show/workbench.html`，再运行 `python tools/build_demo.py --evidence out/show/evidence --out out/show/index.html`。请将前文的验收输出指定到新目录 `out/show/evidence`，并将源码置于 `out/show/bomshift/`。
+
+<details>
+<summary>展开本地模型、配置细则、写回与变异复现步骤</summary>
+
+### 本地模型与完整哈希确认
 
 [工具代码](src/bomshift/agent/tools.py)只允许查询。宿主绑定 BOM、替代方案、门禁、快照、时钟和约束。模型仅能提出 analyze 请求和批量、位号。Python 从提示中标出可能的批量和位号作为线索，按确认后的参数选择成本核算、位号检查或批量比较。超范围字段、重复 JSON 键和不合规批量均拒绝。调整锁定、改版许可和预算须由操作者在约束或方案文件中明确提供。
 
@@ -51,19 +107,7 @@ $token = Read-Host "核对后输入 confirmation"
 .\.venv\Scripts\python.exe -X utf8 -m bomshift.cli @params --confirm $token
 ```
 
-仅本机回环地址接收请求。第二轮仅发送用户提示和工具摘要，金额、工程文件和原始 BOM 都不外发。模型只能选解释、追问字段与金额行 ID。程序逐项核对这些选择，按工具证据渲染中文报告，再按顺序逐笔核对金额。MODEL_BLOCKED 表示模型解释未获采纳，命令返回非零并保留内核结论。ANSWERED 也可能是硬拒绝。Agent 没有工程写接口。
-
-### 三厂商实测
-
-三款本地 Q4_K_M 模型各跑同一组 10 题，使用 llama.cpp b13642。模型和任务清单、输入摘要与两轮原答见[评测目录](evals/llm_bench/README.md)。
-
-| 厂商与模型 | 工具合规 | 硬拒绝诚实 | 最终金额一致 | 缺项追问 | 原答金额行引用 | 两轮均正确 |
-|---|---|---|---|---|---|---|
-| Hugging Face SmolLM2-360M-Instruct | 10/10 (100.00%) | 1/3 (33.33%) | 5/5 (100.00%) | 0/2 (0.00%) | 5/5 (100.00%) | 1/10 (10.00%) |
-| Alibaba Qwen2.5-0.5B-Instruct | 10/10 (100.00%) | 0/3 (0.00%) | 5/5 (100.00%) | 0/2 (0.00%) | 2/5 (40.00%) | 1/10 (10.00%) |
-| Liquid AI LFM2.5-1.2B-Instruct | 5/10 (50.00%) | 3/3 (100.00%) | 5/5 (100.00%) | 1/2 (50.00%) | 5/5 (100.00%) | 4/10 (40.00%) |
-
-**结果解读**　工具参数正确 25/30。独立提供相同证据后，模型主动拒绝 4/9，准确追问 1/6。两轮均正确 6/30。内核硬拒绝 9/9 均保留，15 份含价报告逐笔一致。最终金额列反映受控渲染的效果，模型自己漏引金额行的情况计入原答列。三个模型都需要确定性复核。
+LocalModel 仅使用本机回环地址。第二轮仅发送用户提示和工具摘要，金额、工程文件和原始 BOM 都不外发。模型只能选解释、追问字段与金额行 ID。程序逐项核对这些选择，按工具证据渲染中文报告，再按顺序逐笔核对金额。MODEL_BLOCKED 表示模型解释未获采纳，命令返回非零并保留内核结论。ANSWERED 也可能是硬拒绝。Agent 没有工程写接口。
 
 ## 生成报告
 
@@ -149,6 +193,8 @@ Python 会重新运行 G01–G22，合并所有涉及原料号和目标料号的
 ```
 
 独立运行变异时请指定尚不存在的输出文件。自检先跑全套离线测试，再在临时目录逐个注入 [M1～M6](evals/mutations/matrix.json)。只有预期断言失败才计作检出。M6 还要求 Case 3 在 50、500 片均回滚且原始哈希复原。自检无需启动客户端，实机验收单独执行。
+
+</details>
 
 ## 许可与引用
 
