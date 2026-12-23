@@ -162,10 +162,16 @@ def _assignments(refs, parts, options, groups, constraints):
     只有候选、原件、数量、证据、约束完全一致且不涉及配对和锁定的位号才可交换。
     """
     grouped = {ref for members in groups.values() for ref in members}
+    # G20 要求配对组全换或全留。重叠组传递合并，不按共享料号合并。
+    blocks = list(_clusters({r: () for r in refs if r in grouped}, groups))
+    toggles = [(True, False) if all(len(options[r]) > 1 for r in block) else (False,)
+               for block in blocks]
     buckets = defaultdict(list)
     for ref in refs:
+        if ref in grouped:
+            continue
         row = parts[ref]
-        if ref in grouped or ref in constraints.locked_refs or row.protected_lock:
+        if ref in constraints.locked_refs or row.protected_lock:
             key = (ref,)
         else:
             key = (options[ref], row.model_dump_json(exclude={"designator", "source_line"}),
@@ -176,9 +182,13 @@ def _assignments(refs, parts, options, groups, constraints):
     choices = [combinations_with_replacement((*options[rs[0]][1:], options[rs[0]][0]), len(rs))
                for rs in members]
     for allocation in product(*choices):
-        assignment = {ref: code for rs, codes in zip(members, allocation, strict=True)
-                      for ref, code in zip(rs, codes, strict=True)}
-        yield {r: assignment[r] for r in refs if assignment[r] != parts[r].source_lcsc}
+        free = {ref: code for rs, codes in zip(members, allocation, strict=True)
+                for ref, code in zip(rs, codes, strict=True) if code != parts[ref].source_lcsc}
+        for mask in product(*toggles):
+            active = [r for block, on in zip(blocks, mask, strict=True) if on for r in block]
+            for codes in product(*(options[r][1:] for r in active)):
+                picked = free | dict(zip(active, codes, strict=True))
+                yield {r: picked[r] for r in refs if r in picked}
 
 
 def optimize(gates: GateEngine, bom: ParsedBom, candidates: dict[str, tuple[str, ...]],

@@ -1,4 +1,4 @@
-"""BOMShift 模式 A / B 命令。"""
+"""BOMShift 工程、离线与只读 Agent 命令。"""
 import argparse
 import json
 import subprocess
@@ -45,7 +45,7 @@ def self_check():
                                     stdout=subprocess.PIPE, check=False)
             mutations = json.loads(result.stdout) if result.stdout else None
             ok = bool(result.returncode == 0 and mutations and mutations["killed"] == mutations["total"] == 6)
-        print(json.dumps({"scope": "W5_OFFLINE", "ok": ok, "tests": len(cases),
+        print(json.dumps({"scope": "W6_OFFLINE", "ok": ok, "tests": len(cases),
                           "passed": len(passed), "coverage": coverage, "mutation_suite": mutations}, indent=2))
         return 0 if ok else 1
 
@@ -71,7 +71,15 @@ def main(argv=None):
     selection.add_argument("--qty", type=int)
     selection.add_argument("--plan", type=Path)
     verify.add_argument("--apply", action="store_true", required=True)
-    sub.add_parser("self-check", help="运行 W5 离线测试和变异验收")
+    ask = sub.add_parser("agent", help="本地模型只读查询，首次只回显参数")
+    ask.add_argument("--bom", type=Path, required=True)
+    for key in ("snapshot", "constraints", "spec", "rules"):
+        ask.add_argument("--" + key, type=Path)
+    ask.add_argument("--model", required=True)
+    ask.add_argument("--port", type=int, required=True)
+    ask.add_argument("--prompt", required=True)
+    ask.add_argument("--confirm")
+    sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
     args = parser.parse_args(argv)
     try:
         if args.command == "self-check":
@@ -92,6 +100,11 @@ def main(argv=None):
             return 0 if record["status"] == "VERIFIED" else 1
         project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
                           constraints=args.constraints, spec=args.spec)
+        if args.command == "agent":
+            from bomshift.agent.orchestrator import LocalModel, agent
+            result = agent(project, args.prompt, LocalModel(args.model, args.port), args.confirm)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 1 if result["status"] == "MODEL_BLOCKED" else 0
         data = project.analyze(args.qty)
         export(data, args.out)
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",

@@ -1,6 +1,6 @@
-# BOMShift 第五阶段验收表
+# BOMShift 第六阶段验收表
 
-Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W5 本机离线自测 307 项通过，其中模式 A 新增 32 项。实机使用嘉立创 EDA 专业版 4.1.128.eafc08c8，另行核验官方示例副本。评委复核栏留空。
+Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W6 本机离线自测 343 项通过。模式 A 实机数据沿用 W5 的嘉立创 EDA 专业版 4.1.128.eafc08c8 示例副本验收。W6 新增三厂商本地实测与离线复算。评委复核栏留空。
 
 | 验收项 | 对应测试或复算依据 | 本机结果 | 评委复核 |
 |---|---|---|---|
@@ -18,12 +18,17 @@ Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W5 本机离线�
 | 规则复验 | 逐条比较问题，保留重复次数 | ERC 0 → 0，DRC 15 → 15，新增 0 | [ ] |
 | Hypothesis | 500 组批量与跨行用量，核对合并幂等性、去重、采购数量与费用守恒 | 通过 | [ ] |
 | M1～M6 | 逐项注入源码变异，检查预期断言失败和 M6 两个批量的回滚记录 | 6/6，100% | [ ] |
+| Agent 权限与证据 | 提案回显确认、越权字段、500 条不可信回答、未授予写回权限 | 拒绝不被覆盖 | [ ] |
+| 100 位号离线基准 | 5 片、100 个电阻、1 个全换或全留的配对组，含解析、门禁、成本和中文输出，不含模型 | 本机一次约 0.157 秒，2 个有效组合 | [ ] |
+| 同快照交叉评测 | [三厂商 30 次实测](evals/llm_bench/README.md)，固定 10 题，双轮原答完整保留 | 模型两轮均正确 6/30，内核保留拒绝 9/9 | [ ] |
 
 ## 复核命令
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v tests/test_mvp.py
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -X utf8 evals/llm_bench/benchmark.py
+.\.venv\Scripts\python.exe -X utf8 evals/llm_bench/run.py --replay evals/llm_bench/records
 .\.venv\Scripts\bomshift.exe self-check
 ```
 

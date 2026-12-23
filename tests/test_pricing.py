@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from bomshift.gates.engine import Constraints, GateEngine
 from bomshift.ingest.csv_parser import ParsedBom, parse_csv
-from bomshift.pricing.optimizer import optimize, scan_frontier
+from bomshift.pricing.optimizer import _assignments, optimize, scan_frontier
 from bomshift.pricing.tco import CostLine, CostPlan, PricingError, TCOEngine, solve_purchase
 from bomshift.schemas import CatalogPart, CatalogSnapshot, PricingRuleSnapshot, Verdict
 
@@ -159,6 +159,33 @@ def inputs():
     shared = part("C104", "shared", library_tier="extended")
     bad = part("C105", "free", eol_status="EOL")
     return bom, cfg, GateEngine(catalog(part(), part("C102"), part("C103"), shared, bad))
+
+
+@pytest.mark.parametrize("overlap,fixed", [(False, False), (True, False), (True, True)])
+def test_g20_pruning_matches_exhaustive(overlap, fixed):
+    bom, cfg, _ = inputs()
+    parts = {p.designator: p for p in bom.parts}
+    refs = sorted(parts)
+    groups = {"A": {"C5", "C6"}}
+    if overlap:
+        groups["B"] = {"C6", "C7"}
+    options = {r: (p.source_lcsc, "C104", "C105") for r, p in parts.items()}
+    if fixed:
+        options["C7"] = options["C7"][:1]
+    brute = []
+    for codes in product(*(options[r] for r in refs)):
+        plan = {r: v for r, v in zip(refs, codes, strict=True) if v != parts[r].source_lcsc}
+        if all(not group.intersection(plan) or group.issubset(plan) for group in groups.values()):
+            brute.append(tuple(plan.items()))
+    actual = [tuple(x.items()) for x in _assignments(refs, parts, options, groups, cfg)]
+    assert sorted(actual) == sorted(brute)
+
+
+def test_100_group_members_only_two_assignments():
+    from evals.llm_bench.benchmark import measure
+    result = measure()
+    assert result["refs"] == 100 and result["group_count"] == 1
+    assert result["evaluated"] == 2
 
 
 def test_joint_optimum_beats_greedy_and_rejects_free_eol():
