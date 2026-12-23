@@ -1,0 +1,11 @@
+{
+  "origin": "LOCAL_REDACTED_EPRO2",
+  "mode": "B",
+  "export_sha256": "0de3223cbdd118561579762def7b9a3e1b940eac79db143829d0840e0300dce4",
+  "matched_refs": 36,
+  "exported_refs": 9,
+  "missing_value": 2,
+  "source_copy_verified": true,
+  "pricing_source": "DEMO_SYNTHETIC",
+  "writeback": false
+}

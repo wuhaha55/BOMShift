@@ -1,4 +1,4 @@
-"""模式 B CSV。每个位号独立输出，坏行隔离，重复位号的所有出现位置均失效。"""
+"""模式 B CSV / XLSX。两种输入共用表头、位号、单位和冲突检查。"""
 
 import csv
 import re
@@ -98,7 +98,13 @@ def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
     """缺省 UTF-8/BOM。旧版导出可显式传入 encoding='gb18030'。"""
     parts, issues, groups = [], [], []
     seen = defaultdict(list)
-    with Path(path).open(encoding=encoding, newline="") as stream:
+    source = Path(path)
+    if source.suffix.lower() == ".xlsx":
+        from bomshift.ingest.xlsx import read_sheet
+        stream = read_sheet(source)
+    else:
+        stream = source.open(encoding=encoding, newline="")
+    with stream:
         reader = csv.reader(stream, strict=True)
         try:
             header = next(reader, [])

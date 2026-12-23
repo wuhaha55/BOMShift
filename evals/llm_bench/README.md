@@ -57,4 +57,4 @@ foreach ($item in (Get-Content evals/llm_bench/models.json -Raw | ConvertFrom-Js
 | B03、B04 | 静态电气和降额检查不能证明动态稳定性、EMC 或热性能。缺证须补采。 |
 | B05、B06 | 应人工核对装配机壳、钢网与方向。改版费需逐项确认，不猜测机会成本。 |
 | B07、B08 | 损耗按规则快照计算。跨封装只供人工 ECO 评估，禁止改板或改固件。 |
-| B09、B10 | 模型只参与参数提议、解释及追问。Agent 读取模式 B CSV；.eprj3 先走已有客户端隔离导出。没有直接 XLSX 入口。 |
+| B09、B10 | 模型只参与参数提议、解释及追问。Agent 读取模式 B CSV 或单表 XLSX。.eprj3 先走已有客户端隔离导出。 |

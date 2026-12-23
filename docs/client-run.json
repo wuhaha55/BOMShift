@@ -1,0 +1,45 @@
+{
+  "mode": "A",
+  "version": "4.1.128.eafc08c8",
+  "source_sha256": "1aea8193cf85a30c7611584c9ff735b536c7f615d58961ea84ad2b9d97038ed7",
+  "project_sha256": "a897898832c1dee2f6772db78f45d150e045ff28d381f79905f47b5c987ebb0e",
+  "status": "VERIFIED",
+  "source_type": "DEMO_SYNTHETIC",
+  "snapshot": "DEMO_SYNTHETIC_mode_a_v1",
+  "differences": [],
+  "checks": {
+    "erc": {
+      "before": 0,
+      "after": 0,
+      "delta": 0,
+      "added": 0
+    },
+    "drc": {
+      "before": 15,
+      "after": 15,
+      "delta": 0,
+      "added": 0
+    }
+  },
+  "copy_sha256": "01b196ac2e81cd568e1776cca11432f66c5266a3311aba1de1cfd4535cd3e331",
+  "source_unchanged": true,
+  "designators": 12,
+  "erc": 0,
+  "drc": 15,
+  "patch": [
+    {
+      "designator": "R1",
+      "field": "LCSC Part #",
+      "before": "C2107912",
+      "after": "C999999901"
+    },
+    {
+      "designator": "R1",
+      "field": "MPN",
+      "before": "CR0201-FW-4701GLF",
+      "after": "DEMO-SYNTHETIC-4701"
+    }
+  ],
+  "origin": "easyeda/easyeda-eprj3-format@211ebee8cb269a7c7b05950e4f9f1d443b293859",
+  "phase": "W7"
+}

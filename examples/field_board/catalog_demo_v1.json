@@ -1,0 +1,30 @@
+{
+  "source_type": "DEMO_SYNTHETIC",
+  "snapshot_id": "DEMO_SYNTHETIC_no_price_v1",
+  "captured_at": "2026-12-23T18:00:00+08:00",
+  "currency": "CNY",
+  "parts": [
+    {
+      "lcsc": "C9907001",
+      "mpn": "DEMO-1000",
+      "manufacturer": "DEMO_SYNTHETIC",
+      "category": "resistor",
+      "footprint": "0603",
+      "specs": {
+        "value_base": "1000",
+        "unit": "Ω"
+      }
+    },
+    {
+      "lcsc": "C9907002",
+      "mpn": "DEMO-10000",
+      "manufacturer": "DEMO_SYNTHETIC",
+      "category": "resistor",
+      "footprint": "0603",
+      "specs": {
+        "value_base": "10000",
+        "unit": "Ω"
+      }
+    }
+  ]
+}
