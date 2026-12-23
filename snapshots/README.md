@@ -1,5 +1,18 @@
 # 第 5 章成本验算
 
+## 从用户授权的报价导出开始
+
+1. 把立创商城价格导出保存在私有目录。价格表和带位号的工程 BOM 用途不同，不要把报价 CSV 直接传给 `--bom`。
+2. 参照 [Case 1 快照](../examples/case1_passives_reversal/catalog_demo_v1.json)，按料号整理出一份独立 JSON。将导出中的立创编号映射到 lcsc，制造商型号映射到 mpn，库存映射到 stock，起购量和包装倍数映射到 moq 与 mpq。每档起始数量和含税人民币单价写入 price_tiers 的 min_qty 和 unit_price。单价用十进制字符串，数量用正整数。按起始量递增排序，同一料号不能拆成多条候选记录。
+3. 保留有时区的实际采集时间 captured_at、唯一 snapshot_id、币种 CNY 和真实 source_type。来自用户 CSV 的快照可用 USER_EXPORT_CSV。必须同时覆盖在用物料和候选物料。采购数据无法证明引脚或电气兼容，另行核验数据手册、pin_map、封装及生命周期信息。缺项留空待核，不沿用案例默认数值。
+4. 用自己评估时刻的 constraints.json 和授权费率文件复算。将以下路径换成整理好的私有数据路径。
+
+```powershell
+.\.venv\Scripts\bomshift.exe analyze --bom private/bom.csv --snapshot private/catalog.json --constraints private/constraints.json --spec private/analysis.json --rules private/rules --out out/private-review
+```
+
+该流程需要人工整理报价列并核验，不提供自动登录、爬取和任意表格智能映射。严禁提交私有文件和报告。
+
 **DEMO_SYNTHETIC**。golden_abc.json 中的价格、料号与改版预算只用于例题，不能当作实时报价、电气证据或换料许可。制造费率和损耗表读取 rules/jlc_smt_rules_2026_12.yaml。
 
 ## 在项目根目录复算

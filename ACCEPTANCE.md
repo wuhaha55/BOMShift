@@ -1,10 +1,12 @@
-# BOMShift 第六阶段验收表
+# BOMShift · 第七阶段封版验收表
 
-Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W6 本机离线自测 343 项通过。模式 A 实机数据沿用 W5 的嘉立创 EDA 专业版 4.1.128.eafc08c8 示例副本验收。W6 新增三厂商本地实测与离线复算。评委复核栏留空。
+Python 3.11.15，**DEMO_SYNTHETIC**。本机自测 352 项通过。封版重新执行模式 A 公开工程副本写回，并独立运行本机实板脱敏子集。三厂商结果取自 W6 原答，封版时用固定输入重放。评委复核栏留空。
 
 | 验收项 | 对应测试或复算依据 | 本机结果 | 评委复核 |
 |---|---|---|---|
 | 规格归一化与 CSV 冲突 | TC-01、TC-08，等值归一化，10M 与重复 R5 保留行号 | 通过 | [ ] |
+| XLSX | 同一 Case 2 工作簿与 CSV 全批结果一致，公式、隐藏行和多表输入阻断 | 通过 | [ ] |
+| 真实工程脱敏子集 | [来源](examples/field_board/README.md)，36 个位号双端匹配，公开 9 个电阻，缺项阻断 | 9 项待核，0 个推荐，无报价 | [ ] |
 | G01–G22 与越权输入 | Case 2、TC-11，4 个硬拒绝、1 个缺证、8 个正常对照 | 5/5 拦截 | [ ] |
 | TCO 与阶梯损耗 | 黄金 A/B/C、TC-03、TC-04、TC-05、TC-06，整包跳变、价格分档、大芯片、私有库 | 黄金表误差 0.00 元 | [ ] |
 | 跨行去重与批量切换 | Case 1、TC-02，合计需求触发阶梯价，换料费只付一次 | 5 片省 60.43 元，581 片反转 | [ ] |
@@ -19,7 +21,7 @@ Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W6 本机离线�
 | Hypothesis | 500 组批量与跨行用量，核对合并幂等性、去重、采购数量与费用守恒 | 通过 | [ ] |
 | M1～M6 | 逐项注入源码变异，检查预期断言失败和 M6 两个批量的回滚记录 | 6/6，100% | [ ] |
 | Agent 权限与证据 | 提案回显确认、越权字段、500 条不可信回答、未授予写回权限 | 拒绝不被覆盖 | [ ] |
-| 100 位号离线基准 | 5 片、100 个电阻、1 个全换或全留的配对组，含解析、门禁、成本和中文输出，不含模型 | 本机一次约 0.157 秒，2 个有效组合 | [ ] |
+| 100 位号离线基准 | 5 片、100 个电阻、1 个全换或全留的配对组，含解析、门禁、成本和中文输出，不含模型 | 封版首次约 0.114 秒，2 个有效组合；当次见 benchmark.json | [ ] |
 | 同快照交叉评测 | [三厂商 30 次实测](evals/llm_bench/README.md)，固定 10 题，双轮原答完整保留 | 模型两轮均正确 6/30，内核保留拒绝 9/9 | [ ] |
 
 ## 复核命令
@@ -30,8 +32,9 @@ Python 3.11.15，演示换料数据均为 **DEMO_SYNTHETIC**。W6 本机离线�
 .\.venv\Scripts\python.exe -X utf8 evals/llm_bench/benchmark.py
 .\.venv\Scripts\python.exe -X utf8 evals/llm_bench/run.py --replay evals/llm_bench/records
 .\.venv\Scripts\bomshift.exe self-check
+.\.venv\Scripts\python.exe -X utf8 evals/final_acceptance.py --out "out/final-$(Get-Date -Format yyyyMMddHHmmssfff)"
 ```
 
 [输入、输出和示例复算](README.md) · [验收断言](tests/test_mvp.py) · [黄金例题](tests/test_golden_tco.py)
 
-手册 §8.2 对 Case 2 的小计与逐项要求不一致。本表按 G01、G04、G15、G18 四个独立冲突及 G21 缺证项验收。TC-11 覆盖文本输入与确定性内核，未调用外部模型。Case 3 使用 BOM 与网表离线副本，未验收真实 EDA 工程和 DRC。后续阶段的桥接、六项变异实验及模型评测不计入本表。
+手册 §8.2 对 Case 2 的小计与逐项要求不一致。本表按 G01、G04、G15、G18 四个独立冲突及 G21 缺证项验收。Case 3 的 R99 故障记录在 copy-check/M6-R99，客户端独立验证见[公开示例实测摘要](docs/client-run.json)。原有 15 条 DRC 问题仍须工程人员处理。模型原始表现与系统保护效果分别见[结果表](README.md)。

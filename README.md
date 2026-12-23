@@ -1,10 +1,14 @@
-# BOMShift
+# BOMShift · 09 降本换料
 
-#嘉立创EDA AI生态热身赛 · 09 降本换料
+**#嘉立创EDA AI生态热身赛**　｜　AI Agent 方向　｜　Python 3.11+
 
-BOMShift 读取离线 BOM、候选清单和版本化快照，先检查 G01–G22，再计算当前批量下的成本。报告可追踪到位号、采购档位、规则编号和输入 SHA-256。
+**5 片时改用基础库可省 60.43 元，为什么到 581 片反而该保留原料？** 在传感器小板示例里，三个扩展库料号产生的换料费由整批分摊。批量扩大，原料的阶梯单价优势逐渐占上风。BOMShift 先逐项检查电气、封装、供应和保护约束，再按批量给出可复核的成本与切换点。
 
-**W6 只读 Agent 与三厂商实测。DEMO_SYNTHETIC。** 示例候选、价格、库存和约束仅供测试。请勿将演示副本投产。
+**DEMO_SYNTHETIC**　演示费率、候选与单价均为合成快照。结果只用于验证，不能据此采购或投产。另有一份[实板脱敏子集](examples/field_board/README.md)，缺证时不报金额。
+
+[验收表](ACCEPTANCE.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [三分钟脚本](docs/demo_script.md) · [三厂商记录](evals/llm_bench/README.md)
+
+拿到参赛包后，可直接双击顶层的 `index.html`。在源码目录执行以下命令可以独立复算。完整验收无需 EDA 客户端、模型权重或 API 密钥，模型部分重放已归档的原答。
 
 ## 安装与一键验收
 
@@ -16,9 +20,17 @@ uv pip install -e ".[test]"
 .\.venv\Scripts\bomshift.exe self-check
 ```
 
-也可使用 `python -m venv .venv` 和 `.\.venv\Scripts\python.exe -m pip install -e ".[test]"`。安装后演示及验收均可离线完成，无需大模型或 EDA 客户端。验收摘要输出 JSON，测试详情写到标准错误流。检查结果中的 `scope` 和 `ok`，详见 [MVP 验收表](ACCEPTANCE.md)。
+也可使用 `python -m venv .venv` 和 `.\.venv\Scripts\python.exe -m pip install -e ".[test]"`。安装后演示及验收均可离线完成，无需大模型或 EDA 客户端。验收摘要输出 JSON，测试详情写到标准错误流。检查结果中的 `scope` 和 `ok`，详见 [封版验收表](ACCEPTANCE.md)。
 
-## 第六阶段 · 只读 Agent
+若要同时生成四份报告、L2 成功副本、R99 故障现场、决策契约、计时与评测证据，使用下面的命令。它会先执行自检，仅写入新目录。
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 evals/final_acceptance.py --out "out/accept-$(Get-Date -Format yyyyMMddHHmmssfff)"
+```
+
+实机模式 A 的 [W7 摘要](docs/client-run.json) 随包归档。重放不会替你启动客户端。重新执行实机测试见下文。
+
+## 只读 Agent
 
 [工具代码](src/bomshift/agent/tools.py)只允许查询。宿主绑定 BOM、替代方案、门禁、快照、时钟和约束。模型仅能提出 analyze 请求和批量、位号。Python 从提示中标出可能的批量和位号作为线索，按确认后的参数选择成本核算、位号检查或批量比较。超范围字段、重复 JSON 键和不合规批量均拒绝。调整锁定、改版许可和预算须由操作者在约束或方案文件中明确提供。
 
@@ -53,12 +65,13 @@ $token = Read-Host "核对后输入 confirmation"
 
 ## 生成报告
 
-以下命令从三个独立的示例目录读取配置。每次运行生成新目录，保护已有报告与输入文件。
+以下命令从三个核心案例和实板脱敏子集读取配置。每次运行生成新目录，保护已有报告与输入文件。
 
 ```powershell
 $run = Join-Path "out" (Get-Date -Format "yyyyMMdd-HHmmss-fff")
-foreach ($case in Get-ChildItem -LiteralPath examples -Directory) {
-    .\.venv\Scripts\bomshift.exe analyze --bom (Join-Path $case.FullName "bom.csv") --out (Join-Path $run $case.Name)
+foreach ($bom in Get-ChildItem -Path "examples/*/bom.csv" -File) {
+    .\.venv\Scripts\bomshift.exe analyze --bom $bom.FullName --out (Join-Path $run $bom.Directory.Name)
+    if ($LASTEXITCODE -ne 0) { throw "报告生成失败" }
 }
 ```
 
@@ -82,7 +95,7 @@ $d = "examples/case1_passives_reversal"
 .\.venv\Scripts\bomshift.exe analyze --bom "$d/bom.csv" --snapshot "$d/catalog_demo_v1.json" --constraints "$d/constraints.json" --spec "$d/analysis.json" --rules "rules/jlc_smt_rules_2026_12.yaml" --qty 5,50,500,1000 --out "out/custom-$(Get-Date -Format yyyyMMddHHmmssfff)"
 ```
 
-1. BOM 采用 UTF-8 CSV，列名与变体约定见 [CSV 说明](examples/case2_trap_rejection/README.md)。同一变体内重复位号会被隔离。无效行将阻断整组成本结论。
+1. BOM 接受 UTF-8 CSV 或单工作表 XLSX，列名见[字段说明](examples/case2_trap_rejection/README.md)。XLSX 请保留可见静态行，将规格、小数和有前导零的封装存成文本，移除公式、合并单元格和外部引用。相同变体重复位号全部隔离。无效行阻断整组成本结论。
 2. `catalog_demo_v1.json` 使用 [CatalogSnapshot](src/bomshift/schemas.py) 契约。请同时提供原料与候选的规格、封装、引脚图、库存及阶梯价。替换真实数据时准确填写来源与带时区的采集时刻。
 3. `constraints.json` 设置评估时钟、批量、配对组与各位号的核验条件。请勿照抄示例中已核验的声明。分析会标明相对评估时钟的天数，超期快照只供参考。
 4. `analysis.json` 的 plans 按方案名给出位号到候选料号的映射，quantities 为默认批量，scan_end 设置扫描终点。跨封装还需提供 revision_profile。没有该文件时可使用单一 replacements.json。命令行 --qty 优先。
@@ -134,3 +147,7 @@ Python 会重新运行 G01–G22，合并所有涉及原料号和目标料号的
 ```
 
 独立运行变异时请指定尚不存在的输出文件。自检先跑全套离线测试，再在临时目录逐个注入 [M1～M6](evals/mutations/matrix.json)。只有预期断言失败才计作检出。M6 还要求 Case 3 在 50、500 片均回滚且原始哈希复原。自检无需启动客户端，实机验收单独执行。
+
+## 许可与引用
+
+原创程序按 [MIT](LICENSE) 许可。外部工程、模型、商标和依赖由各自权利人管理。数据使用范围与来源见[边界说明](docs/boundaries.md)。
