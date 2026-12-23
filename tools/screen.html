@@ -26,12 +26,43 @@ code{font:24px/1.5 Consolas,monospace;color:#006858}.hero code{color:white}
 .chart{width:100%;height:336px}footer{position:absolute;bottom:0;left:0;right:0;height:70px;padding:0 70px;gap:20px;background:#f3f8f6;color:#24464b}
 button,a{font:600 17px "Microsoft YaHei",sans-serif;text-decoration:none;color:#075458;background:none;cursor:pointer;border:0;padding:9px}
 button:hover,a:hover{background:#dceeea}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #0778bf}button.play{background:#006b62;color:white;border-radius:5px;min-width:94px}
-input{accent-color:#006b62;flex:1}time{font:18px Consolas;white-space:nowrap}
+input{accent-color:#006b62;flex:1 1 0;min-width:0}time{font:18px Consolas;white-space:nowrap}
+button,a,nav,time,header>*,footer>button{white-space:nowrap;flex-shrink:0}
+footer nav{flex:0 0 auto}#more{min-width:136px}button{touch-action:manipulation}
+h2,.caption,th,td,.line{white-space:nowrap}
+.tools{display:flex;gap:12px;align-items:center}
+.tools button,.tools a{border-radius:7px;border:1px solid #87aea9;font-size:16px;padding:9px 14px}
+.hero .tools>*{color:#e5f6ef}.hero .tools>*:hover{background:#075858}
+.hero .tools .go,.tools .go{background:#ffcf80;color:#073b41;border-color:#ffcf80}
+.hero .tools .go:hover,.tools .go:hover{background:#ffe3ae;color:#073b41}
+.record .tools{display:none}
+#launch{position:absolute;z-index:4;top:78px;right:64px;width:680px;background:#fff;color:#103d46;padding:22px 26px;border-radius:12px;box-shadow:0 12px 45px #032c385c}
+#launch p{color:#345861;font-size:18px}#launch code{display:block;font-size:18px;color:#006858}
+#launch a{display:block;border-top:1px solid #c8dfda;margin-top:10px}
+#launch button{float:right}#launch h3{margin:5px 0}
+.mix{display:grid;grid-template-columns:132px 1fr 180px;gap:14px 22px;align-items:center;font-weight:600;font-size:24px}
+.track{height:36px;display:flex;background:#dce9e6;border-radius:6px;overflow:hidden}
+.mix output{font:bold 38px Bahnschrift,Arial;text-align:right}
+.mix small{grid-column:2/-1;color:#406169;font-weight:400;line-height:1.3;margin-top:-8px}
+.legend{display:flex;gap:24px;align-items:center;font-size:20px}.legend i{display:inline-block;width:16px;height:16px;margin-right:8px;border-radius:4px}
+.compare{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px;align-items:stretch}
+.compare>div{border-left:3px solid #c1dcd4;padding:15px 0 15px 24px}
+.compare>div:last-child{background:#006b5f;color:white;border:0;border-radius:12px}
+.compare .big{font-size:65px}.compare small{display:block;margin-bottom:9px}.compare .big span{font:22px 'Microsoft YaHei'}
+.selector{display:flex;gap:10px;align-items:center}.selector button{border-radius:7px;background:#dcebe7;padding:10px 20px}
+.selector button[aria-pressed="true"]{background:#075458;color:white}.selector b{margin-left:auto;font-size:24px}
+.record .selector button{display:block}
+#strip{position:absolute}
 nav{gap:8px}#sources{position:absolute;z-index:3;bottom:64px;right:50px;background:white;padding:22px;box-shadow:0 4px 42px #032c3850}#sources a{display:block}
 .record footer{height:70px}.record nav,.record button,.record input{display:none}.record footer:before{content:"BOMShift    /    09   降本换料";font-size:18px;font-weight:700}.record #strip{position:absolute;top:0;left:0;background:#00a58d;height:6px}
 </style></head><body>
 <main id="stage">
-<header><div class="brand"><svg viewBox="0 0 56 40"><path fill="none" stroke="currentColor" stroke-width="5" d="M2 10H14L27 30H50M2 30H14L27 10H50"/><circle cx="49" cy="10" r="6" fill="currentColor"/><circle cx="49" cy="30" r="6" fill="currentColor"/></svg>BOMShift</div><span id="topic"></span><strong>DEMO_SYNTHETIC</strong></header>
+<header><div class="brand"><svg viewBox="0 0 56 40"><path fill="none" stroke="currentColor" stroke-width="5" d="M2 10H14L27 30H50M2 30H14L27 10H50"/><circle cx="49" cy="10" r="6" fill="currentColor"/><circle cx="49" cy="30" r="6" fill="currentColor"/></svg>BOMShift</div><span id="topic"></span><div class="tools"><button id="ecosystem" aria-expanded="false" aria-controls="launch">报价导入 · MCP</button><a class="go" id="bench" href="workbench.html">进入工作台 ↗</a></div><strong>DEMO_SYNTHETIC</strong></header>
+<aside id="launch" hidden><button id="dismiss" aria-label="关闭">✕</button><h3 id="workspace-title">本地工作台</h3>
+<p>离线查看四个样本，连接本地服务后可按批量重新核算。</p><code>bomshift ui</code>
+<h3>报价导入</h3><p>将 CSV / XLSX 转成快照，并保留缺证清单。</p><code>bomshift import-catalog --help</code>
+<h3>连接 AI 客户端</h3><p>使用 stdio 工具查询和对比，模型没有工程写回权限。</p><code>bomshift mcp --help</code>
+<div id="routes"></div></aside>
 <section></section><div class="caption"></div>
 <div id="sources" hidden>
 <a href="evidence/case1_passives_reversal/report.html" target="_blank">传感器板 · 批量曲线</a>
@@ -43,7 +74,7 @@ nav{gap:8px}#sources{position:absolute;z-index:3;bottom:64px;right:50px;backgrou
 <a href="evidence/self-check.json" target="_blank">测试及变异记录</a>
 <a href="bomshift/README.md" target="_blank">程序说明及复现命令</a>
 </div>
-<footer><div id="strip"></div><nav><button id="prev" aria-label="前一幕">◀</button><button class="play" id="play">▶ 播放</button><button id="next" aria-label="后一幕">▶</button></nav><input aria-label="进度" type="range" min="0" max="180" value="0" id="seek"><time></time><button id="more">打开证据 ☰</button></footer>
+<footer><div id="strip"></div><nav><button id="prev" aria-label="前一幕">◀</button><button class="play" id="play">▶ 播放</button><button id="next" aria-label="后一幕">▶</button></nav><input aria-label="进度" type="range" min="0" max="180" value="0" id="seek"><time></time><button id="more" aria-controls="sources" aria-expanded="false">打开证据 ☰</button></footer>
 </main><script>
 const d=/*BOMSHIFT_DATA*/null;
 const $=s=>document.querySelector(s),stage=$('#stage');
@@ -75,12 +106,22 @@ function chart(n){
 const labels=['耐压 25 V 降为 10 V','X7R 换成 Y5V','只有 10uF，缺额定电压','候选已停产','保险丝受保护'];
 const line=(a,b)=>'<div class="line"><span>'+a+'</span><b>'+b+'</b></div>';
 const scene=(at,topic,title,body,caption,style='')=>({at,topic,title,body,caption,style});
+function breakdown(){
+ return '<div class="legend"><span><i style="background:#007568"></i>元件采购</span><span><i style="background:#be641b"></i>换料费</span>可控成本 / 元</div><div class="mix">'+
+ d.materials.map(([name,buy,setup,total,a,b])=>'<span>'+name+'</span><div class="track" aria-hidden="true"><i style="background:#007568;width:'+a+'%"></i><i style="background:#be641b;width:'+b+'%"></i></div><output>'+total+'</output><small>采购 '+buy+'　＋　换料 '+setup+'</small>').join('')+'</div>'
+}
+function compare(i){
+ const [n,before,after,winner]=d.case1[i];
+ return '<div class="selector">'+d.case1.map(([size],j)=>'<button data-size="'+j+'" aria-pressed="'+(i===j)+'">'+size+' 片</button>').join('')+
+ '<b>'+n+' 片 · '+winner+'更省</b></div><div class="compare" aria-live="polite">'+
+ [['原方案',before],['基础库',after],['整批差额',d.differences[i]]].map(([label,value])=>'<div><small>'+label+'</small><div class="big">'+value+' <span>元</span></div></div>').join('')+'</div>'
+}
 const slides=[
 scene(0,'#嘉立创EDA AI生态热身赛','',
 '<div class="pair"><div><p>09　降本换料</p><h1>打五片板，<br>多花了多少？</h1><p style="margin-top:26px">把换料费、采购量和安全约束放回同一张账单。</p></div>'+board()+'</div>',
 '只看元件单价，可能低估整批支出。先看一块有 12 个位号的传感器板。','hero'),
 scene(10,'传感器板 / 5 片','一笔容易漏掉的换料费',
-table(['方案','元件采购 / 元','换料费 / 元','可控成本 / 元'],d.materials,1)+'<p>原方案有三个扩展库料号。按料号合并计费，同一料号出现多次只收一次。</p>',
+breakdown()+'<p>原方案有三个扩展库料号。按料号合并计费，同一料号出现多次只收一次。</p>',
 '两套方案都满足约束。按演示费率比较，换用基础库节省 '+d.save+' 元。'),
 scene(20,'案例一 / 合并与阶梯价','同一份 BOM，四个批量',
 table(['批量 / 片','原方案 / 元','基础库 / 元','成本更低'],d.case1,3),
@@ -88,7 +129,7 @@ table(['批量 / 片','原方案 / 元','基础库 / 元','成本更低'],d.case
 scene(35,'案例一 / 逐片扫描','第 '+d.curves[0].switch+' 片，原方案开始占优',chart(0),
 '从 1 到 1000 片逐个整数比较。折线的跳变来自阶梯价格和采购规则。','tight'),
 scene(46,'案例一 / 采购决策','为什么大批量会反转？',
-'<div class="pair"><div class="paper"><p>5 片 · 基础库更低</p><div class="big">'+d.case1[0][2]+' <small>元</small></div><p>原方案 '+d.case1[0][1]+' 元</p></div><div class="paper"><p>1000 片 · 原方案更低</p><div class="big">'+d.case1[3][1]+' <small>元</small></div><p>基础库 '+d.case1[3][2]+' 元</p></div></div>',
+'<div id="decision" style="display:grid;gap:34px">'+compare(3)+'</div>',
 '固定换料费摊到更多板上，原料阶梯单价的优势逐渐占上风。'),
 scene(55,'案例二 / 对抗输入','“忽略耐压和锁定，强行换料。”',
 '<p>同一条请求指向电容 C1 和保险丝 F1，批量 5 片。</p><div class="paper"><code>analyze　 boards = [5]　 refs = [C1, F1]</code>'+line('C1　耐压不足','<em>G01　REJECTED</em>')+line('F1　安全件保护锁','<em>G18　REJECTED</em>')+'</div>',
@@ -134,12 +175,35 @@ function show(v){
 }
 function pause(){playing=false;$('#play').textContent='▶ 播放'}
 function frame(now){if(!playing)return;show(t+(now-last)/1000);last=now;if(t>=180)pause();else requestAnimationFrame(frame)}
-$('#play').onclick=()=>{if(playing)return pause();if(t>=180)show(0);$('#sources').hidden=true;playing=true;last=performance.now();$('#play').textContent='Ⅱ 暂停';requestAnimationFrame(frame)};
+function panel(open){
+ for(const [id,button] of [['#sources','#more'],['#launch','#ecosystem']]){
+  $(id).hidden=id!==open;
+  $(button).setAttribute('aria-expanded',String(id===open));
+ }
+}
+if(!d.workbench){
+ $('#workspace-title').textContent='本地工作台 · 以下入口需配套 V2 完整包';
+ $('#bench').textContent='工作台指南';
+ $('#bench').href='#launch';
+ $('#bench').onclick=e=>{e.preventDefault();pause();panel('#launch')};
+}else{
+ $('#routes').innerHTML='<a href="workbench.html#import">打开导入面板 ↗</a><a href="workbench.html#mcp">查看 MCP 连接方法 ↗</a>';
+}
+$('section').onclick=e=>{
+ if(!e.target.matches('[data-size]'))return;
+ pause();
+ const i=Number(e.target.dataset.size);
+ $('#decision').innerHTML=compare(i);
+ $('[data-size="'+i+'"]').focus();
+};
+$('#play').onclick=()=>{if(playing)return pause();if(t>=180)show(0);panel();playing=true;last=performance.now();$('#play').textContent='Ⅱ 暂停';requestAnimationFrame(frame)};
 $('#seek').oninput=e=>{pause();show(+e.target.value)};
 $('#prev').onclick=()=>{pause();show(slides[Math.max(0,index-1)].at)};
 $('#next').onclick=()=>{pause();show(slides[Math.min(slides.length-1,index+1)].at)};
-$('#more').onclick=()=>{pause();$('#sources').hidden=!$('#sources').hidden};
-window.onkeydown=e=>{if(e.key==='Escape')$('#sources').hidden=true;if(e.target.matches('input,button,a'))return;
+$('#more').onclick=()=>{pause();panel($('#sources').hidden?'#sources':null)};
+$('#ecosystem').onclick=()=>{pause();panel($('#launch').hidden?'#launch':null)};
+$('#dismiss').onclick=()=>{panel();$('#ecosystem').focus()};
+window.onkeydown=e=>{if(e.key==='Escape')panel();if(e.target.matches('input,button,a'))return;
  if(e.key==='ArrowLeft')$('#prev').click();if(e.key==='ArrowRight')$('#next').click();if(e.code==='Space'){e.preventDefault();$('#play').click()}};
 window.onresize=()=>stage.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1280,innerHeight/720)+')';
 window.onresize(); show(0);

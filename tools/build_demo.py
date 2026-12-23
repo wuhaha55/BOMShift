@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from pathlib import Path
 from hashlib import sha256
 
@@ -47,15 +47,28 @@ def build(evidence: Path, target: Path):
     def amounts(doc, plans):
         return [[str(b["boards"]), *(b["totals"][k]["total_cny"] for k in plans), b["selected"]]
                 for b in doc["batches"]]
-    data = dict(tests=check["passed"], traps=gates, scores=scores, case1=amounts(first, ["原方案", "基础库"]),
+    case1 = amounts(first, ["原方案", "基础库"])
+    differences = [str(abs(Decimal(before) - Decimal(after)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                   for _, before, after, _ in case1]
+    peak = max(Decimal(v["total_cny"]) for v in batch["totals"].values())
+    materials = []
+    for name, row in batch["totals"].items():
+        components = [row["buy_cny"], row["setup_cny"]]
+        if sum(map(Decimal, components)) != Decimal(row["total_cny"]) or peak <= 0:
+            raise ValueError("首幕成本构成不符")
+        widths = [str((Decimal(v) * 100 / peak).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+                  for v in components]
+        materials.append([name, *components, row["total_cny"], *widths])
+    data = dict(tests=check["passed"], traps=gates, scores=scores, case1=case1,
                 case3=amounts(third, ["同封装", "跨封装"]), curves=curves, save=batch["savings_cny"],
-                materials=[[k, v["buy_cny"], v["setup_cny"], v["total_cny"]] for k, v in batch["totals"].items()],
+                materials=materials, differences=differences, workbench=(target.parent / "workbench.html").is_file(),
                 revision=third["eco"][0]["revision_cny"], client=read("client-run.json"),
                 field=field["batches"][0]["verdict_counts"]["INSUFFICIENT_EVIDENCE"],
                 copy=read("copy-check/L2-50/verification.json"), fail=read("copy-check/M6-R99/verification.json"),
                 patch=read("copy-check/L2-50/patch.json"), mutations=check["mutation_suite"]["mutations"])
     template = Path(__file__).with_name("screen.html").read_text("utf-8")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="utf-8", newline="\n") as out:
         out.write(template.replace("/*BOMSHIFT_DATA*/null", payload))
 

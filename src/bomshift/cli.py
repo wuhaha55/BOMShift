@@ -61,6 +61,7 @@ def main(argv=None):
     analyze.add_argument("--rules", type=Path)
     analyze.add_argument("--qty", type=_quantities)
     analyze.add_argument("--out", type=Path, required=True)
+    analyze.add_argument("--split-curves", action="store_true", help="逐片成本曲线和事件单独保存到 curves.json")
     verify = sub.add_parser("verify-writeback", help="写回并独立复验工程副本")
     read = sub.add_parser("export-project", help="从工程副本导出 BOM、网表和坐标")
     for command in (verify, read):
@@ -106,7 +107,7 @@ def main(argv=None):
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 1 if result["status"] == "MODEL_BLOCKED" else 0
         data = project.analyze(args.qty)
-        export(data, args.out)
+        export(data, args.out, split_curves=args.split_curves)
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",
                           "status": data["status"]}, ensure_ascii=False))
         return 0
