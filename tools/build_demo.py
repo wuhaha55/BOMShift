@@ -37,7 +37,8 @@ def build(evidence: Path, target: Path):
         top = (top / 4).to_integral_value(rounding=ROUND_CEILING) * 4
         curves.append(dict(switch=doc["frontier"]["strict_switches"][0], names=pair,
                            ticks=[str(int(top * j / 4)) for j in range(5)],
-                           values=[[int(Decimal(v) * 268 / top) for v in data[name]] for name in pair]))
+                           values=[[str((Decimal(v) * 248 / top).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                                    for v in data[name]] for name in pair]))
     root = Path(__file__).resolve().parents[1]
     scores = []
     for key in ("smol", "qwen", "lfm"):
@@ -52,14 +53,17 @@ def build(evidence: Path, target: Path):
                    for _, before, after, _ in case1]
     peak = max(Decimal(v["total_cny"]) for v in batch["totals"].values())
     materials = []
-    for name, row in batch["totals"].items():
+    for name in ("原方案", "基础库"):
+        row = batch["totals"][name]
         components = [row["buy_cny"], row["setup_cny"]]
         if sum(map(Decimal, components)) != Decimal(row["total_cny"]) or peak <= 0:
             raise ValueError("首幕成本构成不符")
         widths = [str((Decimal(v) * 100 / peak).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
                   for v in components]
         materials.append([name, *components, row["total_cny"], *widths])
+    percent = Decimal(batch["savings_cny"]) * 100 / Decimal(batch["totals"]["原方案"]["total_cny"])
     data = dict(tests=check["passed"], traps=gates, scores=scores, case1=case1,
+                percent=str(percent.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)),
                 case3=amounts(third, ["同封装", "跨封装"]), curves=curves, save=batch["savings_cny"],
                 materials=materials, differences=differences, workbench=(target.parent / "workbench.html").is_file(),
                 revision=third["eco"][0]["revision_cny"], client=read("client-run.json"),

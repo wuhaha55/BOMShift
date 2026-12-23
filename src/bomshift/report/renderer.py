@@ -12,40 +12,94 @@ from bomshift.pricing.tco import MONEY_CONTEXT
 _LABELS = {"APPROVED_CANDIDATE": "通过", "CONDITIONAL_REVIEW": "人工复核",
            "REJECTED": "拒绝", "INSUFFICIENT_EVIDENCE": "缺证"}
 _MONEY = re.compile(r"¥(-?\d+(?:\.\d+)?)|(?<![\d.])(-?\d+(?:\.\d+)?)\s*元")
+_BRAND = '<div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div>'
 _CSS = """
-*{box-sizing:border-box}body{margin:0;color:#142f42;background:#edf3f5;
-font:15px/1.65 'Microsoft YaHei',system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{margin:auto;max-width:1240px;background:white;padding:0 4% 48px}
-header{margin:0 -4.35% 20px;padding:16px 4% 18px;background:#073d45;color:white;border-top:6px solid #1ca697}
-header p{margin:5px 0;color:#d5e9ec}header strong{color:#ffdc9b}h1{font-size:clamp(25px,4vw,37px);margin:8px 0}
-h2{font-size:21px;margin:28px 0 10px}h3{font-size:16px;margin:22px 0 6px}
-p{overflow-wrap:anywhere;margin:8px 0}a{color:#00695f}nav{display:flex;gap:20px;flex-wrap:wrap}
-.wrap{overflow:auto;margin-bottom:14px}table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:10px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid #dbe5e8}
-th{background:#e7f0f2;font-weight:600}.num{text-align:right}
-td.long{min-width:270px;white-space:normal;overflow-wrap:anywhere}td.cash{color:#00695f;font-weight:700}
-tr.pick{background:#e7f7f2}tr.stop{background:#fff0ec;color:#902c1a}tr.check{background:#fff6e4;color:#784200}
-summary{cursor:pointer;font-weight:600;padding:12px 0}details{border-bottom:1px solid #c8dce1}
-:focus-visible{outline:3px solid #b35621;outline-offset:-3px}
-section{margin:34px 0;border-top:3px solid #123447}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
-.kpis div{background:#eff6f5;border:1px solid #d8e6e4;border-radius:10px;padding:13px 16px;color:#355659}
-.kpis b{display:block;font-size:clamp(21px,2.5vw,32px);line-height:1.4;color:#073d45;overflow-wrap:anywhere}
-.kpis div:first-child{background:#00695f;color:#e0fff8}.kpis div:first-child b{color:white}
-.notice{margin:14px 0;border-left:5px solid #b56808;background:#fff2d7;color:#723c00;padding:10px 18px}
-.stale{border-color:#bd392e;color:#912418;background:#ffebe5}
-.badge{display:inline-block;border-radius:20px;background:#d7f4e5;color:#005e49;padding:2px 11px;font-weight:700}
-.stop .badge{background:#ab3024;color:#fff}.check .badge{background:#ffdb88;color:#653500}
-.costs{margin:15px 0;padding:16px;background:#f3f7f8;border-radius:10px;break-inside:avoid}
-.costs figcaption{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:10px;font-size:14px}
-.costs i{display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:3px}
-.costs div{display:grid;grid-template-columns:20% 1fr;gap:10px;align-items:center;overflow-wrap:anywhere;margin:7px 0}
-.costs svg{background:#e0eaed;border-radius:3px}
-@media(max-width:760px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){td,th{padding:8px}header{padding-top:16px}main{padding-bottom:22px}}
-@media print{body{background:white;font-size:10pt}main{padding:0}header{margin:0;color:#142f42;background:white}
-header p,header strong{color:#142f42}nav{display:none}table{font-size:8pt}td,th{white-space:normal;padding:4px}
-.wrap{overflow:visible}tr{break-inside:avoid}details::details-content{display:block;content-visibility:visible}}
+@font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
+:root{
+ --canvas:#F6F7F9;--card:#FFFFFF;--border:#E5E7EB;--rule:#F1F5F9;--head:#F8FAFC;--rail:#EEF2F6;
+ --ink:#0F172A;--secondary:#475569;--muted:#64748B;--gray:#94A3B8;--blue:#2563EB;--hover:#1D4ED8;
+ --ok:#059669;--ok-bg:#ECFDF5;--warn:#D97706;--warn-bg:#FFFBEB;--bad:#DC2626;--bad-bg:#FEF2F2;
+ --shadow:0 1px 2px rgba(15,23,42,.04);
+ --sans:Digits,system-ui,-apple-system,"Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif;
+ --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 var(--sans)}
+.brand{display:inline-flex;align-items:center;gap:9px;font:700 16px/22px var(--sans);letter-spacing:-.025em}
+.brand svg{color:var(--blue);width:22px;height:22px}
+.demo{display:inline-flex;align-items:center;height:24px;padding:0 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:99px;color:#475569;font:500 11px/1 var(--mono)}
+.eyebrow{color:var(--muted);font:600 12px/18px var(--sans);letter-spacing:.06em}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:99px;font:600 12px/22px var(--sans);padding:1px 10px;color:var(--secondary);background:var(--rule);white-space:nowrap}
+.badge:before{content:"";height:6px;width:6px;border-radius:50%;background:var(--muted)}
+.ok .badge,.badge.ok{color:var(--ok);background:var(--ok-bg)}
+.check .badge,.badge.check{color:#92400E;background:var(--warn-bg)}
+.stop .badge,.badge.stop{color:var(--bad);background:var(--bad-bg)}
+.ok .badge:before,.badge.ok:before{background:var(--ok)}
+.check .badge:before,.badge.check:before{background:var(--warn)}
+.stop .badge:before,.badge.stop:before{background:var(--bad)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{white-space:nowrap;text-align:left}
+th{background:var(--head);color:var(--secondary);font:600 12px/18px var(--sans)}
+td{border-top:1px solid var(--rule)}
+.num,code,time,output,svg text{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+main,header>div{max-width:1280px;margin:auto;padding:0 clamp(16px,4.1vw,52px)}
+header{border-bottom:1px solid var(--border);background:white}
+header>div{height:56px;display:flex;align-items:center;gap:16px}
+header .context{margin-right:auto;color:var(--muted);font-size:13px}
+header .context:before{content:"/";margin-right:16px;color:#CBD5E1}
+main{padding-top:26px;padding-bottom:48px}
+h1,h2,h3{font-weight:700;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+h1{font-size:clamp(24px,3vw,32px);margin:6px 0 12px}
+h2{font-size:22px;margin:24px 0 10px}
+h3{font-size:16px;margin:18px 0 8px}
+p{color:var(--secondary);margin:6px 0;overflow-wrap:anywhere}
+.intro p{font-size:14px;display:inline;margin-right:12px}
+.provenance{color:var(--muted);font:13px/1.6 var(--mono);overflow-wrap:anywhere;border:none;margin:0}
+.provenance summary{font:500 13px/22px var(--sans);padding:6px 0}
+.provenance strong{font-weight:400}
+a{color:var(--blue);text-decoration:none}
+a:hover{color:var(--hover);text-decoration:underline}
+nav{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:14px;margin:18px 0}
+.wrap,.kpis,figure{background:white;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 0;margin:16px 0}
+.kpis div{padding:0 24px;color:var(--secondary);font-size:14px}
+.kpis div+div{border-left:1px solid var(--border)}
+.kpis b{display:block;font:700 clamp(20px,2.3vw,30px)/1.3 var(--mono);margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
+.kpis div:first-child b{font-family:var(--sans);color:var(--blue)}
+.kpis small{font:400 16px var(--sans);color:var(--muted)}
+.notice{margin:14px 0;border-left:2px solid var(--warn);background:var(--warn-bg);color:#92400E;padding:12px 18px;border-radius:0 6px 6px 0}
+.stale{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
+.wrap{overflow:auto;margin:14px 0 20px}
+th,td{padding:10px 18px}
+th.num{font-family:var(--sans)}
+.num{text-align:right}
+td{font:14px/1.6 var(--mono)}
+td.long{min-width:260px;white-space:normal;overflow-wrap:anywhere;color:var(--secondary)}
+td.cash{font-weight:600}
+tr.pick td:first-child{color:var(--blue);font-weight:700}
+summary{cursor:pointer;font-weight:600;padding:12px 0;color:var(--secondary)}
+section{margin-top:36px;border-top:1px solid var(--border);scroll-margin-top:12px}
+#audit p{font:13px/1.7 var(--mono)}
+figure{margin:16px 0;padding:22px 26px;break-inside:avoid}
+figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px;color:var(--secondary);font-size:13px}
+figcaption b{color:var(--ink);margin-right:auto;font-size:15px}
+figcaption i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px}
+.costs div{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;overflow-wrap:anywhere;margin-top:14px}
+.costs svg{background:var(--rail);border-radius:5px}
+.trend svg{display:block}
+@media(max-width:760px){
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}
+ .kpis div{padding:0 14px}.kpis div:nth-child(3){border:none}
+ th,td{padding:10px}figure{padding:14px}.costs div{grid-template-columns:28% 1fr}
+ header .context{display:none}header .demo{margin-left:auto}
+}
+@media print{
+ body{background:white;font-size:10pt}main{padding:0}nav{display:none}
+ table,td{font-size:8pt}td,th{white-space:normal;padding:4px}
+ .wrap{overflow:visible}tr{break-inside:avoid}details::details-content{display:block;content-visibility:visible}
+}
 """
 
 
@@ -91,10 +145,13 @@ def _overview(data):
         ("建议换料位号", len(batch["recommended_plan"])),
         ("拒绝 / 缺证 / 复核", " / ".join(str(counts.get(key, 0)) for key in (
             "REJECTED", "INSUFFICIENT_EVIDENCE", "CONDITIONAL_REVIEW"))),
-        ("首个成本切换点 N*", f"{switches[0]} 片" if switches else "—"),
+        ("首个成本切换点 N*", switches[0] if switches else "—"),
     ]
-    html = '<div class="kpis">' + "".join(
-        f'<div>{label}<b>{escape(str(value))}</b></div>' for label, value in cards) + '</div>'
+    html = '<div class="kpis">'
+    for i, (label, value) in enumerate(cards):
+        unit = '<small> 片</small>' if i == 3 and switches else ''
+        html += f'<div>{label}<b>{escape(str(value))}{unit}</b></div>'
+    html += '</div>'
     if stale:
         html += '<div class="notice stale"><strong>STALE_SNAPSHOT</strong>　快照过期，请更新后重新评估。金额仅供参考。</div>'
     if data["eco"]:
@@ -105,20 +162,26 @@ def _overview(data):
 class Views:
     def __init__(self, data):
         title = "BOMShift · " + data["title"]
+        demo = any(s["source_type"] == "DEMO_SYNTHETIC" for s in data["sources"])
+        badge = '<span class="demo">DEMO_SYNTHETIC</span>' if demo else ""
         self.md = ["# " + _md(title)]
         self.web = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
                     '<meta name="viewport" content="width=device-width, initial-scale=1">',
                     '<title>' + escape(title) + '</title><style>' + _CSS + '</style></head>',
-                    '<body><main><header><h1>' + escape(title) + '</h1>']
+                    '<body><header><div>' + _BRAND + '<span class="context">成本分析报告</span>' + badge +
+                    '</div></header><main><div class="eyebrow">BOM ANALYSIS</div><h1>' +
+                    escape(data["title"]) + '</h1>',
+                    '<details class="provenance"><summary>查看快照来源与时效</summary>']
         for s in data["sources"]:
             line = f"{s['source_type']}  /  {s['id']}  /  距评估时钟 {s['age_days']} 天"
             self.md.append("**" + _md(line) + "**")
             self.web.append("<p><strong>" + escape(line) + "</strong></p>")
+        self.web.append('</details><div class="intro">')
         self.text(f"评估时钟 {data['eval_clock']}，时效阈值 {data['snapshot_max_age_days']} 天。"
                   + data["status"])
-        if any(s["source_type"] == "DEMO_SYNTHETIC" for s in data["sources"]):
+        if demo:
             self.text("包含合成演示数据，仅供算法验算。请勿用于采购或生产。")
-        self.web.append("</header>" + _overview(data) + "<nav>" + "".join(
+        self.web.append("</div>" + _overview(data) + "<nav>" + "".join(
             f'<a href="#lot-{b["boards"]}">{b["boards"]} 片明细</a>' for b in data["batches"]) +
             '<a href="#audit">来源核对</a></nav>')
 
@@ -146,6 +209,9 @@ class Views:
                 content = escape(str(cell))
                 if headers[i] == "判定":
                     content = f'<span class="badge">{content}</span>'
+                elif headers[i] == "同封装决策":
+                    state = "check" if cell == "暂停比较" else "" if cell == "原方案" else "ok"
+                    content = f'<span class="badge {state}">{content}</span>'
                 self.web.append(f'<td class="{cls}">{content}</td>')
             self.web.append("</tr>")
         self.md.append("\n".join(lines))
@@ -164,33 +230,48 @@ def _chart(v, frontier):
     values = {name: list(map(Decimal, frontier["curves_cny"][name])) for name in names}
     high = max(max(series) for series in values.values())
     end = frontier["end"]
-    colors = ("#00695f", "#ad4519", "#394fad", "#794190")
-    v.web.append('<figure style="margin:12px 0"><figcaption>各批量最低成本方案的净成本趋势（人民币）</figcaption>')
-    for i, name in enumerate(names):
-        v.web.append(f'<strong style="color:{colors[i % len(colors)]}">━ {escape(name)}　</strong>')
-    v.web.append('<svg viewBox="0 0 960 216" width="100%" role="img" aria-label="随批量变化的成本曲线">'
-                 '<path d="M86 14V182H918 M86 98H918 M86 14H918" stroke="#b5cbd1" fill="none"/>')
+    colors = {"原方案": "#64748B", "基础库": "#059669", "跨封装": "#2563EB", "同封装": "#64748B"}
+    series_colors = [colors.get(name, ("#2563EB", "#94A3B8")[i % 2]) for i, name in enumerate(names)]
+    v.web.append('<figure class="trend"><figcaption><b>各批量最低成本方案的净成本趋势（人民币）</b>')
+    for name, color in zip(names, series_colors, strict=True):
+        v.web.append(f'<span><i style="background:{color}"></i>{escape(name)}</span>')
+    v.web.append('</figcaption><svg viewBox="0 0 960 260" width="100%" role="img" '
+                 'aria-label="随批量变化的成本曲线" fill="#64748B" font-size="13">')
     with localcontext(MONEY_CONTEXT):
         step = Decimal(832) / (end - 1)
-        for y, value in ((19, high), (103, high / 2), (186, 0)):
-            v.web.append(f'<text x="78" y="{y}" text-anchor="end" font-size="14">{value:.2f}</text>')
-        for i, series in enumerate(values.values()):
-            points = " ".join(f"{86 + n*step:.2f},{182 - val*168/high:.2f}" for n, val in enumerate(series))
-            v.web.append(f'<polyline points="{points}" stroke="{colors[i % len(colors)]}" '
-                         'stroke-width="2.5" fill="none" stroke-linejoin="round"/>')
+        for j in range(5):
+            y = 222 - j * 46
+            v.web.append(f'<path d="M86 {y}H918" stroke="#E5E7EB" stroke-width="1"/>'
+                         f'<text x="74" y="{y+4}" text-anchor="end">{high*j/4:.2f}</text>')
+
+        def height(value):
+            return 222 - value * 184 / high if high else Decimal(222)
+
+        for series, color in zip(values.values(), series_colors, strict=True):
+            points = " ".join(f"{86 + n*step:.2f},{height(val):.2f}" for n, val in enumerate(series))
+            v.web.append(f'<polygon points="86,222 {points} 918,222" fill="{color}" fill-opacity=".065"/>'
+                         f'<polyline points="{points}" stroke="{color}" stroke-width="2" '
+                         'vector-effect="non-scaling-stroke" fill="none" stroke-linejoin="round"/>')
+        last_label = -100
         for n in frontier["strict_switches"]:
             x = 86 + step * (n - 1)
-            if 140 < x < 855:
-                v.web.append(f'<path d="M{x:.2f} 8V182" stroke="#123447" stroke-dasharray="4 3"/>'
-                             f'<text x="{x:.2f}" y="207" text-anchor="middle">N* {n}</text>')
-    v.web.append(f'<text x="86" y="207">1 片</text><text x="918" y="207" text-anchor="end">{end} 片</text>'
+            y = height(min(series[n - 1] for series in values.values()))
+            v.web.append(f'<path d="M{x:.2f} 32V222" stroke="#94A3B8" stroke-dasharray="4 4"/>'
+                         f'<circle cx="{x:.2f}" cy="{y:.2f}" r="4" stroke="#2563EB" stroke-width="2" fill="white"/>')
+            # 相邻切换点保留逐个标记，长标签避让。完整列表在图上方。
+            if x - last_label >= 108:
+                v.web.append(f'<g transform="translate({x:.2f} 15)"><rect x="-52" y="-13" width="104" '
+                             'height="26" rx="13" fill="white" stroke="#CBD5E1"/>'
+                             f'<text y="4" text-anchor="middle" fill="#2563EB">N* = {n}</text></g>')
+                last_label = x
+    v.web.append(f'<text x="86" y="248">1 片</text><text x="918" y="248" text-anchor="end">{end} 片</text>'
                  '</svg></figure>')
 
 
 _COMPONENTS = (
-    ("buy", "元件买断", "#00766b"), ("setup", "换料", "#c46518"),
-    ("extra", "附加", "#7652a5"), ("revision", "改版", "#315ea2"),
-    ("salvage", "残值抵扣（向左）", "#a63955"),
+    ("buy", "元件买断", "#2563EB"), ("setup", "换料", "#D97706"),
+    ("extra", "附加", "#94A3B8"), ("revision", "改版", "#475569"),
+    ("salvage", "残值抵扣（向左）", "#059669"),
 )
 
 
@@ -207,7 +288,7 @@ def _cost_bars(totals):
         html = ['<figure class="costs"><figcaption><b>成本构成</b>', legend, '</figcaption>']
         for name, row in rows.items():
             html.append(f'<div><b>{escape(name)}</b><svg aria-hidden="true" viewBox="0 0 1000 20" '
-                        'width="100%" height="20" preserveAspectRatio="none">')
+                        'width="100%" height="24" preserveAspectRatio="none">')
             x = offset
             for (key, _, color), value in zip(_COMPONENTS, row, strict=True):
                 start = offset - value if key == "salvage" else x
