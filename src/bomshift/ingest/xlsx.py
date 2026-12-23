@@ -4,6 +4,7 @@ import csv
 from io import StringIO
 from zipfile import BadZipFile, ZipFile
 
+from defusedxml.ElementTree import iterparse
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
@@ -25,7 +26,32 @@ def _value(cell):
     raise ValueError(f"{cell.coordinate} 请使用带单位的文本，保留小数、前导零与规格")
 
 
-def read_sheet(path):
+def _price_literals(path, sheet, price_header):
+    """仅报价列可读取 XML 原始数值。不得从工作簿的浮点对象反推价格。"""
+    columns = {c.column_letter for c in sheet[1] if price_header(str(c.value))}
+    if not columns:
+        return {}
+    values = {}
+    with ZipFile(path) as archive:
+        sheets = [s for s in archive.namelist() if s.startswith("xl/worksheets/") and s.endswith(".xml")]
+        if len(sheets) != 1:
+            raise ValueError("报价工作表来源不唯一")
+        with archive.open(sheets[0]) as source:
+            for _, cell in iterparse(source):
+                if not cell.tag.endswith("}c"):
+                    continue
+                ref = cell.get("r", "")
+                if ref.rstrip("0123456789") in columns and cell.get("t", "n") == "n":
+                    value = cell.findtext("{*}v")
+                    if value:
+                        if ref in values:
+                            raise ValueError("报价单元格重复")
+                        values[ref] = value
+                cell.clear()
+    return values
+
+
+def read_sheet(path, *, price_header=None):
     try:
         with ZipFile(path) as archive:
             if sum(f.file_size for f in archive.infolist()) > 32 * 1024 * 1024:
@@ -46,10 +72,19 @@ def read_sheet(path):
             raise ValueError("请展开隐藏内容并取消合并单元格")
         if sheet.max_row * sheet.max_column > 1_000_000:
             raise ValueError("工作表范围过大，请精简或导出 CSV")
+        prices = _price_literals(path, sheet, price_header) if price_header else {}
         stream = StringIO(newline="")
         writer = csv.writer(stream, lineterminator="\n")
         for row in sheet.iter_rows():
-            writer.writerow([_value(cell) for cell in row])
+            fields = []
+            for cell in row:
+                if cell.coordinate in prices and cell.data_type == "n" and not cell.is_date:
+                    if "%" in cell.number_format or "$" in cell.number_format:
+                        raise ValueError("报价请使用人民币单价")
+                    fields.append(prices[cell.coordinate])
+                else:
+                    fields.append(_value(cell))
+            writer.writerow(fields)
         stream.seek(0)
         return stream
     finally:

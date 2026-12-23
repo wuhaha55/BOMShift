@@ -50,6 +50,19 @@ def self_check():
         return 0 if ok else 1
 
 
+def _approve(query, token):
+    operation = {"quote": "BOM 分析", "compare": "批量对比", "inspect": "位号核查"}[query.tool]
+    print(f"只读模式 B · {operation} · 不写回工程", file=sys.stderr)
+    print("批量（片） " + "、".join(map(str, query.boards)), file=sys.stderr)
+    print("位号 " + ("、".join(query.refs) or "全部"), file=sys.stderr)
+    print("输入与查询 SHA-256 " + token, file=sys.stderr)
+    print("确认执行以上查询？[y/n] ", end="", file=sys.stderr, flush=True)
+    try:
+        return input().strip().lower() == "y"
+    except (EOFError, KeyboardInterrupt):
+        return False
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="bomshift")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -72,19 +85,40 @@ def main(argv=None):
     selection.add_argument("--qty", type=int)
     selection.add_argument("--plan", type=Path)
     verify.add_argument("--apply", action="store_true", required=True)
-    ask = sub.add_parser("agent", help="本地模型只读查询，首次只回显参数")
-    ask.add_argument("--bom", type=Path, required=True)
-    for key in ("snapshot", "constraints", "spec", "rules"):
-        ask.add_argument("--" + key, type=Path)
+    catalog = sub.add_parser("import-catalog", help="转换人民币 CSV/XLSX 报价并生成补证清单")
+    catalog.add_argument("--input", type=Path, required=True)
+    catalog.add_argument("--out", type=Path, required=True, help="空目录，写入 catalog.json 和补证清单")
+    catalog.add_argument("--captured-at", help="实际报价采集时间，须含时区。表中已提供时可省略")
+    mcp = sub.add_parser("mcp", help="启动只读 stdio MCP，源码目录下默认绑定演示 Case 1")
+    mcp.add_argument("--catalog", type=Path, help="预绑定可转换报价文件，不替换分析快照")
+    mcp.add_argument("--captured-at", help="预绑定报价采集时间，须含时区")
+    ask = sub.add_parser("agent", help="模型只读查询，首次只回显参数")
+    for command in (ask, mcp):
+        command.add_argument("--bom", type=Path, required=command is ask)
+        for key in ("snapshot", "constraints", "spec", "rules"):
+            command.add_argument("--" + key, type=Path)
     ask.add_argument("--model", required=True)
-    ask.add_argument("--port", type=int, required=True)
+    ask.add_argument("--provider", choices=("local", "openai"), default="local")
+    ask.add_argument("--port", type=int, help="仅 local 使用的回环端口")
+    ask.add_argument("--base-url", help="兼容服务 API 根地址，含版本前缀。提示词在确认前即发送")
+    ask.add_argument("--api-key-env", help="API 密钥环境变量名，默认 OPENAI_API_KEY")
     ask.add_argument("--prompt", required=True)
-    ask.add_argument("--confirm")
+    consent = ask.add_mutually_exclusive_group()
+    consent.add_argument("--confirm")
+    consent.add_argument("--interactive", action="store_true", help="核对批量和位号，再用 y/n 确认")
     sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
     args = parser.parse_args(argv)
     try:
         if args.command == "self-check":
             return self_check()
+        if args.command == "import-catalog":
+            from bomshift.ingest.catalog_importer import export_catalog, import_catalog
+            snapshot = import_catalog(args.input, captured_at=args.captured_at)
+            export_catalog(snapshot, args.out)
+            print(json.dumps(dict(snapshot=str(args.out / "catalog.json"), source_type=snapshot.source_type,
+                                  parts=len(snapshot.parts), param_confidence="PENDING_VERIFY",
+                                  checklist=str(args.out / "missing_evidence_checklist.md")), ensure_ascii=False))
+            return 0
         if args.command == "export-project" or (args.command == "verify-writeback" and args.plan):
             from bomshift.ingest.lceda_bridge import LcedaBridge, desktop_pipe
             from bomshift.writeback.mode_a import execute
@@ -99,11 +133,30 @@ def main(argv=None):
             record = verify_copy(Project(args.project / "bom.csv"), args.qty, args.copy_dir, apply=args.apply)
             print(json.dumps(record, ensure_ascii=False, indent=2))
             return 0 if record["status"] == "VERIFIED" else 1
+        if args.command == "mcp" and not args.bom:
+            args.bom = Path(__file__).resolve().parents[2] / "examples/case1_passives_reversal/bom.csv"
+            if not args.bom.is_file():
+                raise ValueError("未安装演示样本，请用 --bom 显式绑定工程")
         project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
                           constraints=args.constraints, spec=args.spec)
+        if args.command == "mcp":
+            from bomshift.agent.mcp_server import serve
+            from bomshift.ingest.catalog_importer import import_catalog
+            if args.captured_at and not args.catalog:
+                raise ValueError("--captured-at 仅用于 --catalog")
+            bound = import_catalog(args.catalog, captured_at=args.captured_at) if args.catalog else None
+            return serve(project, bound)
         if args.command == "agent":
-            from bomshift.agent.orchestrator import LocalModel, agent
-            result = agent(project, args.prompt, LocalModel(args.model, args.port), args.confirm)
+            from bomshift.agent.orchestrator import LocalModel, OpenAICompatModel, agent
+            if args.provider == "local":
+                if args.port is None or args.base_url is not None or args.api_key_env is not None:
+                    raise ValueError("local 需要 --port，且不接受远程服务配置")
+                model = LocalModel(args.model, args.port)
+            else:
+                if args.port is not None or not args.base_url:
+                    raise ValueError("openai 需要 --base-url，且不接受 --port")
+                model = OpenAICompatModel(args.model, args.base_url, args.api_key_env or "OPENAI_API_KEY")
+            result = agent(project, args.prompt, model, args.confirm, approval=_approve if args.interactive else None)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 1 if result["status"] == "MODEL_BLOCKED" else 0
         data = project.analyze(args.qty)

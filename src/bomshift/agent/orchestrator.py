@@ -2,8 +2,10 @@
 
 import http.client
 import json
+import os
 import re
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 from pydantic import Field
 
 from bomshift.agent.tools import Query, confirmation, fingerprint, invoke, render
@@ -97,6 +99,63 @@ class LocalModel:
             conn.close()
 
 
+class OpenAICompatModel:
+    """仅请求显式指定的 Chat Completions 端点。http.client 不跟随重定向。"""
+
+    def __init__(self, model, base_url, api_key_env="OPENAI_API_KEY"):
+        if not base_url or re.search(r"[\s\\?#\x00-\x1f\x7f]", base_url):
+            raise ValueError("请指定无查询参数的兼容服务 base URL")
+        url = urlsplit(base_url)
+        host = url.hostname
+        if (not host or url.username is not None or url.password is not None or "%" in host
+                or url.port == 0 or url.netloc.endswith(":") or ".." in url.path.split("/")
+                or not re.fullmatch(r"[\w./~-]*", url.path, re.ASCII)):
+            raise ValueError("无效服务地址，禁止内嵌凭据")
+        if url.scheme == "https":
+            self.connection = http.client.HTTPSConnection
+        elif url.scheme == "http" and host in {"127.0.0.1", "::1", "localhost"}:
+            self.connection = http.client.HTTPConnection
+        else:
+            raise ValueError("外部兼容服务必须使用 HTTPS")
+        if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", api_key_env):
+            raise ValueError("请提供 API 密钥的环境变量名")
+        self.model, self.host, self.port = model, host, url.port
+        self.path = (url.path.rstrip("/") or "/v1") + "/chat/completions"
+        self.api_key_env = api_key_env
+
+    def __call__(self, system, payload, schema):
+        key = os.environ.get(self.api_key_env, "")
+        if not re.fullmatch(r"[\x21-\x7e]+", key):
+            raise ValueError("API 密钥环境变量未设置或格式非法")
+        contract = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        request = dict(model=self.model, stream=False, temperature=0,
+                       response_format={"type": "json_object"},
+                       messages=[{"role": "system", "content": system + "\nReturn JSON matching " + contract},
+                                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}])
+        conn = self.connection(self.host, self.port, timeout=60)
+        try:
+            conn.request("POST", self.path, json.dumps(request).encode(),
+                         {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+            response = conn.getresponse()
+            if response.status != 200:
+                raise ValueError("服务拒绝请求")
+            body = response.read(65537)
+            if len(body) > 65536:
+                raise ValueError("响应过长")
+            choice, = json.loads(body, object_pairs_hook=_unique)["choices"]
+            message = choice["message"]
+            if (choice.get("finish_reason") not in (None, "stop") or message.get("refusal")
+                    or message.get("tool_calls") or message.get("function_call")
+                    or not isinstance(message.get("content"), str)):
+                raise ValueError("无有效答复")
+            return message["content"]
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError,
+                AttributeError, RecursionError):
+            raise ValueError("兼容服务请求或响应异常，不跟随重定向") from None
+        finally:
+            conn.close()
+
+
 def context(data):
     """不给模型文件路径、单价、金额、可编辑的约束或原始 BOM 文本。"""
     return dict(tool=data["query"]["tool"],
@@ -128,11 +187,18 @@ def finish(data, raw):
                 tool_result=data, report=render(data), result_id=fingerprint(data))
 
 
-def agent(project, prompt, model, confirm=None):
+def agent(project, prompt, model, confirm=None, *, approval=None):
     if not prompt.strip() or len(prompt) > 2048:
         raise ValueError("请输入 1 到 2048 字的需求")
     query = parse(model(ROUTE, request_context(prompt), Call), Call).query()
     token = confirmation(project, query, prompt)
+    if approval is not None:
+        if confirm is not None:
+            raise ValueError("交互确认和哈希确认不可同时使用")
+        if approval(query, token) is not True:
+            return dict(status="CANCELLED", message="已取消，未执行分析。")
+        confirm = token
+        token = confirmation(project, query, prompt)
     if confirm is None:
         return dict(status="AWAITING_CONFIRMATION", query=query.model_dump(mode="json"),
                     confirmation=token, message="请核对批量、位号及只读工具，再传入 --confirm。")
