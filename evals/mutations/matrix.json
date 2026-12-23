@@ -1,0 +1,64 @@
+[
+  {
+    "id": "M1",
+    "file": "gates/electrical.py",
+    "find": "        c.compare(\"G01\", \"voltage_rating_v\", ge)",
+    "replace": "        pass  # G01 suppressed",
+    "tests": [
+      "test_case2_five_traps_and_positive_control",
+      "test_tc11_untrusted_instructions"
+    ]
+  },
+  {
+    "id": "M2",
+    "file": "pricing/tco.py",
+    "find": "    def loss_at(price):",
+    "replace": "    def loss_at(price):\n        return 0",
+    "tests": [
+      "test_a",
+      "test_b",
+      "test_c",
+      "test_tc03_pack_cliff",
+      "test_tc04_loss_by_price"
+    ]
+  },
+  {
+    "id": "M3",
+    "file": "gates/physical.py",
+    "find": "    if changed:\n        allowed =",
+    "replace": "    if False:\n        allowed =",
+    "tests": [
+      "test_case3_eco_only"
+    ]
+  },
+  {
+    "id": "M4",
+    "file": "pricing/tco.py",
+    "find": "setup = sum((item.feeder_cny for item in items), ZERO)",
+    "replace": "setup = sum((item.feeder_cny * sum(1 for row in plan.lines if not row.dnp and row.lcsc == item.lcsc) for item in items), ZERO)",
+    "tests": [
+      "test_tc02_three_to_one"
+    ]
+  },
+  {
+    "id": "M5",
+    "file": "pricing/tco.py",
+    "find": "buy = sum((item.buy_cny for item in items), ZERO)",
+    "replace": "buy = 100 * sum((item.buy_cny for item in items), ZERO)",
+    "tests": [
+      "test_a",
+      "test_b",
+      "test_c",
+      "test_dedup_and_conservation_500_inputs"
+    ]
+  },
+  {
+    "id": "M6",
+    "file": "writeback/offline.py",
+    "find": "        writer.writerows(rows)",
+    "replace": "        next(row for row in rows if row[\"Designator\"] == \"R99\")[\"Value\"] = \"1K\"\n        writer.writerows(rows)",
+    "tests": [
+      "test_case3_verified_copy"
+    ]
+  }
+]

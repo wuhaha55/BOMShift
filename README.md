@@ -4,7 +4,7 @@
 
 BOMShift 读取离线 BOM、候选清单和版本化快照，先检查 G01–G22，再计算当前批量下的成本。报告可追踪到位号、采购档位、规则编号和输入 SHA-256。
 
-**W4 离线 MVP。演示数据均为 DEMO_SYNTHETIC。** 示例料号、价格、库存、器件参数与网表仅供验证。实际下单前请重新核对供应商数据、器件手册和工艺条件。
+**W5 工程副本写回与变异验收。DEMO_SYNTHETIC。** 示例候选、价格、库存和约束仅供测试。请勿将演示副本投产。
 
 ## 安装与一键验收
 
@@ -65,4 +65,39 @@ $d = "examples/case1_passives_reversal"
 
 检查 `out/offline/.bomshift_work` 下的 patch.json、verification.json 和 copy 目录。工具重新分析门禁，仅更新同封装候选的料号与 MPN，独立重开 BOM 和网表。复验异常会保存失败文件并用原始字节回滚副本。1000 片存在 L3 提案时拒绝写回。
 
-**当前边界**　仅支持模式 B 的 CSV 以及 Case 3 的 JSON 网表复验。未连接客户端、未操作 .eprj3、未运行 ERC/DRC。没有实施六项变异实验或多模型评测。
+## 模式 A 与实机复验
+
+打开嘉立创 EDA 专业版并确认 `lceda-pro doctor` 连接正常。最低版本为 4.1.70，另须具备工程就绪、网表和详细 DRC 接口。本机验证版本为 4.1.128.eafc08c8。命令缺失、连接失败、接口不兼容时停止写回，可用前文的模式 B 复核 CSV。
+
+工程须在独立目录内，包含一份 .eprj3、原理图和 PCB。支持单板、单一装配变体、多个原理图页。关闭其他正在编辑该工程的会话。工作区必须放在工程目录之外。下列 PowerShell 7.3+ 命令适用于本机。首次复现实验时，在空的 out/official-format 路径检出[官方格式示例](https://github.com/easyeda/easyeda-eprj3-format/tree/211ebee8cb269a7c7b05950e4f9f1d443b293859/example/eprj3-example)。
+
+```powershell
+git -c core.autocrlf=true clone --no-checkout https://github.com/easyeda/easyeda-eprj3-format.git out/official-format
+git -C out/official-format -c core.autocrlf=true checkout --detach 211ebee8cb269a7c7b05950e4f9f1d443b293859
+$p = "out/official-format/example/eprj3-example/eprj3-example.eprj3"
+.\tools\bomshift-mode-a.ps1 -Project $p -CopyDir out/read
+.\tools\bomshift-mode-a.ps1 -Project $p -CopyDir out/w5-client -Plan examples/mode_a/plan.json -Apply
+```
+
+在 Python 可直接启动桌面客户端的环境中，也可以使用下面两条命令。遇到日志目录 EPERM 时，先从桌面正常启动客户端，再用上面的 PowerShell 入口。不要修改系统权限。
+
+```powershell
+.\.venv\Scripts\bomshift.exe export-project --project $p --copy-dir out/read
+.\.venv\Scripts\bomshift.exe verify-writeback --project $p --plan examples/mode_a/plan.json --apply --copy-dir out/w5-client
+```
+
+第一次导出返回 `source_sha256`，它覆盖工程目录所有文件的相对路径与字节哈希，包括换行符。导出结果在本次 `.bomshift_work/<运行目录>/before` 下。自有工程应使用自己的完整快照与约束，参照 [plan.json](examples/mode_a/plan.json) 提供哈希、catalog、constraints、replacements 和可选的 values。使用实际评估时间与批量，禁止复用演示约束。示例计划只适用于指定版本的 CRLF 工程。
+
+Python 会重新运行 G01–G22，合并所有涉及原料号和目标料号的行进行定价。只有整组与批准结果一致才可写入。只允许同封装、供应商和制造商保持一致的换料。Value 仅允许等价表达。客户端脚本只负责调用官方接口。跨封装时仅输出 ECO_PROPOSAL.json 和人工检查项。
+
+检查 `verification.json`。EXPORTED 表示导出完成，VERIFIED 表示写入后已关闭并重新打开副本，核对通过。查看 patch.json、evaluation/decision.json 和 before、after 中的 BOM、坐标、网表与 ERC/DRC。已有违规可能仍在，任何新增违规都触发回滚。ROLLED_BACK 表示已保留 failed 并从 backup 恢复 copy，逐文件复核通过。ROLLBACK_FAILED 时禁止使用副本，应检查文件占用与备份哈希。原工程从不交给客户端。
+
+## 变异验收
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q tests/test_mode_a.py
+.\.venv\Scripts\python.exe evals/run_mutations.py --out out/mutations.json
+.\.venv\Scripts\bomshift.exe self-check
+```
+
+独立运行变异时请指定尚不存在的输出文件。自检先跑全套离线测试，再在临时目录逐个注入 [M1～M6](evals/mutations/matrix.json)。只有预期断言失败才计作检出。M6 还要求 Case 3 在 50、500 片均回滚且原始哈希复原。自检无需启动客户端，实机验收单独执行。

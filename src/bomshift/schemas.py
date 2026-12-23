@@ -314,6 +314,7 @@ class Verdict(StrEnum):
 class DecisionEnvelope(Contract):
     """校验上游给出的证据摘要。硬拒绝优先，不能用待核或收益掩盖。"""
 
+    group_savings_cny: Nonnegative | None = None
     verdict: Verdict
     reasons: tuple[Text, ...] = Field(min_length=1)
     designator: Text | None = None

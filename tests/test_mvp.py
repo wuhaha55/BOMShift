@@ -88,6 +88,9 @@ def test_case3_verified_copy(reports, tmp_path, boards):
 
 def test_case3_eco_only(reports, tmp_path):
     doc = reports[3]
+    cross = doc["batches"][-1]["decisions"]["跨封装"][0]
+    assert cross["eco_only"] and "G10" in cross["review_gates"]
+    assert doc["batches"][-1]["recommended_plan"].get("U1") != cross["candidate_lcsc"]
     export(doc, tmp_path)
     proposal, = json.loads((tmp_path / "ECO_PROPOSAL.json").read_bytes())["eco"]
     assert proposal["boards"] == 1000 and proposal["revision_cny"] == "600.00"

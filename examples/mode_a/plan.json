@@ -1,0 +1,116 @@
+{
+  "source_sha256": "1aea8193cf85a30c7611584c9ff735b536c7f615d58961ea84ad2b9d97038ed7",
+  "catalog": {
+    "source_type": "DEMO_SYNTHETIC",
+    "snapshot_id": "DEMO_SYNTHETIC_mode_a_v1",
+    "captured_at": "2026-12-22T10:00:00+08:00",
+    "currency": "CNY",
+    "parts": [
+      {
+        "lcsc": "C2107912",
+        "mpn": "CR0201-FW-4701GLF",
+        "manufacturer": "BOURNS",
+        "category": "resistor",
+        "footprint": "0201",
+        "pin_count": 2,
+        "pin_map": {
+          "1": "PASSIVE",
+          "2": "PASSIVE"
+        },
+        "pads": {
+          "length_mm": "0.3",
+          "width_mm": "0.3",
+          "pitch_mm": "0.6"
+        },
+        "exposed_pad": "NONE",
+        "internal_shorts": [],
+        "pin1_mark": "NONPOLAR",
+        "tape_rotation_deg": "0",
+        "tape_length_mm": "120",
+        "specs": {
+          "temp_min_c": -55,
+          "temp_max_c": 125,
+          "height_mm": "0.23",
+          "value_base": "4700",
+          "unit": "Ω",
+          "power_rating_w": "0.05",
+          "tempco_ppm": 200,
+          "tolerance_pct": 1,
+          "voltage_rating_v": "15"
+        },
+        "library_tier": "extended",
+        "stock": 50000,
+        "moq": 10,
+        "mpq": 10,
+        "eol_status": "ACTIVE",
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.1"
+          }
+        ],
+        "param_confidence": "VERIFIED",
+        "datasheet_ref": "demo://DEMO_SYNTHETIC/source"
+      },
+      {
+        "lcsc": "C999999901",
+        "mpn": "DEMO-SYNTHETIC-4701",
+        "manufacturer": "BOURNS",
+        "category": "resistor",
+        "footprint": "0201",
+        "pin_count": 2,
+        "pin_map": {
+          "1": "PASSIVE",
+          "2": "PASSIVE"
+        },
+        "pads": {
+          "length_mm": "0.3",
+          "width_mm": "0.3",
+          "pitch_mm": "0.6"
+        },
+        "exposed_pad": "NONE",
+        "internal_shorts": [],
+        "pin1_mark": "NONPOLAR",
+        "tape_rotation_deg": "0",
+        "tape_length_mm": "120",
+        "specs": {
+          "temp_min_c": -55,
+          "temp_max_c": 125,
+          "height_mm": "0.23",
+          "value_base": "4700",
+          "unit": "Ω",
+          "power_rating_w": "0.05",
+          "tempco_ppm": 200,
+          "tolerance_pct": 1,
+          "voltage_rating_v": "15"
+        },
+        "library_tier": "basic",
+        "stock": 50000,
+        "moq": 10,
+        "mpq": 10,
+        "eol_status": "ACTIVE",
+        "price_tiers": [
+          {
+            "min_qty": 1,
+            "unit_price": "0.01"
+          }
+        ],
+        "param_confidence": "VERIFIED",
+        "datasheet_ref": "demo://DEMO_SYNTHETIC/target"
+      }
+    ]
+  },
+  "constraints": {
+    "boards": 100,
+    "eval_clock": "2026-12-23T10:00:00+08:00",
+    "sites": {
+      "R1": {
+        "bottom_copper_verified": true,
+        "orientation_verified": true
+      }
+    }
+  },
+  "replacements": {
+    "R1": "C999999901"
+  }
+}

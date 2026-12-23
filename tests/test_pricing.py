@@ -4,9 +4,9 @@ import json
 from decimal import Decimal, ROUND_DOWN, localcontext
 from itertools import product
 from pathlib import Path
-from random import Random
 
 import pytest
+from hypothesis import given, settings, strategies as st
 import yaml
 from pydantic import ValidationError
 
@@ -134,17 +134,21 @@ def test_price_boundary(rates, pins, price, expected, review):
 
 
 def test_dedup_and_conservation_500_inputs(rates):
-    rng = Random(20261222)
     tco = engine(rates, part(library_tier="extended", price="shared", moq=10, mpq=10), alpha="0.35")
-    for _ in range(500):
-        a, b, n = (rng.randint(1, 60) for _ in range(3))
+
+    @settings(max_examples=500, derandomize=True, database=None, deadline=None)
+    @given(st.integers(1, 60), st.integers(1, 60), st.integers(1, 60))
+    def invariants(a, b, n):
         q = tco.quote(plan(line(qty=a), line("C2", qty=b)), n)
         assert q == tco.quote(plan(line(qty=a + b)), n)
         assert q.setup_cny == 20
+        assert q.buy_cny == sum(item.buy_cny for item in q.items)
         assert q.total_cny == q.buy_cny + q.setup_cny - q.salvage_cny >= 0
         item, = q.items
         assert item.purchase.buy == item.purchase.need + item.purchase.loss + item.purchase.excess
         assert item.excess_cny >= item.salvage_cny >= 0
+
+    invariants()
 
 
 def inputs():

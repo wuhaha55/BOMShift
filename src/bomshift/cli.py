@@ -1,4 +1,4 @@
-"""BOMShift W4 离线命令。"""
+"""BOMShift 模式 A / B 命令。"""
 import argparse
 import json
 import subprocess
@@ -39,8 +39,14 @@ def self_check():
         checks = [f"tc{i:02d}" for i in range(1, 13)] + ["case1", "case2", "case3"]
         coverage = {k: any(s.startswith("test_" + k + "_") for s in passed) for k in checks}
         ok = run.returncode == 0 and len(passed) == len(cases) and all(coverage.values())
-        print(json.dumps({"scope": "W4_MODE_B", "ok": ok, "tests": len(cases),
-                          "passed": len(passed), "coverage": coverage}, indent=2))
+        mutations = None
+        if ok:
+            result = subprocess.run([sys.executable, "-X", "utf8", "evals/run_mutations.py"],
+                                    stdout=subprocess.PIPE, check=False)
+            mutations = json.loads(result.stdout) if result.stdout else None
+            ok = bool(result.returncode == 0 and mutations and mutations["killed"] == mutations["total"] == 6)
+        print(json.dumps({"scope": "W5_OFFLINE", "ok": ok, "tests": len(cases),
+                          "passed": len(passed), "coverage": coverage, "mutation_suite": mutations}, indent=2))
         return 0 if ok else 1
 
 
@@ -55,16 +61,29 @@ def main(argv=None):
     analyze.add_argument("--rules", type=Path)
     analyze.add_argument("--qty", type=_quantities)
     analyze.add_argument("--out", type=Path, required=True)
-    verify = sub.add_parser("verify-writeback", help="只复验离线 BOM 与网表副本")
-    verify.add_argument("--project", type=Path, required=True)
-    verify.add_argument("--qty", type=int, required=True)
+    verify = sub.add_parser("verify-writeback", help="写回并独立复验工程副本")
+    read = sub.add_parser("export-project", help="从工程副本导出 BOM、网表和坐标")
+    for command in (verify, read):
+        command.add_argument("--project", type=Path, required=True)
+        command.add_argument("--copy-dir", type=Path, required=True)
+        command.add_argument("--desktop-pipe", action="store_true", help=argparse.SUPPRESS)
+    selection = verify.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--qty", type=int)
+    selection.add_argument("--plan", type=Path)
     verify.add_argument("--apply", action="store_true", required=True)
-    verify.add_argument("--copy-dir", type=Path, required=True)
-    sub.add_parser("self-check", help="运行 W4 离线 MVP 验收")
+    sub.add_parser("self-check", help="运行 W5 离线测试和变异验收")
     args = parser.parse_args(argv)
     try:
         if args.command == "self-check":
             return self_check()
+        if args.command == "export-project" or (args.command == "verify-writeback" and args.plan):
+            from bomshift.ingest.lceda_bridge import LcedaBridge, desktop_pipe
+            from bomshift.writeback.mode_a import execute
+            record = execute(args.project, args.copy_dir, plan=getattr(args, "plan", None),
+                             apply=getattr(args, "apply", False),
+                             bridge=LcedaBridge(desktop_pipe) if args.desktop_pipe else None)
+            print(json.dumps(record, ensure_ascii=False, indent=2))
+            return 0 if record["status"] in ("VERIFIED", "EXPORTED") else 1
         if args.command == "verify-writeback":
             if not args.project.is_dir():
                 raise ValueError("仅接受离线工程目录，禁止修改原工程")

@@ -162,6 +162,7 @@ class Check:
             reasons.append(f"当前批量下整组可控成本减少 {self.savings_cny} 元，须整组评估")
         return DecisionEnvelope(
             **trace, verdict=verdict, reasons=reasons, next_action=action,
+            group_savings_cny=self.savings_cny if not self.blocked else None,
             designator=self.part.designator, variant_id=self.part.variant_id,
             source_line=self.part.source_line, candidate_lcsc=candidate,
             rejected_gates=sorted(self.rejected), review_gates=sorted(self.review),

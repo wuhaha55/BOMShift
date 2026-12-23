@@ -1,5 +1,6 @@
 .venv/
 .pytest_cache/
+.hypothesis/
 pytest-of-*/
 __pycache__/
 *.py[cod]
