@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bomshift"
-version = "0.1.0"
+version = "2.0.0"
 description = "嘉立创 EDA 降本换料工具"
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.10,<3", "PyYAML>=6.0.1,<7", "openpyxl>=3.1.5,<4", "defusedxml>=0.7.1,<1"]
@@ -22,9 +22,14 @@ namespaces = true
 
 [tool.setuptools.data-files]
 "share/bomshift/rules" = ["rules/*.yaml"]
+"share/bomshift/examples/case1_passives_reversal" = ["examples/case1_passives_reversal/*"]
+"share/bomshift/examples/case2_trap_rejection" = ["examples/case2_trap_rejection/*"]
+"share/bomshift/examples/case3_cross_pkg_writeback" = ["examples/case3_cross_pkg_writeback/*"]
+"share/bomshift/examples/field_board" = ["examples/field_board/*"]
 
 [tool.setuptools.package-data]
 "bomshift.ingest" = ["client.js"]
+"bomshift.ui" = ["workbench.html", "private_demo.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

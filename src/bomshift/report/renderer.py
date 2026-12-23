@@ -13,7 +13,7 @@ _LABELS = {"APPROVED_CANDIDATE": "通过", "CONDITIONAL_REVIEW": "人工复核",
            "REJECTED": "拒绝", "INSUFFICIENT_EVIDENCE": "缺证"}
 _MONEY = re.compile(r"¥(-?\d+(?:\.\d+)?)|(?<![\d.])(-?\d+(?:\.\d+)?)\s*元")
 _BRAND = '<div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div>'
-_CSS = """
+DESIGN_TOKENS = """
 @font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
 :root{
  --canvas:#F6F7F9;--card:#FFFFFF;--border:#E5E7EB;--rule:#F1F5F9;--head:#F8FAFC;--rail:#EEF2F6;
@@ -44,6 +44,8 @@ th{background:var(--head);color:var(--secondary);font:600 12px/18px var(--sans)}
 td{border-top:1px solid var(--rule)}
 .num,code,time,output,svg text{font-family:var(--mono);font-variant-numeric:tabular-nums}
 
+"""
+_CSS = DESIGN_TOKENS + """
 main,header>div{max-width:1280px;margin:auto;padding:0 clamp(16px,4.1vw,52px)}
 header{border-bottom:1px solid var(--border);background:white}
 header>div{height:56px;display:flex;align-items:center;gap:16px}

@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOMShift · 换料工作台</title>
+<style>
+/*TOKENS*/
+:root{--wash:#EFF6FF}
+:root.dark{color-scheme:dark;--canvas:#0B1220;--card:#121D2E;--ink:#F1F5F9;--secondary:#CBD5E1;--muted:#A4B4C9;
+ --head:#192639;--rail:#26364B;--rule:#203047;--border:#2A3B53;--blue:#78ACFF;--hover:#93C5FD;--wash:#1B3153;
+ --ok:#34D399;--ok-bg:#11342F;--warn:#FBBF24;--warn-bg:#392A16;--bad:#FCA5A5;--bad-bg:#422027}
+.dark .badge.check{color:var(--warn)}
+body{font-size:14px}
+main,.bar,.tabs{margin:auto;max-width:1440px;padding:0 clamp(20px,3.7vw,56px)}
+header,nav{background:var(--card);border-bottom:1px solid var(--border)}
+.flex,.bar,.tabs,.actions,.heading,.legend,.legend span,.title,.group,.options{display:flex;align-items:center;gap:12px}
+.flex,.heading,.title{justify-content:space-between}
+.title{flex-wrap:wrap}
+.bar{height:56px;gap:18px}
+.crumb{color:var(--muted);font-size:13px}
+.actions{margin-left:auto;gap:8px}
+button,input{font:500 13px/1 var(--sans);color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:6px;min-width:0}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 13px;gap:7px;white-space:nowrap;flex:none}
+button:hover,button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:var(--wash)}
+button:disabled{opacity:.48;cursor:not-allowed}
+.primary{background:#2563EB;color:white;border-color:#2563EB}
+.primary:hover{background:#1D4ED8;color:white}
+button svg,h2 svg,.drop svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar button{border-color:transparent;color:var(--secondary);padding:0 9px}
+.bar button:hover{color:var(--blue)}
+#theme{width:34px;border-color:var(--border)}
+.tabs{gap:30px}
+.tabs button{border:0;border-radius:0;border-bottom:2px solid transparent;background:none;color:var(--secondary);height:46px;padding:0 2px;gap:9px}
+.tabs button[aria-pressed=true],.tabs button:hover{color:var(--blue);border-color:var(--blue)}
+.tabs .num{font-size:11px;color:var(--muted)}
+.tabs button[aria-pressed=true] .num{color:var(--blue)}
+.heading{margin:21px 0}
+h1,h2,h3,p{margin:0}
+h1{font:700 26px/1.3 var(--sans);letter-spacing:-.02em}
+h2{font-size:15px;display:flex;align-items:center;gap:9px}
+h2 svg{color:var(--blue);width:18px;height:18px}
+h3{font-size:14px}
+p,.sub,.legend,summary{color:var(--secondary);font-size:13px}
+.sub{font-size:12px;color:var(--muted)}
+.workspace{display:grid;grid-template-columns:244px minmax(0,1fr);align-items:start;gap:18px;padding-bottom:44px}
+.stack{display:grid;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);min-width:0;padding:18px 22px}
+.settings{padding:18px}
+.settings>div{margin-top:19px}
+.settings .split{padding-top:18px;border-top:1px solid var(--rule)}
+input{height:34px;padding:0 9px}
+#qty{width:82px;font:600 15px var(--mono);text-align:right}
+#slider{appearance:none;width:100%;height:4px;padding:0;margin:21px 0 17px;border:0;background:linear-gradient(to right,var(--blue) var(--pct),var(--rail) var(--pct));cursor:pointer}
+#slider::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#2563EB;box-shadow:0 0 0 2px var(--card),0 0 0 3px var(--border)}
+.options{gap:6px}
+.options button{flex:1;padding:0;font:500 13px var(--mono);height:30px}
+.group{gap:2px;border-radius:7px;background:var(--rule);padding:3px}
+.group button{border:0;background:none;color:var(--secondary);padding:0 10px;height:27px;font-size:12px}
+.group button[aria-pressed=true]{color:var(--blue);background:var(--card);box-shadow:0 1px 3px #0f172a17;font-weight:600}
+#modes{margin:10px 0}
+#modes button{flex:1;padding:0}
+.switch{width:32px;height:18px;padding:2px;border:0;border-radius:10px;background:var(--gray);justify-content:flex-start}
+.switch:after{content:"";width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 2px #0f172a24}
+.switch[aria-checked=true]{background:#2563EB;justify-content:flex-end}
+.settings p{font-size:12px;line-height:1.7;margin-top:6px;color:var(--muted)}
+.drop{cursor:pointer;display:grid;justify-items:center;gap:7px;border:1px dashed var(--gray);border-radius:9px;background:var(--head);color:var(--secondary);padding:18px 10px;font-size:13px;text-align:center}
+.drop svg{color:var(--blue);width:22px;height:22px}
+.drop:hover,.drop.over{background:var(--wash);border-color:var(--blue)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:17px 0}
+.metrics>div{padding:0 clamp(12px,1.55vw,24px)}
+.metrics>div+div{border-left:1px solid var(--border)}
+.metrics output{display:block;font:700 clamp(21px,2.25vw,34px)/1.3 var(--mono);letter-spacing:-.04em;margin-top:5px}
+.metrics small{font:400 13px var(--sans);color:var(--muted);letter-spacing:0}
+.metrics .gain{color:var(--ok)}
+.metrics h3{font:500 13px var(--sans);color:var(--secondary)}
+.legend{gap:15px;flex-wrap:wrap;font-size:12px}
+.legend span{gap:6px}
+.legend i{height:9px;width:9px;border-radius:2px}
+#plot{position:relative;min-width:0}
+#plot svg{display:block;width:100%;color:var(--muted);cursor:crosshair}
+#hover{position:absolute;top:24px;padding:4px 9px;background:var(--ink);color:var(--card);border-radius:6px;pointer-events:none;font:12px var(--mono)}
+#ranges{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--secondary);font-size:12px;max-height:82px;overflow:auto}
+.mix-row{display:grid;grid-template-columns:96px minmax(0,1fr) 112px;align-items:center;gap:4px 12px;margin-top:15px;font-size:13px}
+.track{display:block;width:100%;height:18px;border-radius:4px;background:var(--rail)}
+.mix-row output{text-align:right;font-weight:600;font-size:15px}
+.mix-row small{grid-column:2;color:var(--muted);font:12px/1.6 var(--mono);overflow-wrap:anywhere}
+#notes{line-height:1.7;overflow-wrap:anywhere}
+.audit{padding:0;overflow:hidden}
+.audit .title{padding:16px 22px}
+th,td{padding:11px 16px;font-size:13px}
+th{font-size:12px}
+td{font-family:var(--mono);white-space:normal;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+details{padding:12px 0;overflow-wrap:anywhere}
+summary{cursor:pointer}
+dialog{padding:22px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--ink);width:min(600px,94vw);max-height:88vh;box-shadow:0 18px 70px #02061733}
+dialog::backdrop{background:rgba(11,18,32,.43)}
+dialog .title{padding-bottom:15px;border-bottom:1px solid var(--border)}
+dialog h2{font-size:18px}
+dialog p,dialog h3,dialog .drop,dialog .actions{margin-top:16px}
+dialog p{line-height:1.8;overflow-wrap:anywhere}
+dialog input{width:100%;margin:7px 0}
+pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--head);border:1px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere}
+#preview{max-height:42vh;margin-top:14px}
+#error,.alert{padding:10px 14px;background:var(--warn-bg);border-left:2px solid var(--warn);color:var(--secondary);overflow-wrap:anywhere}
+#error{margin-bottom:16px}
+[hidden]{display:none!important}
+@media(max-width:1050px){
+ .workspace{grid-template-columns:212px minmax(0,1fr);gap:12px}
+ .bar{gap:10px}.crumb{display:none}.card{padding:15px}.audit{padding:0}
+ .metrics{padding:15px 0}.metrics output{font-size:21px}
+ .title{flex-wrap:wrap}.legend{gap:10px}.heading{flex-wrap:wrap}
+ .tabs{gap:18px}.mix-row{grid-template-columns:80px minmax(0,1fr) 82px}
+}
+@media(max-width:850px){
+ main,.bar,.tabs{padding:0 16px}.bar{height:auto;padding-block:10px;flex-wrap:wrap}
+ #state{margin-left:auto}.bar .actions{order:4;width:100%;justify-content:space-between;gap:2px}
+ .workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:16px 0}
+ .heading .actions{margin:0}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+ .tabs .num{display:none}.tabs button{height:40px;font-size:12px;padding:0}
+ .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+ .settings h2{display:none}.settings>div{margin:0}.settings .split{padding-top:0;border:0}
+ .settings .drop{grid-column:1/-1;display:flex;justify-content:center;padding:9px}
+ .settings p{font-size:11px}.options{gap:3px}.options button{font-size:12px}
+ .metrics{grid-template-columns:1fr 1fr;row-gap:14px}
+ .metrics>div:nth-child(3){border:0}.metrics>div{padding-left:18px}
+ .stack{gap:12px}.bar button{padding:0 6px}
+ h1{font-size:21px}.mix-row{grid-template-columns:72px minmax(0,1fr) 76px;column-gap:6px}
+ .mix-row small{grid-column:2/-1;font-size:11px}.mix-row output{font-size:13px}
+ .metrics output{font-size:24px}.audit .title{padding:14px}
+ th,td{padding:9px 10px}.scroll table{min-width:580px}
+}
+@media(max-width:540px){
+ .settings>div:first-of-type,.settings>div:nth-of-type(2){grid-column:1/-1}
+ .settings>div:nth-of-type(2) h3{display:none}#modes{margin:0}
+ #slider{margin:15px 0}.group button{padding:0 8px}.settings{gap:10px}
+ .heading .title{gap:8px}.bar button svg{display:none}#theme svg{display:block}
+ .actions button{padding:0 9px}.demo{font-size:10px}.bar .actions{gap:0}
+ .settings h3{font-size:13px}dialog{padding:14px}
+}
+</style>
+<body>
+<header><div class="bar"><!--BRAND--><span class="crumb">/　换料工作台</span>
+ <div class="actions">
+  <button data-dialog="bom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M10 10v10"/></svg>BOM 预览</button>
+  <button data-dialog="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>报价导入</button>
+  <button data-dialog="mcp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg>MCP 接入</button>
+ </div>
+ <span class="badge" id="state">载入中</span>
+ <button id="theme" aria-label="切换明暗主题" title="切换明暗主题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg></button>
+</div></header>
+<nav><div class="tabs">
+ <button data-case="case1"><span class="num">CASE 01</span>传感器板</button>
+ <button data-case="case2"><span class="num">CASE 02</span>陷阱拦截</button>
+ <button data-case="case3"><span class="num">CASE 03</span>电源板</button>
+ <button data-case="field"><span class="num">FIELD</span>实板脱敏</button>
+</div></nav>
+<main>
+ <div class="heading">
+  <div class="title"><h1 id="heading">传感器板</h1><span class="demo">DEMO_SYNTHETIC</span></div>
+  <div class="actions"><button id="json" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v16h4M16 4h4v16h-4M9 12h6"/></svg>摘要 JSON</button>
+   <button id="csv" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>导出优化 BOM</button></div>
+ </div>
+ <div id="error" role="status" hidden></div>
+ <div class="workspace">
+  <aside class="card settings">
+   <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z"/></svg>分析条件</h2>
+   <div><div class="flex"><label for="qty">批量 / 片</label><input type="number" id="qty" min="1" max="5000" value="5"></div>
+    <input type="range" aria-label="批量 1 至 5000 片" id="slider" min="1" max="5000" value="5">
+    <div class="options"><button data-n="5">5</button><button data-n="50">50</button><button data-n="500">500</button><button data-n="1000">1000</button></div>
+   </div>
+   <div class="split"><h3>费率模式</h3>
+    <div class="group" id="modes"><button data-mode="economic">经济</button><button data-mode="standard">标准</button><button data-mode="private">私有库</button></div>
+    <p id="rateNote"></p>
+   </div>
+   <div class="split"><div class="flex"><h3>G10 跨封装</h3><button class="switch" id="g10" role="switch" aria-label="G10 跨封装"></button></div>
+    <p>Case 3 · 仅评估 L3 提案</p></div>
+   <div><div class="flex"><h3>陷阱注入</h3><button class="switch" id="traps" role="switch" aria-label="陷阱注入"></button></div>
+    <p>Case 2 · 复核五类陷阱</p></div>
+   <div class="drop" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><b>拖入 BOM CSV</b><span class="sub">仅在浏览器内预览</span></div>
+  </aside>
+  <div id="results" class="stack" aria-live="polite">
+   <div class="card metrics" id="metrics"></div>
+   <div class="card" id="trend">
+    <div class="title"><h2>总成本曲线 <span class="sub">CNY</span></h2><div class="legend" id="series"></div>
+     <div class="group"><button data-end="1000">1–1000</button><button data-end="5000">1–5000</button></div>
+    </div>
+    <div id="plot"></div><div id="ranges"></div>
+   </div>
+   <div class="card" id="breakdown">
+    <div class="title"><h2>成本构成 <span class="sub">CNY</span></h2><div class="legend" id="legend"></div></div>
+    <div id="mix"></div>
+   </div>
+   <div class="card audit">
+    <div class="title"><h2>门禁复核</h2><div id="verdicts" class="legend"></div></div>
+    <div class="scroll"><table><thead><tr><th>位号</th><th>原料</th><th>候选</th><th>结论</th><th>规则 / 缺项</th></tr></thead><tbody id="gates"></tbody></table></div>
+   </div>
+   <p id="notes"></p>
+  </div>
+ </div>
+</main>
+<input hidden type="file" accept=".csv" id="bomFile">
+<dialog id="bom">
+ <div class="title"><h2>BOM 预览</h2><button data-close>关闭</button></div>
+ <p>检查位号、标称值、封装与立创料号。预览不会上传文件或替换样本，正式计算还需要匹配的快照、约束和候选方案。</p>
+ <div class="drop" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>选择或拖入 CSV 文件</div>
+ <p id="csvStatus"></p><div class="scroll" id="preview"></div>
+</dialog>
+<dialog id="import">
+ <div class="title"><h2>报价导入</h2><button data-close>关闭</button></div>
+ <p>准备人民币 CSV 或单表 XLSX，包含商品编号、型号、品牌及单价或阶梯价。原表没有采集时间时，请填写含时区的真实时间。</p>
+ <div id="onlineImport">
+  <h3>选择本地报价</h3>
+  <input id="quoteFile" aria-label="选择报价文件" type="file" accept=".csv,.xlsx">
+  <input id="stamp" aria-label="采集时间" placeholder="采集时间，如 2026-12-22T10:00:00+08:00">
+  <div class="actions"><button class="primary" id="convert">转换快照</button><button id="getCatalog" disabled>快照 JSON</button><button id="getList" disabled>补证清单</button></div>
+  <p id="importStatus" role="status"></p>
+ </div>
+ <p id="offlineImport">双击版仅提供命令向导。运行 <code>bomshift ui</code> 后可在本地网页转换文件。</p>
+ <h3>在源码目录试跑演示报价</h3>
+ <pre id="cmd">bomshift import-catalog --input examples/real_import_demo/quotes.csv --out out/import-demo</pre>
+ <button data-copy="cmd">复制命令</button>
+ <p>导出 catalog.json 和 missing_evidence_checklist.md。缺失证据保留空值，待核快照不会自动参与当前样本的换料决策。</p>
+</dialog>
+<dialog id="mcp">
+ <div class="title"><h2>MCP 客户端配置</h2><button data-close>关闭</button></div>
+ <p>在已安装 BOMShift 的环境中使用 stdio，确保客户端能找到 bomshift 命令。填写宿主绑定的 BOM 绝对路径，或留空使用源码演示 Case 1。</p>
+ <input id="project" aria-label="BOM 绝对路径" placeholder="可选 · BOM CSV / XLSX 绝对路径">
+ <pre id="config"></pre><button data-copy="config">复制配置</button>
+ <p>可分析 BOM、检查位号、对比批量和转换报价。工具无法写回工程或跳过门禁。</p>
+</dialog>
+<script>
+'use strict';
+const config=/*CONFIG*/null;
+
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge=(text,cls='')=>'<span class="badge '+cls+'">'+esc(text)+'</span>';
+const swatch=(text,color)=>'<span><i style="background:'+color+'"></i>'+esc(text)+'</span>';
+const title={case1:'传感器板阻容换料',case2:'五类换料陷阱',case3:'电源板改版评估',field:'实板脱敏 · 缺证核查'};
+const statuses={APPROVED_CANDIDATE:['通过','ok'],REJECTED:['拒绝','stop'],INSUFFICIENT_EVIDENCE:['缺证','check'],CONDITIONAL_REVIEW:['复核','check']};
+const components=[['元件买断','buy_cny','var(--blue)'],['换料','setup_cny','var(--warn)'],['残值抵扣','salvage_cny','var(--ok)'],['改版','revision_cny','var(--muted)'],['附加','extra_cny','var(--gray)']];
+const online=Boolean(config.token);
+let current=null,cache=null,end=1000,seq=0,timer,lastCase='case1';
+const s={case:'case1',mode:'economic',boards:5,g10:false};
+async function post(url,body,headers){
+ const response=await fetch(url,{method:'POST',body,headers:{'X-BOMShift-Token':config.token,...headers}});
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'无法取得结果');
+ return data;
+}
+async function load(selection){
+ if(online)return post('/api/analyze',JSON.stringify(selection),{'Content-Type':'application/json'});
+ const key=[selection.case,selection.mode,Number(selection.g10)].join('-');
+ let pack=cache?.key===key?cache.pack:null;
+ if(!pack){
+  const bytes=Uint8Array.from(atob(config.packed[key]),c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  pack=await new Response(stream).json();
+  cache={key,pack};
+ }
+ const {audit,...row}=pack.rows[selection.boards-1];
+ return {selection,meta:pack.meta,result:{...row,checks:pack.checks[audit]}};
+}
+function update(wait=0){
+ const request=++seq;
+ clearTimeout(timer);
+ current=null;
+ $('#error').hidden=true;
+ $('#json').disabled=$('#csv').disabled=true;
+ $('#results').style.opacity='.45';
+ $('#heading').textContent=title[s.case];
+ for(const key of ['case','mode','n','end'])for(const b of all('[data-'+key+']')){
+  const value=key==='end'?end:key==='n'?s.boards:s[key];
+  b.setAttribute('aria-pressed',String(b.dataset[key]===String(value)));
+  if(key==='mode')b.disabled=s.case==='field';
+ }
+ $('#qty').value=$('#slider').value=s.boards;
+ $('#slider').style.setProperty('--pct',((s.boards-1)/4999*100)+'%');
+ $('#g10').disabled=s.case!=='case3';
+ $('#g10').setAttribute('aria-checked',String(s.g10));
+ $('#traps').setAttribute('aria-checked',String(s.case==='case2'));
+ $('#rateNote').textContent=s.case==='field'?'原始证据不完整，暂停估价。':{
+  economic:'不含共同工程、钢网及焊点费。',
+  standard:'标准换料费已计入。整板工程、钢网与焊点费待核。',
+  private:'演示整盘采购与包装跳变。私有库入库须人工复核。'
+ }[s.mode];
+ timer=setTimeout(async()=>{
+  try{
+   const data=await load({...s});
+   if(request!==seq)return;
+   current=data;
+   $('#state').className='badge'+(online?' ok':'');
+   $('#state').textContent=online?'已连接 Python 内核':'离线演示模式';
+   $('#results').hidden=false;
+   draw();
+   $('#json').disabled=false;
+   $('#csv').disabled=!data.result.costs[data.result.selected];
+  }catch(err){
+   if(request!==seq)return;
+   current=null;
+   $('#results').hidden=true;
+   $('#state').className='badge check';
+   $('#state').textContent=online?'请求未完成':'离线数据不可用';
+   $('#error').hidden=false;
+   $('#error').textContent=online?'请确认 bomshift ui 正在运行。'+err.message:'请使用支持 gzip 解压的新版 Edge 打开工作台。';
+  }finally{
+   if(request===seq)$('#results').style.opacity='1';
+  }
+ },wait);
+}
+function choose(id){
+ if(id==='case2'&&s.case!=='case2')lastCase=s.case;
+ s.case=id;s.g10=id==='case3';
+ if(id==='field')s.mode='economic';
+ update();
+}
+function quantity(n,wait=0){
+ if(Number.isInteger(n)&&n>=1&&n<=5000){
+  s.boards=n;
+  if(n>1000)end=5000;
+  update(wait);
+ }else $('#qty').value=s.boards;
+}
+all('[data-case]').forEach(b=>b.onclick=()=>choose(b.dataset.case));
+all('[data-mode]').forEach(b=>b.onclick=()=>{s.mode=b.dataset.mode;update()});
+all('[data-n]').forEach(b=>b.onclick=()=>quantity(+b.dataset.n));
+all('[data-end]').forEach(b=>b.onclick=()=>{
+ end=+b.dataset.end;
+ if(s.boards>end)quantity(end);else update();
+});
+$('#g10').onclick=()=>{s.g10=!s.g10;update()};
+$('#traps').onclick=()=>choose(s.case==='case2'?lastCase:'case2');
+$('#qty').onchange=e=>quantity(e.target.valueAsNumber);
+$('#qty').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('#slider').oninput=e=>quantity(e.target.valueAsNumber,online?140:25);
+$('#theme').onclick=()=>document.documentElement.classList.toggle('dark');
+
+function draw(){
+ const {meta,result:r}=current;
+ const switches=meta.curve?.switches||[];
+ const metric=(label,value,unit,cls='')=>'<div><h3>'+esc(label)+'</h3><output class="'+cls+'">'+
+   esc(value)+(value==null?'':' <small>'+esc(unit)+'</small>')+'</output></div>';
+ $('#metrics').innerHTML=metric('原方案',r.costs['原方案']?.total_cny,'元')+
+   metric('决策 · '+r.selected,r.costs[r.selected]?.total_cny,'元')+
+   metric('净节省',r.savings_cny,'元','gain')+metric('首个成本切换点 N*',switches[0],'片');
+ $('#breakdown').hidden=!Object.keys(r.costs).length;
+ $('#legend').innerHTML=components.slice(0,4).map(([name,,color])=>swatch(name,color)).join('');
+ $('#mix').innerHTML=Object.entries(r.costs).map(([name,row])=>{
+   const segs=row.segments.map(([x,w],i)=>'<rect x="'+x+'" width="'+w+'" height="18" fill="'+components[i][2]+'"/>').join('');
+   const info=components.filter(([,key],i)=>i<2||row[key]!=='0.00').map(([label,key])=>label+' '+esc(row[key])).join('　');
+   return '<div class="mix-row"><b>'+esc(name)+'</b><svg class="track" aria-hidden="true" viewBox="0 0 10000 18" preserveAspectRatio="none">'+segs+
+     '</svg><output>'+esc(row.total_cny)+'</output><small>'+info+'</small></div>';
+ }).join('');
+ const source=new Map(meta.rows.map(row=>[row.ref,row.code]));
+ $('#verdicts').innerHTML=Object.entries(statuses).map(([k,[label,cls]])=>{
+  const n=r.checks.filter(item=>item[3]===k).length;
+  return n?badge(label+' '+n,cls):'';
+ }).join('');
+ $('#gates').innerHTML=r.checks.map(([name,ref,code,status,rules,missing])=>{
+  let reason=esc(rules.join(' · ')||'通过');
+  if(missing.length)reason+='<details><summary>缺 '+missing.length+' 项</summary>'+esc(missing.join(' / '))+'</details>';
+  return '<tr><td>'+esc(ref)+'</td><td>'+esc(source.get(ref))+'</td><td>'+esc(code)+'<div class="sub">'+esc(name)+'</div></td><td>'+
+    badge(...statuses[status])+'</td><td>'+reason+'</td></tr>';
+ }).join('');
+ $('#notes').textContent=[...r.warnings,'样本时钟 '+meta.clock,'DEMO_SYNTHETIC · 仅供演练，禁止据此投产。'].join('　');
+ const notice=s.case==='field'?'缺少立创料号或标称值。保留全部 9 个位号的待核结论，暂停报价和 BOM 导出。':
+  s.case==='case3'?(s.g10?'G10 · 跨封装仅供 L3 ECO 评估，已计入改版费。导出仅含通过门禁的同封装决策。':'G10 · 跨封装方案已拒绝，不进入报价或导出。'):
+  s.case==='case2'?'陷阱演练 · C1 至 C4 和 F1 均不得换料。库存不足时正常对照也可能被拒绝。':'';
+ $('#error').hidden=!notice;$('#error').textContent=notice;
+ chart();
+}
+
+function chart(){
+ if(!current)return;
+ const c=current.meta.curve;
+ $('#trend').hidden=!c;
+ if(!c)return;
+ const view=c.views[end],palette=['var(--muted)','var(--ok)','var(--blue)','var(--warn)'];
+ const plot=$('#plot'),w=plot.clientWidth,h=w<480?205:230,L=48,R=w-23,T=34,B=h-29;
+ const x=n=>L+(n-1)*(R-L)/(end-1),y=v=>B-v*(B-T)/10000;
+ const series=Object.entries(view.lines);
+ const color=(name,i)=>({'原方案':'var(--muted)','基础库':'var(--ok)','同封装':'var(--ok)','跨封装':'var(--blue)','高起订量':'var(--warn)'}[name]||palette[i%4]);
+ $('#series').innerHTML=series.map(([name],i)=>swatch(name,color(name,i))).join('');
+ let svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="不同批量下固定方案的可控成本" font-size="11" fill="currentColor">';
+ view.ticks.forEach((label,i)=>{
+  const yy=y(i*2500);
+  svg+='<path stroke="var(--border)" d="M'+L+' '+yy+'H'+R+'"/><text text-anchor="end" x="'+(L-9)+'" y="'+(yy+4)+'">'+esc(label)+'</text>';
+ });
+ for(const n of [1,end/4,end/2,end*3/4,end])svg+='<text x="'+x(n)+'" y="'+(h-9)+'" text-anchor="middle">'+n+'</text>';
+ series.forEach(([name,line],i)=>{
+  const points=line.map((v,j)=>x(j+1).toFixed(2)+','+y(v).toFixed(2)).join(' '),stroke=color(name,i);
+  svg+='<polygon points="'+L+','+B+' '+points+' '+R+','+B+'" fill="'+stroke+'" opacity=".065"/>'+
+    '<polyline points="'+points+'" fill="none" stroke="'+stroke+'" stroke-linejoin="round" stroke-width="2"/>';
+ });
+ let last=-110;
+ for(const n of c.switches.filter(n=>n<=end)){
+  const at=x(n),cy=y(Math.min(...series.map(([,line])=>line[n-1]))),cx=Math.min(w-47,Math.max(47,at));
+  svg+='<path stroke="var(--gray)" stroke-dasharray="4 4" d="M'+at+' '+T+'V'+B+'"/>'+
+   '<circle cx="'+at+'" cy="'+cy+'" r="4" fill="var(--card)" stroke="var(--blue)" stroke-width="2"/>';
+  if(cx-last>=95){
+   svg+='<rect x="'+(cx-45)+'" y="5" width="90" height="24" rx="12" stroke="var(--border)" fill="var(--card)"/>'+
+    '<text x="'+cx+'" y="21" font-size="12" text-anchor="middle" fill="var(--blue)" font-weight="600">N* = '+n+'</text>';
+   last=cx;
+  }
+ }
+ const active=x(s.boards);
+ svg+='<path d="M'+active+' '+T+'V'+B+'" stroke="var(--blue)" opacity=".35" stroke-dasharray="2 4"/>';
+ for(const [name,line] of series)if(name===current.result.selected)
+  svg+='<circle cx="'+active+'" cy="'+y(line[s.boards-1])+'" r="4" fill="var(--blue)" stroke="var(--card)" stroke-width="1.5"/>';
+ plot.innerHTML=svg+'</svg><span id="hover" hidden></span>';
+ const nAt=e=>Math.min(end,Math.max(1,Math.round((e.clientX-plot.getBoundingClientRect().left-L)*(end-1)/(R-L))+1));
+ plot.onpointermove=e=>{
+  const n=nAt(e),tag=$('#hover');
+  tag.textContent=n+' 片';tag.hidden=false;tag.style.left=Math.min(w-88,x(n)+5)+'px';
+ };
+ plot.onpointerleave=()=>$('#hover').hidden=true;
+ plot.onclick=e=>quantity(nAt(e));
+ $('#ranges').innerHTML=c.segments.filter(a=>a.start<=end).map(a=>'<span><b class="num">'+a.start+'–'+Math.min(a.end,end)+
+  '</b> 片　'+esc([a.winner,...a.tied].join(' / '))+(a.tied.length?' 并列':'')+'</span>').join('')+
+  '<span class="sub">固定方案成本排序 · 点击曲线切换批量</span>';
+}
+new ResizeObserver(chart).observe($('#trend'));
+
+function download(file,text,type){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'}));
+ a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('#json').onclick=()=>{
+ const {selection,result,meta}=current;
+ const {curve,mpn,rows,...source}=meta;
+ const summary={selection,...source,...result,switches:curve?.switches||[],segments:curve?.segments||[],
+   scope:'可控子集 · 仅演示',automatic_writeback:false};
+ download(s.case+'-'+s.boards+'.json',JSON.stringify(summary,null,2),'application/json');
+};
+$('#csv').onclick=()=>{
+ const {meta,result}=current;
+ const rows=[['Designator','Value','Footprint','LCSC Part #','MPN','Quantity','DNP','Protected_Lock','Lock_Reason','Ref_Group','Original_LCSC','Source_Type']];
+ for(const p of meta.rows){
+  const code=(!p.dnp&&!p.locked&&result.recommended_plan[p.ref])||p.code;
+  rows.push([p.ref,p.value,p.footprint,code,meta.mpn[code],p.quantity,+p.dnp,+p.locked,p.reason,p.group,p.code,meta.source_type]);
+ }
+ const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ download(s.case+'-'+s.boards+'-optimized.csv','\ufeff'+rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n','text/csv');
+};
+function openDialog(id){
+ const target=document.getElementById(id);
+ if(target instanceof HTMLDialogElement&&!target.open)target.showModal();
+}
+all('[data-dialog]').forEach(b=>b.onclick=()=>openDialog(b.dataset.dialog));
+all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+all('dialog').forEach(d=>d.onclose=()=>{
+ if(location.hash==='#'+d.id)history.replaceState(null,'',location.href.split('#')[0]);
+});
+window.onhashchange=()=>openDialog(location.hash.slice(1));
+window.onhashchange();
+$('#project').oninput=()=>{
+ const path=$('#project').value.trim();
+ const args=path?['mcp','--bom',path]:['mcp'];
+ $('#config').textContent=JSON.stringify({mcpServers:{bomshift:{command:'bomshift',args}}},null,2);
+};
+$('#project').oninput();
+all('[data-copy]').forEach(b=>b.onclick=async()=>{
+ const source=document.getElementById(b.dataset.copy),label=b.textContent;
+ try{await navigator.clipboard.writeText(source.textContent);b.textContent='已复制'}
+ catch{
+  const range=document.createRange();range.selectNodeContents(source);
+  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+  b.textContent='已选中，请按 Ctrl+C';
+ }
+ setTimeout(()=>b.textContent=label,1800);
+});
+
+$('#onlineImport').hidden=!online;
+$('#offlineImport').hidden=online;
+let converted;
+function clearQuote(){
+ converted=null;
+ $('#getCatalog').disabled=$('#getList').disabled=true;
+ $('#importStatus').textContent='';
+}
+$('#quoteFile').onchange=$('#stamp').oninput=clearQuote;
+$('#convert').onclick=async()=>{
+ clearQuote();
+ const file=$('#quoteFile').files[0],stamp=$('#stamp').value.trim();
+ const status=$('#importStatus');
+ if(!file||!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608){
+  status.textContent='请选择不超过 8 MiB 的 CSV 或 XLSX 报价。';return;
+ }
+ $('#convert').disabled=$('#quoteFile').disabled=$('#stamp').disabled=true;
+ try{
+  const headers={'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()};
+  if(stamp)headers['X-Captured-At']=stamp;
+  converted=await post('/api/import',file,headers);
+  status.textContent=converted.catalog.source_type+' · '+converted.catalog.parts.length+' 个料号，均待核验。';
+  $('#getCatalog').disabled=$('#getList').disabled=false;
+ }catch(err){status.textContent=err.message}
+ finally{$('#convert').disabled=$('#quoteFile').disabled=$('#stamp').disabled=false}
+};
+$('#getCatalog').onclick=()=>download('catalog.json',JSON.stringify(converted.catalog,null,2),'application/json');
+$('#getList').onclick=()=>download('missing_evidence_checklist.md',converted.checklist,'text/markdown');
+
+function parseCsv(text){
+ const rows=[];let row=[],field='',quoted=false,closed=false;
+ function push(){row.push(field.trim());field='';closed=false}
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){
+   if(c!=='"')field+=c;
+   else if(text[i+1]==='"'){field+='"';i++}
+   else{quoted=false;closed=true}
+  }else if(c===',')push();
+  else if(c==='\r'||c==='\n'){
+   if(c==='\r'&&text[i+1]==='\n')i++;
+   push();if(row.some(Boolean))rows.push(row);row=[];
+  }else if(c==='"'&&!field&&!closed)quoted=true;
+  else if(closed||c==='"')throw Error('CSV 引号格式错误');
+  else field+=c;
+  if(rows.length>20000||row.length>256)throw Error('请将预览文件限制在 2 万行、256 列以内。');
+ }
+ if(quoted)throw Error('CSV 引号未闭合');
+ push();if(row.some(Boolean))rows.push(row);
+ return rows;
+}
+async function preview(file){
+ openDialog('bom');
+ const status=$('#csvStatus'),view=$('#preview');
+ view.replaceChildren();status.textContent='解析中…';
+ try{
+  if(!file||!file.name.toLowerCase().endsWith('.csv')||file.size>4194304)throw Error('请选择不超过 4 MiB 的 CSV 文件。');
+  const bytes=await file.arrayBuffer();
+  let text;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+  catch{text=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
+  const [head,...rows]=parseCsv(text);
+  if(!head||!rows.length)throw Error('未找到表头和数据行。');
+  const aliases=[['designator','reference','refdes','位号','元件位号'],['value','comment','值','参数','元件值','规格','注释'],
+    ['footprint','package','封装','封装名称'],['lcscpart#','lcscpartnumber','lcsc','立创编号','立创料号','嘉立创料号','立创商城编号','商品编号']];
+  const labels=['位号','标称值','封装','立创料号'];
+  const keys=head.map(h=>h.toLowerCase().replace(/[\s_-]/g,''));
+  const cols=aliases.map((names,i)=>{
+   const matches=keys.map((key,j)=>names.includes(key)?j:-1).filter(j=>j>=0);
+   if(matches.length>1)throw Error(labels[i]+' 存在多个对应列，请先核对。');
+   return matches[0]??-1;
+  });
+  const seen=new Set(),dups=new Set(),warnings=new Set();
+  const table=[];
+  let missing=0;
+  rows.forEach((row,i)=>{
+   const vals=cols.map(j=>row[j]||'');
+   if(row.length!==head.length)warnings.add('第 '+(i+2)+' 行列数异常');
+   const absent=labels.filter((label,j)=>!vals[j]);
+   if(absent.length){missing++;warnings.add('缺少 '+absent.join('、'))}
+   for(const ref of vals[0].toUpperCase().split(/[,，、;\s]+/).filter(Boolean)){
+    if(seen.has(ref))dups.add(ref);seen.add(ref);
+   }
+   if(i<100)table.push('<tr>'+vals.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>');
+  });
+  if(dups.size)warnings.add('重复位号 '+[...dups].slice(0,10).join('、'));
+  status.className=warnings.size?'alert':'';
+  status.textContent=[file.name,rows.length+' 行 · '+seen.size+' 个位号 · '+missing+' 行缺项',
+     ...[...warnings].slice(-10),rows.length>100?'仅展示前 100 行':''].join('　');
+  view.innerHTML='<table><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+table.join('')+'</tbody></table>';
+ }catch(err){status.className='alert';status.textContent=err.message}
+}
+$('#bomFile').onchange=e=>{preview(e.target.files[0]);e.target.value=''};
+all('[data-drop]').forEach(box=>{
+ box.onclick=()=>$('#bomFile').click();
+ box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();box.click()}};
+ box.ondragover=e=>{e.preventDefault();box.classList.add('over')};
+ box.ondragleave=()=>box.classList.remove('over');
+ box.ondrop=e=>{e.preventDefault();box.classList.remove('over');preview(e.dataTransfer.files[0])};
+});
+window.ondragover=e=>e.preventDefault();
+window.ondrop=e=>e.preventDefault();
+update();
+</script></body></html>

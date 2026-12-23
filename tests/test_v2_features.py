@@ -1,11 +1,13 @@
 """V2 展示、导入和只读代理必须保留确定性内核的判定与金额。"""
 from decimal import Decimal
 from hashlib import sha256
+from http.client import HTTPConnection
 from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import sys
+from threading import Thread
 import uuid
 from zipfile import ZipFile
 from unittest.mock import Mock
@@ -21,6 +23,7 @@ from bomshift.ingest.catalog_importer import import_catalog, parse_catalog
 from bomshift.report.analysis import Project
 from bomshift.report.renderer import export, render, verify_amounts
 from bomshift.schemas import CatalogSnapshot
+from bomshift.ui.server import Workbench
 
 ROOT = Path(__file__).resolve().parents[1]
 CASE1 = ROOT / "examples/case1_passives_reversal/bom.csv"
@@ -368,3 +371,118 @@ def test_cli_hash_confirmation_and_interactive_compatible(monkeypatch, capsys):
     assert token in result.err and json.loads(result.out) == expected
     with pytest.raises(SystemExit):
         main(args + ["--confirm", token, "--interactive"])
+
+
+@pytest.fixture(scope="module")
+def ui():
+    with Workbench(0) as server:
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            worker.join(timeout=5)
+
+
+def ui_request(ui, path, body=None, **headers):
+    conn = HTTPConnection(*ui.server_address, timeout=20)
+    try:
+        if isinstance(body, dict):
+            body = json.dumps(body).encode()
+        conn.request("GET" if body is None else "POST", path, body=body, headers={
+            "Content-Type": "application/json", "X-BOMShift-Token": ui.token, **headers})
+        reply = conn.getresponse()
+        raw = reply.read()
+        assert reply.getheader("Access-Control-Allow-Origin") is None
+        return reply.status, raw if reply.getheader("Content-Type").startswith("text/html") else json.loads(raw)
+    finally:
+        conn.close()
+
+
+def test_ui_loopback_and_page(ui):
+    assert ui.server_address[0] == "127.0.0.1"
+    code, page = ui_request(ui, "/")
+    assert code == 200 and ui.token.encode() in page and b"/*CONFIG*/" not in page
+    assert ui_request(ui, "/workbench.html") == (200, page)
+    assert ui_request(ui, "/api/presets") == (200, {
+        "cases": ["case1", "case2", "case3", "field"],
+        "modes": ["economic", "standard", "private"], "limit": 5000})
+
+
+@pytest.mark.parametrize("path", [
+    "/../README.md", "/%2e%2e/pyproject.toml", "/workbench.html/../../.git/config", "//workbench.html",
+    "/api/analyze?path=..", "/%5c..%5csecret", "/api/presets/../presets", "/C:/Windows/win.ini",
+])
+def test_ui_fixed_routes(ui, path):
+    assert ui_request(ui, path)[0] == 404
+
+
+@pytest.mark.parametrize("body", [
+    b"{", b'{"case":"case2","case":"case1","boards":1}', b"[]",
+    {"boards": 5, "case": "../case1"}, {"case": "case1", "boards": True},
+    {"case": "case1", "boards": 0}, {"case": "case1", "boards": 5001},
+    {"case": "case1", "boards": 5, "g10": True}, {"case": "case3", "boards": 5, "g10": "yes"},
+    {"case": "field", "boards": 1, "mode": "private"},
+    *({"case": "case2", "boards": 5, key: True} for key in ("apply", "ignore_gates", "rules", "bom")),
+])
+def test_ui_rejects_unauthorized_parameters(ui, body):
+    assert ui_request(ui, "/api/analyze", body)[0] == 400
+
+
+def test_ui_origin_and_transport(ui):
+    path = "/api/analyze"
+    for key, value in [("Host", "other.invalid"), ("Origin", "https://other.invalid"),
+                       ("Origin", "null"), ("X-BOMShift-Token", "")]:
+        assert ui_request(ui, path, {}, **{key: value})[0] == 403
+    assert ui_request(ui, path, b"x" * 2049)[0] == 413
+    assert ui_request(ui, path, {}, **{"Content-Type": "text/plain"})[0] == 415
+
+
+def test_ui_decimal_and_frontier(ui):
+    project = Project(CASE1)
+    for boards in [1, 5, 580, 581, 5000]:
+        code, data = ui_request(ui, "/api/analyze", {"case": "case1", "boards": boards})
+        assert code == 200
+        batch, _ = project.batch(boards)
+        assert data["result"]["recommended_plan"] == batch["recommended_plan"]
+        assert data["result"]["savings_cny"] == batch["savings_cny"]
+        assert data["meta"]["curve"]["switches"][0] == 581
+    assert len(data["meta"]["curve"]["views"]["5000"]["lines"]["原方案"]) == 5000
+
+
+def test_ui_rate_profiles(ui):
+    for mode, amount in (("economic", "60.43"), ("standard", "0.43"), ("private", "0.00")):
+        code, data = ui_request(ui, "/api/analyze", {"case": "case1", "boards": 5, "mode": mode})
+        assert code == 200 and data["result"]["savings_cny"] == amount
+    assert not data["result"]["recommended_plan"]
+    assert all("G16" in row[4] for row in data["result"]["checks"])
+
+
+def test_ui_traps_and_field_evidence(ui):
+    _, traps = ui_request(ui, "/api/analyze", {"case": "case2", "boards": 5})
+    result = traps["result"]
+    assert {"C1", "C2", "C3", "C4", "F1"}.isdisjoint(result["recommended_plan"])
+    assert sum(row[3] == "REJECTED" for row in result["checks"]) == 4
+    _, field = ui_request(ui, "/api/analyze", {"case": "field", "boards": 5})
+    assert len(field["result"]["checks"]) == 9 and not field["result"]["costs"]
+    assert field["meta"]["curve"] is None and field["result"]["savings_cny"] is None
+
+
+def test_ui_eco_never_becomes_a_replacement(ui):
+    for enabled in (False, True):
+        _, data = ui_request(ui, "/api/analyze", {"case": "case3", "boards": 1000, "g10": enabled})
+        result = data["result"]
+        assert result["recommended_plan"] == {"U1": "C95008"}
+        assert ("跨封装" in result["costs"]) == enabled
+        assert ("跨封装" in result["eco"]) == enabled
+        assert sum(row["dnp"] for row in data["meta"]["rows"]) == 2
+    assert data["meta"]["curve"]["switches"][:2] == [808, 2434]
+
+
+def test_ui_import_memory_only(ui):
+    headers = {"Content-Type": "application/octet-stream", "X-Format": "csv"}
+    code, result = ui_request(ui, "/api/import", QUOTES.read_bytes(), **headers)
+    assert code == 200 and result["catalog"]["source_type"] == "DEMO_SYNTHETIC"
+    assert "pin_map" in result["checklist"]
+    assert ui_request(ui, "/api/import", b"bad", **headers)[0] == 400

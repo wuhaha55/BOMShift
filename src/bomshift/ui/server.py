@@ -1,0 +1,119 @@
+"""固定路由的回环工作台。没有静态目录映射、路径参数或工程写接口。"""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+from threading import BoundedSemaphore
+import webbrowser
+
+from bomshift.agent.orchestrator import _unique
+from bomshift.ingest.catalog_importer import parse_catalog, checklist
+from bomshift.report.renderer import DESIGN_TOKENS, _BRAND
+from bomshift.ui.presets import Selection, analyze, CASES, MODES, LIMIT
+
+
+def page(*, packed=None, token=None):
+    template = Path(__file__).with_name("workbench.html").read_text(encoding="utf-8")
+    config = json.dumps(dict(token=token, packed=packed), separators=(",", ":")).replace("<", "\\u003c")
+    return (template.replace("/*TOKENS*/", DESIGN_TOKENS).replace("<!--BRAND-->", _BRAND)
+            .replace("/*CONFIG*/null", config)).encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _send(self, status, data):
+        html = isinstance(data, bytes)
+        body = data if html else json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", ("text/html" if html else "application/json") + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; "
+                         "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _route(self, allowed):
+        if self.headers.get_all("Host") != [self.server.address]:
+            self._send(403, {"error": "仅接受本机工作台地址"})
+        elif self.path not in allowed or self.requestline.split()[1] != self.path:
+            self._send(404, {"error": "无此路由"})
+        else:
+            return True
+        return False
+
+    def do_GET(self):
+        if not self._route(("/", "/workbench.html", "/api/presets", "/favicon.ico")):
+            return
+        if self.path == "/api/presets":
+            self._send(200, dict(cases=list(CASES), modes=MODES, limit=LIMIT))
+        elif self.path == "/favicon.ico":
+            self._send(204, b"")
+        else:
+            self._send(200, self.server.html)
+
+    def do_POST(self):
+        if not self._route(("/api/analyze", "/api/import")):
+            return
+        if (self.headers.get("Origin") not in (None, "http://" + self.server.address)
+                or self.headers.get_all("X-BOMShift-Token") != [self.server.token]):
+            return self._send(403, {"error": "请重新打开本机工作台"})
+        quote = self.path == "/api/import"
+        media = self.headers.get_content_type()
+        if media != ("application/octet-stream" if quote else "application/json"):
+            return self._send(415, {"error": "请求类型无效"})
+        length = self.headers.get("Content-Length", "")
+        if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
+                or not length.isascii() or not length.isdigit() or len(length) > 9
+                or not 0 < int(length) <= (8 * 1024 * 1024 if quote else 2048)):
+            return self._send(413, {"error": "请求长度无效"})
+        if not self.server.slots.acquire(blocking=False):
+            return self._send(503, {"error": "工作台繁忙，请稍后重试"})
+        try:
+            self.connection.settimeout(10)
+            raw = self.rfile.read(int(length))
+            if len(raw) != int(length):
+                raise ValueError
+            if quote:
+                fmt = self.headers.get("X-Format")
+                if fmt not in ("csv", "xlsx"):
+                    raise ValueError
+                snap = parse_catalog(raw, xlsx=fmt == "xlsx", captured_at=self.headers.get("X-Captured-At"))
+                data = dict(catalog=snap.model_dump(mode="json"), checklist=checklist(snap))
+            else:
+                obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+                data = analyze(Selection.model_validate(obj))
+        except Exception:
+            message = ("请核对人民币报价、表头、带时区的采集时间及工作表静态值。" if quote
+                       else "参数或样本无效。请检查批量、费率及改版权限。")
+            return self._send(400, {"error": message})
+        finally:
+            self.server.slots.release()
+        self._send(200, data)
+
+
+class Workbench(ThreadingHTTPServer):
+    def __init__(self, port=8765):
+        self.token = secrets.token_hex(32)
+        self.html = page(token=self.token)
+        self.slots = BoundedSemaphore(2)
+        super().__init__(("127.0.0.1", port), Handler)
+        self.address = f"127.0.0.1:{self.server_port}"
+
+
+def run(port, *, open_browser=True):
+    if not 0 <= port <= 65535:
+        raise ValueError("端口越界")
+    with Workbench(port) as server:
+        url = "http://" + server.address + "/"
+        print(f"BOMShift 工作台  {url}  ·  Ctrl+C 停止", flush=True)
+        if open_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0

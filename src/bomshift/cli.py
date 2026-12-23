@@ -66,6 +66,9 @@ def _approve(query, token):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="bomshift")
     sub = parser.add_subparsers(dest="command", required=True)
+    ui = sub.add_parser("ui", help="启动仅监听 127.0.0.1 的本地工作台")
+    ui.add_argument("--port", type=int, default=8765)
+    ui.add_argument("--no-browser", action="store_true", help="仅显示本地地址")
     analyze = sub.add_parser("analyze", help="生成离线报告")
     analyze.add_argument("--bom", type=Path, required=True)
     analyze.add_argument("--snapshot", type=Path)
@@ -109,6 +112,9 @@ def main(argv=None):
     sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
     args = parser.parse_args(argv)
     try:
+        if args.command == "ui":
+            from bomshift.ui.server import run
+            return run(args.port, open_browser=not args.no_browser)
         if args.command == "self-check":
             return self_check()
         if args.command == "import-catalog":
@@ -134,7 +140,8 @@ def main(argv=None):
             print(json.dumps(record, ensure_ascii=False, indent=2))
             return 0 if record["status"] == "VERIFIED" else 1
         if args.command == "mcp" and not args.bom:
-            args.bom = Path(__file__).resolve().parents[2] / "examples/case1_passives_reversal/bom.csv"
+            from bomshift.ui.presets import EXAMPLES
+            args.bom = EXAMPLES / "case1_passives_reversal/bom.csv"
             if not args.bom.is_file():
                 raise ValueError("未安装演示样本，请用 --bom 显式绑定工程")
         project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
