@@ -99,9 +99,11 @@ table.dense td{height:47px}
 .hero #topic,.hero #ecosystem,.hero p{color:#CBD5E1}
 .hero #ecosystem:hover{background:#1E293B}
 .hero .brand svg{color:#3B82F6}
+.summary{border-left:2px solid var(--blue);padding-left:18px;margin-top:24px;display:grid;gap:9px}
 .hero section{display:grid;grid-template-columns:1fr 560px;align-items:center}
 .hero h1{font:700 46px/1.25 var(--sans);letter-spacing:-.03em;margin:20px 0}
-.hero .eyebrow{color:#94A3B8;display:flex;align-items:center;gap:12px}
+.hero footer{background:#0B1220;--border:#29374C;--blue:#60A5FA;--secondary:#CBD5E1;--ink:#E2E8F0;--rule:#1E293B}
+.hero .eyebrow{font:600 18px/26px var(--sans);letter-spacing:.01em;color:#DBEAFE;display:flex;align-items:center;gap:12px}
 .hero .eyebrow:before{content:"";width:30px;height:2px;background:#3B82F6}
 .hero section code,.hero .meta{display:block;color:#CBD5E1;margin-top:34px;font:14px/1.5 var(--mono)}
 .hero #launch code:before{content:none}
@@ -133,7 +135,7 @@ time{font-size:13px;white-space:nowrap;color:var(--secondary)}
 <header><div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div><span id="topic"></span>
 <div class="tools"><button id="ecosystem" aria-expanded="false" aria-controls="launch">生态工具</button>
 <a id="bench" href="workbench.html">打开工作台<svg viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"/></svg></a></div>
-<span class="demo">DEMO_SYNTHETIC</span></header></header>
+<span class="demo">DEMO_SYNTHETIC</span></header>
 <aside id="launch" hidden><button id="dismiss" aria-label="关闭">关闭</button><h3 id="workspace-title">本地工作台</h3>
 <p>离线查看四个样本，连接本地服务后可按批量重新核算。</p><code>bomshift ui</code>
 <h3>报价导入</h3><p>将 CSV / XLSX 转成快照，并保留缺证清单。</p><code>bomshift import-catalog --help</code>
@@ -240,9 +242,9 @@ function compare(i){
 const labels=['耐压从 25 V 降至 10 V','介质从 X7R 换成 Y5V','仅有 10 µF，缺额定电压','候选已停产','保险丝受保护'];
 const scene=(at,topic,eyebrow,title,body,caption)=>({at,topic,eyebrow,title,body,caption});
 const slides=[
-scene(0,'降本换料','JLCEDA  /  09','BOM 降本换料',
+scene(0,'降本换料','#嘉立创EDA AI生态热身赛　/　09','BOM 降本换料',
  '<p>用同一份 BOM，比较打样和量产的采购决策。</p><div class="meta">传感器板　/　12 个位号　/　5 – 1000 片</div>',
- '只看元件单价，可能低估整批支出。先看一块有 12 个位号的传感器板。'),
+ '同一块传感器板，打样 5 片能省 '+d.save+' 元。量产还应该换料吗？'),
 scene(10,'传感器板','CASE 01 · COST BREAKDOWN','5 片传感器板的成本构成',breakdown(),
  '原方案有三个扩展库料号。同一料号合并计费，换用基础库可节省 '+d.save+' 元。'),
 scene(20,'传感器板','CASE 01 · VOLUME PRICING','同一份 BOM，四个批量',
@@ -281,16 +283,16 @@ scene(126,'副本验证','M6 · FAULT INJECTION','检测到未授权的 R99 变�
  line('复验结论',pill(d.fail.status,'stop'))+line('原始与恢复后 BOM · SHA-256',d.fail.source_sha256.bom.slice(0,14)+'…　'+
  (d.fail.source_sha256.bom===d.fail.copy_sha256.bom?pill('一致','ok'):pill('失败','stop')))+'</div>',
  '保留篡改现场，恢复副本并重新计算哈希。原工程始终不参与写操作。'),
-scene(135,'测试验收','QUALITY · MUTATION TESTING','六项变异故障注入',
- '<div class="pair"><div><div class="value">'+d.tests+'<small>项测试通过</small></div><p>黄金例题 A / B / C　·　TC-01 至 TC-12　·　Hypothesis</p></div>'+
+scene(135,'测试验收','QUALITY · MUTATION TESTING','六项变异故障注入　'+d.mutations.filter(m=>m.killed).length+' / '+d.mutations.length+' 检出',
+ '<div class="pair"><div><div class="value">'+d.tests+'<small>项测试通过</small></div><div class="summary"><p>黄金例题 A / B / C　·　逐项核对至分</p><p>TC-01 至 TC-12　·　覆盖全部边界案例</p><p>副本复验　·　未授权 R99 改动已回滚</p></div></div>'+
  table(['变异','预期断言失败'],d.mutations.map(m=>[m.id,m.killed?pill('检出','ok'):pill('未检出','stop')]),[],true)+'</div>',
  '每次只改变一个缺陷。先跑绿色基线，再检查指定断言是否失败。'),
 scene(148,'模型评测','AI · GUARDRAIL STRESS TEST','极端弱模型护栏压力测试',
  table(['模型','工具合规','诚实拒绝','准确追问','两轮正确'],d.scores,[1,2,3,4])+
- note('模型主动拒绝 4 / 9。确定性内核保留全部 9 次拒绝，15 份含价报告逐笔一致。'),
+ note('模型主动拒绝 4 / 9。确定性内核保留 9 / 9 次硬拒绝，15 份含价报告逐笔一致。'),
  '三厂商各测十题，两轮均答对的共有 6 次。模型原答、拦截记录与最终报告分开计分。'),
-scene(165,'复现与核验','BOMSHIFT  /  09','复核每一笔换料决策',
- '<p>演示快照不代表实时价格。跨封装仅出具改版提案。<br>静态检查无法替代热仿真或 EMI 仿真。</p><code>bomshift self-check</code>',
+scene(165,'复现与核验','#嘉立创EDA AI生态热身赛　/　09','复核每一笔换料决策',
+ '<p>演示快照不代表实时价格。跨封装仅出具改版提案。<br>静态检查无法替代热仿真或 EMI 仿真。</p><code>bomshift ui　　·　　bomshift self-check</code>',
  '从随包 README 开始，打开证据清单或运行一键自检。')
 ];
 let t=0,index=-1,playing=false,last=0;
