@@ -405,6 +405,8 @@ def test_ui_loopback_and_page(ui):
     code, page = ui_request(ui, "/")
     assert code == 200 and ui.token.encode() in page and b"/*CONFIG*/" not in page
     assert ui_request(ui, "/workbench.html") == (200, page)
+    assert b"DecompressionStream" not in page and b"offlineResult" in page
+    assert b"file-selector-button" in page and b"crossing" in page
     assert ui_request(ui, "/api/presets") == (200, {
         "cases": ["case1", "case2", "case3", "field"],
         "modes": ["economic", "standard", "private"], "limit": 5000})

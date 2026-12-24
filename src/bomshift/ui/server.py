@@ -14,7 +14,7 @@ from bomshift.ui.presets import Selection, analyze, CASES, MODES, LIMIT
 
 def page(*, packed=None, token=None):
     template = Path(__file__).with_name("workbench.html").read_text(encoding="utf-8")
-    config = json.dumps(dict(token=token, packed=packed), separators=(",", ":")).replace("<", "\\u003c")
+    config = json.dumps(dict(token=token, packed=packed), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (template.replace("/*TOKENS*/", DESIGN_TOKENS).replace("<!--BRAND-->", _BRAND)
             .replace("/*CONFIG*/null", config)).encode()
 
