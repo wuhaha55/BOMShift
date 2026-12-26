@@ -14,9 +14,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from bomshift.ingest.supply_health import Boards, Market, Notices
-from bomshift.agent.orchestrator import _unique
+from bomshift.agent.orchestrator import unique_json_pairs
 from bomshift.ingest.catalog_importer import parse_catalog, checklist
-from bomshift.report.renderer import DESIGN_TOKENS, _BRAND
+from bomshift.report.renderer import DESIGN_TOKENS, BRAND_SVG
 from bomshift.ui.custom import custom_analyze
 from bomshift.ui.presets import Selection, analyze, CASES, EXAMPLES, MODES, LIMIT
 
@@ -36,7 +36,7 @@ def page(*, packed=None, token=None):
     templates = {name: (EXAMPLES / "real_parts_demo" / name).read_text("utf-8")
                  for name in ("bom.csv", "quotes_template.csv")}
     config = json.dumps(dict(token=token, packed=packed, templates=templates), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
-    return (template.replace("/*TOKENS*/", DESIGN_TOKENS).replace("<!--BRAND-->", _BRAND)
+    return (template.replace("/*TOKENS*/", DESIGN_TOKENS).replace("<!--BRAND-->", BRAND_SVG)
             .replace("/*CONFIG*/null", config)).encode()
 
 
@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             if scan_json:
                 from bomshift.ingest.basic_matcher import scan_basic
-                request = ScanUpload.model_validate(json.loads(raw.decode("utf8"), object_pairs_hook=_unique))
+                request = ScanUpload.model_validate(json.loads(raw.decode("utf8"), object_pairs_hook=unique_json_pairs))
                 data = scan_basic(base64.b64decode(request.content_b64, validate=True),
                                   xlsx=request.format == "xlsx", boards=request.boards,
                                   market=request.market, notices=request.notices)
@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                     if fmt == "tsv":
                         data["converted_csv"] = raw.decode()
             else:
-                obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
+                obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_pairs)
                 data = custom_analyze(obj) if custom else analyze(Selection.model_validate(obj))
         except Exception:
             message = ("请核对 BOM 格式、批量、情景和公告 JSON。" if scan else

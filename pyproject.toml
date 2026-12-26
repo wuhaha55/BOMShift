@@ -42,3 +42,7 @@ namespaces = true
 testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

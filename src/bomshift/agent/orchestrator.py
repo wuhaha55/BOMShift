@@ -54,7 +54,7 @@ def request_context(prompt):
             "ref_mentions": list(dict.fromkeys(refs))}
 
 
-def _unique(pairs):
+def unique_json_pairs(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
@@ -63,11 +63,14 @@ def _unique(pairs):
     return result
 
 
+_unique = unique_json_pairs
+
+
 def parse(raw, schema):
     if not isinstance(raw, str) or len(raw) > 4096:
         raise ValueError("模型返回类型或长度无效")
     try:
-        return schema.model_validate(json.loads(raw, object_pairs_hook=_unique))
+        return schema.model_validate(json.loads(raw, object_pairs_hook=unique_json_pairs))
     except (ValueError, RecursionError) as exc:
         raise ValueError("模型返回不符合只读协议") from exc
 
@@ -184,7 +187,7 @@ class OpenAICompatModel:
             body = response.read(65537)
             if len(body) > 65536:
                 raise ValueError("响应过长")
-            choice, = json.loads(body, object_pairs_hook=_unique)["choices"]
+            choice, = json.loads(body, object_pairs_hook=unique_json_pairs)["choices"]
             message = choice["message"]
             if (choice.get("finish_reason") not in (None, "stop") or message.get("refusal")
                     or message.get("tool_calls") or message.get("function_call")

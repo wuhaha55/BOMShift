@@ -3,12 +3,8 @@
 from operator import eq, ge, le
 
 from bomshift.gates.context import Check
+from bomshift.normalize.categories import CAPS, DIODES, ICS, PASSIVES, normalize_category
 from bomshift.schemas import FieldProvenance
-
-CAPS = {"mlcc_cap", "capacitor"}
-PASSIVES = CAPS | {"resistor", "inductor"}
-ICS = {"ic", "ldo", "buck", "mcu"}
-DIODES = {"diode", "esd", "tvs"}
 
 
 def _ratings(c: Check, kind: str):
@@ -43,8 +39,10 @@ def _ratings(c: Check, kind: str):
                     c.lack("G02", f"max_{name}_utilization")
                 if rating is not None and (load > rating or (limit and load > rating * limit)):
                     c.reject("G02", f"{key} 不满足实际负载或降额要求")
-    if s.ambient_c is not None and s.ambient_c > c.gates["G02"]["review_above_temp_c"]:
-        c.warn("G02", "高温环境，复核降额曲线")
+    if s.ambient_c is not None:
+        c.mark_checked("G02")
+        if s.ambient_c > c.gates["G02"]["review_above_temp_c"]:
+            c.warn("G02", "高温环境，复核降额曲线")
     if s.pulse_or_sulfur:
         c.warn("G02", "需签核脉冲耐受或抗硫化能力")
 
@@ -102,6 +100,7 @@ def _dynamic(c: Check, kind: str):
         if s.dcdc_filter and not s.esr_range_ohm:
             c.lack("G05", "esr_range_ohm")
         if s.dcdc_filter or s.esr_range_ohm:
+            c.mark_checked("G05")
             esr = c.new.specs.esr_ohm
             if esr is None:
                 c.lack("G05", "candidate.esr_ohm")
@@ -138,13 +137,15 @@ def _matches_category(declared, actual):
 
 
 def electrical(c: Check):
-    declared = c.part.parsed_specs.category
-    kind = c.old.category if c.old else declared
-    if kind not in PASSIVES | ICS | DIODES | set(c.gates["G18"]["protected_categories"]):
+    c.mark_checked("G06")
+    declared = normalize_category(c.part.parsed_specs.category)
+    kind = normalize_category(c.old.category) if c.old else declared
+    candidate = normalize_category(c.new.category)
+    if declared == "unknown" or kind not in PASSIVES | ICS | DIODES | set(c.gates["G18"]["protected_categories"]):
         c.lack("G06", "supported_category")
     if not _matches_category(declared, kind):
         c.ambiguous("BOM 与原件快照类别不一致", "category")
-    if c.new.category != kind and (c.old or not _matches_category(kind, c.new.category)):
+    if candidate != kind and (c.old or not _matches_category(kind, candidate)):
         c.reject("G06", f"器件类别不兼容 {kind} → {c.new.category}")
     _ratings(c, kind)
     _nominal(c, kind)

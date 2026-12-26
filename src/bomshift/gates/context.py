@@ -7,7 +7,7 @@ from pydantic import AwareDatetime, Field, StrictBool, model_validator
 
 from bomshift.schemas import (
     CatalogPart, Contract, DecisionEnvelope, Exact, FieldProvenance, Nonnegative,
-    NormalizedPart, Positive, PositiveCount, PricingRuleSnapshot, Text, Verdict,
+    NormalizedPart, Positive, PositiveCount, PricingRuleSnapshot, Specs, Text, Verdict,
 )
 
 
@@ -75,7 +75,14 @@ class Check:
         self.cost_gain = False
         self.savings_cny = None
 
+        self.executed_gates: set[str] = set()
+        self._originals = {key: self.resolve_original(key) for key in Specs.model_fields}
+
+    def mark_checked(self, gate):
+        self.executed_gates.add(gate)
+
     def note(self, gate, message):
+        self.mark_checked(gate)
         if message not in self.messages[gate]:
             self.messages[gate].append(message)
 
@@ -88,6 +95,7 @@ class Check:
         self.note(gate, message)
 
     def lack(self, gate, *fields):
+        self.mark_checked("G21")
         self.insufficient.update((gate, "G21"))
         self.missing.update(fields)
         self.note(gate, "缺少 " + "、".join(fields))
@@ -98,6 +106,9 @@ class Check:
         self.note("G22", message)
 
     def original(self, key):
+        return self._originals[key]
+
+    def resolve_original(self, key):
         value = getattr(self.part.parsed_specs, key)
         if self.origins.get(key) == FieldProvenance.UNKNOWN:
             value = None
@@ -110,6 +121,7 @@ class Check:
         return value
 
     def pair(self, gate, key):
+        self.mark_checked(gate)
         before = self.original(key)
         after = getattr(self.new.specs, key)
         if before is None:
@@ -128,9 +140,6 @@ class Check:
         return bool(self.rejected or self.insufficient or self.review)
 
     def result(self, candidate, trace):
-        checked = set(self.gates) if self.new else set(self.messages)
-        if self.part.dnp:
-            checked.difference_update({"G14", "G16"})
         if self.rejected:
             verdict = Verdict.REJECTED
         elif self.insufficient:
@@ -160,6 +169,7 @@ class Check:
                    for g in sorted(self.messages) for msg in self.messages[g]]
         if self.savings_cny is not None and not self.blocked:
             reasons.append(f"当前批量下整组可控成本减少 {self.savings_cny} 元，须整组评估")
+        checked = set(self.executed_gates)
         return DecisionEnvelope(
             **trace, verdict=verdict, reasons=reasons, next_action=action,
             group_savings_cny=self.savings_cny if not self.blocked else None,

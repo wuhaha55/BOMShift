@@ -7,6 +7,7 @@ from bomshift.pricing.tco import PricingError, solve_purchase
 
 
 def freshness(c: Check, catalog):
+    c.mark_checked("G17")
     for snapshot in (catalog, c.rules):
         age = c.cfg.eval_clock - snapshot.captured_at
         if age < timedelta(0):
@@ -39,6 +40,7 @@ def _required_units(c: Check, need: int):
 
 def lifecycle(c: Check):
     part = c.new
+    c.mark_checked("G15")
     policy = c.gates["G15"]
     if part.eol_status in policy["reject"]:
         c.reject("G15", f"{part.lcsc} 已进入 {part.eol_status}")
@@ -55,10 +57,12 @@ def lifecycle(c: Check):
 
 def supply(c: Check, need: int):
     part = c.new
+    c.mark_checked("G14")
     if part.stock is None:
         c.lack("G14", "candidate.stock")
     elif part.stock < need:
         c.reject("G14", f"库存 {part.stock} 低于净需求 {need}")
+    c.mark_checked("G16")
     if part.tape_length_mm is None:
         c.lack("G16", "candidate.tape_length_mm")
     elif part.tape_length_mm < c.rules.min_tape_length_mm:

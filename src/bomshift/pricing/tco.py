@@ -244,9 +244,9 @@ class TCOEngine:
     def quote(self, plan: CostPlan, boards: int) -> Estimate:
         _COUNT.validate_python(boards)
         with localcontext(MONEY_CONTEXT):
-            return self._quote(plan, plan.quantities(), boards)
+            return self.quote_plan(plan, plan.quantities(), boards)
 
-    def _quote(self, plan, quantities, boards):
+    def quote_plan(self, plan, quantities, boards):
         items = tuple(self._item(code, q, boards) for code, q in quantities.items())
         buy = sum((item.buy_cny for item in items), ZERO)
         salvage = sum((item.salvage_cny for item in items), ZERO)
@@ -274,3 +274,5 @@ class TCOEngine:
                         stencil, solder, extra, revision, cash, total, round_cny(total / boards),
                         (self.catalog.snapshot_id, self.rules.snapshot_id),
                         (self.catalog.source_type, self.rules.source_type), tuple(warnings))
+
+    _quote = quote_plan

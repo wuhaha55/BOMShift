@@ -1,6 +1,7 @@
 """用户导出表 → 待核 CNY 目录。仅导入声明的值，不生成替代关系。"""
 import csv
 from datetime import datetime
+from decimal import Decimal, Inexact, localcontext
 from hashlib import sha256
 from io import BytesIO, StringIO
 import json
@@ -9,7 +10,8 @@ import re
 import unicodedata
 
 from bomshift.ingest.xlsx import read_sheet
-from bomshift.normalize.units import parse_voltage
+from bomshift.normalize.categories import CAPS, PASSIVES, normalize_category
+from bomshift.normalize.units import parse_capacitance, parse_inductance, parse_resistance, parse_voltage
 from bomshift.schemas import CatalogPart, CatalogSnapshot, PriceTier, SourceType, Specs
 
 
@@ -33,7 +35,14 @@ _COLUMNS = {
     "captured_at": "采集时间|报价时间|快照时间",
     "currency": "币种|货币",
     "source_type": "来源类型|数据来源",
-    "voltage": "额定耐压|额定电压|耐压|电压|Voltage Rating",
+    "description": "描述|商品描述|产品描述",
+    "规格": "规格参数",
+    "参数": "参数描述",
+    "value": "标称值|阻值|容值|电感量|Resistance|Capacitance|Inductance",
+    "power": "power_rating_w|功率|额定功率|Power(Watts)|Power Rating",
+    "tolerance": "tolerance_pct|精度|容差|公差",
+    "tempco": "tempco_ppm|温漂|温度系数|Temperature Coefficient",
+    "voltage": "voltage_rating_v|额定耐压|额定电压|耐压|电压|Voltage Rating",
     "dielectric": "介质|介质类型",
     "datasheet_ref": "Datasheet|数据手册|规格书|手册链接|数据手册链接",
     "eol_status": "生命周期|Lifecycle|Life Cycle Status",
@@ -114,6 +123,71 @@ def _pins(text):
     return pins
 
 
+_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)"
+_NOMINAL = {
+    "resistor": (rf"{_NUMBER}\s*(?:[kKmM]?(?:Ω|[Oo]hms?)|[RrKk])", parse_resistance, "Ω"),
+    "capacitor": (rf"{_NUMBER}\s*[pnuµμm]?[Ff]", parse_capacitance, "F"),
+    "inductor": (rf"{_NUMBER}\s*[pnuµμm]?[Hh]", parse_inductance, "H"),
+}
+
+
+def _power(token):
+    value = re.sub(r"\s+", "", token[:-1])
+    if value.endswith("m"):
+        return Decimal(value[:-1] + "e-3")
+    if "/" not in value:
+        return Decimal(value)
+    numerator, denominator = map(Decimal, value.split("/"))
+    # Never round an inexact fraction into a gate rating.
+    with localcontext() as ctx:
+        ctx.traps[Inexact] = True
+        try:
+            return numerator / denominator
+        except ArithmeticError:
+            return None
+
+
+def _magnitude(token):
+    return Decimal(re.search(_NUMBER, token)[0])
+
+
+def _extract(fields, key, description, pattern, parse):
+    """Explicit columns win. Conflicting alternatives and ranges stay unknown."""
+    if key in fields:
+        raw = fields[key]
+        if not re.fullmatch(pattern, raw):
+            raise ValueError(f"{key} 参数需明确单位")
+        return parse(raw)
+    tokens = re.finditer(r"(?<![A-Za-z0-9_.+~～–—/±−-])(?:" + pattern + r")(?![A-Za-z0-9_.~～–—/−-])", description)
+    values = {parse(m[0]) for m in tokens}
+    return values.pop() if len(values) == 1 else None
+
+
+def _specs(fields, category):
+    text = " ".join(fields.get(k, "") for k in ("description", "规格", "参数"))
+    text = re.sub(r"\s*([~～–—−-])\s*", r"\1", text)
+    if category in CAPS and "tempco" in fields and re.fullmatch(
+            r"X7R|X5R|C0G|NP0|Y5V|Z5U", fields["tempco"], re.I):
+        fields = fields.copy()
+        fields.setdefault("dielectric", fields.pop("tempco").upper())
+    data = {}
+    if category in PASSIVES:
+        pattern, parser, unit = _NOMINAL["capacitor" if category in CAPS else category]
+        nominal = _extract(fields, "value", text, pattern, parser)
+        if nominal is not None:
+            data.update(value_base=nominal, unit=unit)
+    # An IC's input or output voltage is not a voltage rating.
+    passive = text if category in PASSIVES else ""
+    data["voltage_rating_v"] = _extract(fields, "voltage", passive, rf"{_NUMBER}\s*[mkK]?[Vv]", parse_voltage)
+    data["power_rating_w"] = _extract(fields, "power", passive, rf"(?:\d+/\d+\s*W|{_NUMBER}\s*m?W)", _power)
+    data["tolerance_pct"] = _extract(fields, "tolerance", passive, rf"(?:±|\+/-)?\s*{_NUMBER}\s*%", _magnitude)
+    data["tempco_ppm"] = _extract(fields, "tempco", passive, rf"(?:±|\+/-)?\s*{_NUMBER}\s*ppm/(?:℃|°C|K)", _magnitude)
+    data["dielectric"] = _extract(
+        fields, "dielectric", text if category in CAPS else "", r"(?i:X7R|X5R|C0G|NP0|Y5V|Z5U)", str.upper
+    ) if not fields.get("dielectric") else fields["dielectric"].upper()
+    return Specs(**data)
+
+
 def _part(fields):
     get = fields.get
     lib = _key(get("library_tier", ""))
@@ -123,7 +197,8 @@ def _part(fields):
         raise ValueError("仅支持人民币报价")
     status = get("eol_status")
     required = {"voltage", "pin_map", "eol_status", "datasheet_ref"}
-    if get("category", "unknown").casefold() in {"unknown", "capacitor", "mlcc_cap", "mlcc", "电容", "贴片电容"}:
+    category = normalize_category(get("category"))
+    if category in CAPS or category == "unknown":
         required.add("dielectric")
     count = len(required.intersection(fields))
     confidence = ("FIELDS_PRESENT_PENDING_VERIFY" if count == len(required) else
@@ -135,10 +210,9 @@ def _part(fields):
         fields["price_tiers"] = ";".join(f"{qty}+:{fields[qty]}" for qty in breaks)
     return CatalogPart(
         lcsc=get("lcsc", "").upper(), mpn=get("mpn"), manufacturer=get("manufacturer"),
-        category=get("category", "unknown"), footprint=get("footprint"),
+        category=category, footprint=get("footprint"),
         library_tier=_LIBRARIES.get(lib), price_tiers=_prices(get("price_tiers"), get("price")),
-        specs=Specs(voltage_rating_v=parse_voltage(fields["voltage"]) if get("voltage") else None,
-                    dielectric=get("dielectric")),
+        specs=_specs(fields, category),
         datasheet_ref=get("datasheet_ref"), eol_status=status.upper().replace(" ", "_") if status else None,
         pin_map=_pins(get("pin_map")), param_confidence=confidence,
         **{name: _count(get(name)) for name in ("stock", "moq", "mpq", "reel_qty", "pin_count")})

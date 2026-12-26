@@ -1,7 +1,7 @@
 """G07–G13。封装名称仅用于初筛，几何、逐脚功能与特殊焊盘独立判定。"""
 
 from bomshift.gates.context import Check
-from bomshift.gates.electrical import CAPS, DIODES, ICS
+from bomshift.normalize.categories import CAPS, DIODES, ICS, normalize_category
 from bomshift.normalize.units import UnitParseError, normalize_footprint
 
 
@@ -17,6 +17,7 @@ def _package(c, raw, field):
 
 
 def _geometry(c: Check):
+    c.mark_checked("G07")
     old = _package(c, c.part.source_footprint, "source_footprint")
     new = _package(c, c.new.footprint, "candidate.footprint")
     if c.old and c.old.footprint:
@@ -52,6 +53,7 @@ def _geometry(c: Check):
 
 
 def _pins(c: Check):
+    c.mark_checked("G08")
     for prefix, part in (("source", c.old), ("candidate", c.new)):
         if not part or not part.pin_count:
             c.lack("G08", prefix + ".pin_count")
@@ -82,6 +84,7 @@ def _pins(c: Check):
             c.reject("G08", "默认复用模式不同")
     elif a.default_mux or b.default_mux:
         c.lack("G08", "default_mux")
+    c.mark_checked("G09")
     for field in ("exposed_pad", "internal_shorts"):
         x, y = getattr(a, field), getattr(b, field)
         if x is None or y is None:
@@ -95,6 +98,7 @@ def _pins(c: Check):
 def physical(c: Check):
     old, new = _geometry(c)
     _pins(c)
+    c.mark_checked("G11")
     height = c.new.specs.height_mm
     if c.site.max_height_mm is not None:
         if height is None:
@@ -107,13 +111,17 @@ def physical(c: Check):
             c.note("G11", f"未声明净空，候选高度变化 {height - base} mm")
         else:
             c.note("G11", "未声明净空，高度增量未知")
-    if c.new.category in CAPS | DIODES | ICS:
+    oriented = normalize_category(c.new.category) in CAPS | DIODES | ICS
+    if oriented or c.old:
+        c.mark_checked("G12")
+    if oriented:
         if (not c.site.orientation_verified or not c.old or not c.old.pin1_mark
                 or c.old.pin1_mark != c.new.pin1_mark):
             c.warn("G12", "需在下单预览核对极性、Pin1 与丝印")
     if c.old and (c.old.tape_rotation_deg is None or c.new.tape_rotation_deg is None
                   or c.old.tape_rotation_deg != c.new.tape_rotation_deg):
         c.warn("G12", "卷带角度有差异或未知，核对 CPL 旋转角")
+    c.mark_checked("G13")
     dense = new and new.startswith(("QFN-", "BGA-")) and c.site.fine_pitch is not False
     if (new == "0201" and old != new) or dense or c.site.fine_pitch or c.site.double_sided_limit:
         c.warn("G13", "复核细间距、钢网与双面限制，确认附加工艺费用")

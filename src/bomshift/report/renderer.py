@@ -12,7 +12,8 @@ from bomshift.pricing.tco import MONEY_CONTEXT
 _LABELS = {"APPROVED_CANDIDATE": "通过", "CONDITIONAL_REVIEW": "人工复核",
            "REJECTED": "拒绝", "INSUFFICIENT_EVIDENCE": "缺证"}
 _MONEY = re.compile(r"¥(-?\d+(?:\.\d+)?)|(?<![\d.])(-?\d+(?:\.\d+)?)\s*元")
-_BRAND = '<div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div>'
+BRAND_SVG = '<div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div>'
+_BRAND = BRAND_SVG
 DESIGN_TOKENS = """
 @font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
 :root{
@@ -170,7 +171,7 @@ class Views:
         self.web = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
                     '<meta name="viewport" content="width=device-width, initial-scale=1">',
                     '<title>' + escape(title) + '</title><style>' + _CSS + '</style></head>',
-                    '<body><header><div>' + _BRAND + '<span class="context">成本分析报告</span>' + badge +
+                    '<body><header><div>' + BRAND_SVG + '<span class="context">成本分析报告</span>' + badge +
                     '</div></header><main><div class="eyebrow">BOM ANALYSIS</div><h1>' +
                     escape(data["title"]) + '</h1>',
                     '<details class="provenance"><summary>查看快照来源与时效</summary>']

@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from contextlib import contextmanager
+from copy import deepcopy
 from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 import hashlib
@@ -103,7 +104,20 @@ def replay_all(folder, data):
     for model in MODELS:
         record = json.loads((folder / (model["id"] + ".json")).read_bytes())
         actual = run_one(model, None, data, replay=record)
-        if actual != {k: v for k, v in record.items() if k not in ("utc", "server_version")}:
+        expected = {k: v for k, v in record.items() if k not in ("utc", "server_version")}
+        comparison = actual
+        if record["input_id"] != actual["input_id"]:
+            # 旧归档两处证据均写入全量门禁。仅复原哈希输入，不改当前判定或厂商记录。
+            legacy = deepcopy(data)
+            for tool in legacy.values():
+                for batch in tool["evidence"]:
+                    for decision in batch["decisions"] + batch["selected"]:
+                        decision["checked_gates"] = [f"G{i:02d}" for i in range(1, 23)]
+            # result_id 同样是单题工具证据指纹，必须逐行核对，不能跳过。
+            comparison = dict(actual, input_id=fingerprint(legacy), rows=[
+                dict(row, result_id=fingerprint(legacy[row["id"]])) for row in actual["rows"]
+            ])
+        if comparison != expected:
             raise ValueError(f"{model['name']} 记录与当前工具复算不一致")
         results.append(actual)
     return results

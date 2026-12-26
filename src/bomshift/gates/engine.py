@@ -15,6 +15,7 @@ from bomshift.gates.electrical import electrical
 from bomshift.gates.physical import physical
 from bomshift.gates.supply import freshness, lifecycle, supply
 from bomshift.ingest.csv_parser import ParsedBom
+from bomshift.normalize.categories import normalize_category
 from bomshift.schemas import (
     CatalogSnapshot, DecisionEnvelope, Lcsc, Nonnegative, Positive, PricingRuleSnapshot,
     SourceType, Text, Verdict,
@@ -58,11 +59,15 @@ def _protect(c):
     p = c.part
     kinds = {p.parsed_specs.category}
     kinds.update(part.category for part in (c.old, c.new) if part)
+    kinds |= {normalize_category(kind) for kind in kinds}
+    c.mark_checked("G18")
     if (p.protected_lock or p.designator in c.cfg.locked_refs
             or kinds.intersection(c.gates["G18"]["protected_categories"])):
         c.reject("G18", p.lock_reason or "安全类别或显式锁定，禁止自动替换")
+    c.mark_checked("G19")
     if p.dnp:
         c.reject("G19", "DNP 选装位不得变更或计入需求")
+    c.mark_checked("G20")
     if c.site.heuristic_pair:
         c.warn("G20", "疑似配对组，需用户确认")
 
@@ -199,11 +204,14 @@ class GateEngine:
                 c.savings_cny = savings
             _protect(c)
             freshness(c, self.catalog)
+            c.mark_checked("G21")
             if not old:
                 c.lack("G21", "source_lcsc" if not p.source_lcsc else "source_snapshot")
             if not new:
                 c.lack("G21", "candidate_snapshot" if plan[ref] else "candidate_lcsc")
                 continue
+            if old:
+                c.mark_checked("G22")
             if old and old.lcsc == new.lcsc:
                 c.ambiguous("原件与候选料号相同", "candidate_lcsc")
             electrical(c)

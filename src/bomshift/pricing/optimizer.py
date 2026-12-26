@@ -83,7 +83,7 @@ def scan_frontier(engine: TCOEngine, plans: tuple[CostPlan, ...], start: int, en
             curve = curves[plan.name] = []
             previous = None
             for n in range(start, end + 1):
-                current = engine._quote(plan, quantities, n)
+                current = engine.quote_plan(plan, quantities, n)
                 if previous is not None:
                     events.extend(_events(engine, previous, current))
                 curve.append(current.total_cny)

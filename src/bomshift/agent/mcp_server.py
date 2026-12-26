@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import Field
 
 from bomshift import __version__
-from bomshift.agent.orchestrator import _unique
+from bomshift.agent.orchestrator import unique_json_pairs
 from bomshift.agent.tools import Query, invoke, render
 from bomshift.ingest.price_provider import overlay_prices
 from bomshift.ingest.catalog_importer import checklist, parse_catalog
@@ -166,7 +166,7 @@ def serve(project, catalog=None, *, reader=None, writer=None):
             reply = _error(None, -32600, "请求过长")
         else:
             try:
-                obj = json.loads(line.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_invalid_constant)
+                obj = json.loads(line.decode("utf-8"), object_pairs_hook=unique_json_pairs, parse_constant=_invalid_constant)
             except (ValueError, RecursionError):
                 reply = _error(None, -32700, "无效 JSON")
             else:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import Field
 
+from bomshift.normalize.categories import normalize_category
 from bomshift.normalize.units import UnitParseError, normalize_footprint, parse_specs
 from bomshift.schemas import Contract, DecisionEnvelope, NormalizedPart, ParsedSpecs, Verdict
 
@@ -81,7 +82,7 @@ def _part(row, ref, count, line, variant):
     if not raw:
         return _issue(line, ref, "G21", "缺少 Value/Comment", "raw_value", variant)
     prefix = re.match(r"[A-Z]+", ref)[0]
-    category = row.get("category", "").lower() or _PREFIX.get(prefix, "unknown")
+    category = normalize_category(row.get("category") or _PREFIX.get(prefix))
     if _AMBIGUOUS.search(raw):
         raise UnitParseError(raw, "raw_value", line)
     specs = parse_specs(raw, category, line=line) if category in _PASSIVES else ParsedSpecs(category=category)
