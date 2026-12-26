@@ -1,0 +1,14 @@
+[
+  {
+    "designator": "U1",
+    "field": "LCSC Part #",
+    "before": "C95007",
+    "after": "C95008"
+  },
+  {
+    "designator": "U1",
+    "field": "MPN",
+    "before": "DEMO-007",
+    "after": "DEMO-008"
+  }
+]

@@ -207,7 +207,7 @@ class Project:
                 if extra:
                     decisions[chosen] = extra
         if best:
-            threshold = cfg.stock_safety_factor or Decimal(self.gates.policy["gates"]["G14"]["warn_below"])
+            threshold = cfg.stock_safety_factor or self.gates.stock_warn_threshold()
             warnings.extend(_supply_alerts(best, self.gates.index, threshold))
         eco = []
         for name, plan in plans.items():

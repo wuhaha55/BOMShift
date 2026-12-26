@@ -1,0 +1,9 @@
+{
+  "name": "非配对组合搜索",
+  "source_type": "DEMO_SYNTHETIC",
+  "refs": 7,
+  "boards": 10,
+  "options_per_ref": 2,
+  "combinations_evaluated": 128,
+  "elapsed_s": 0.0256076
+}

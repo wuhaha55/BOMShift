@@ -1,4 +1,4 @@
-"""§8.5 只读 Agent 工具耗时。DEMO_SYNTHETIC，单一配对组、100 个候选位号。"""
+"""DEMO_SYNTHETIC：分开计时固定工具路径和真实组合搜索。"""
 
 import json
 from pathlib import Path
@@ -35,11 +35,33 @@ def measure():
         check = optimize(project.gates, project.bom, {ref: (target,) for ref in refs}, project.cfg)
         if check.replacements != result["recommended_plan"]["B5"]:
             raise ValueError("完整优化与 Agent 工具结果不一致")
-        return dict(source_type="DEMO_SYNTHETIC", refs=100, group_count=1, boards=5, evaluated=check.evaluated,
+        return dict(name="固定 2 组合解析与渲染开销", combinations_evaluated=check.evaluated,
+                    elapsed_s=elapsed / 1e9, source_type="DEMO_SYNTHETIC", refs=100, group_count=1, boards=5, evaluated=check.evaluated,
                     elapsed_ns=elapsed, under_2s=elapsed < 2_000_000_000)
+
+
+def measure_search():
+    """七个非配对位号共享采购料号，净空不同，不能按可互换位号合并。"""
+    project = Project(Path(__file__).resolve().parents[2] / "examples/case1_passives_reversal/bom.csv")
+    seed = project.bom.parts[0]
+    refs = [f"R{i}" for i in range(1, 8)]
+    parts = tuple(seed.model_copy(update={"designator": ref, "ref_group": None}) for ref in refs)
+    bom = project.bom.model_copy(update={"parts": parts, "group_members": ()})
+    sites = {ref: dict(bottom_copper_verified=True, orientation_verified=True, max_height_mm=f"1.{i}")
+             for i, ref in enumerate(refs)}
+    cfg = type(project.cfg).model_validate({**project.cfg.model_dump(), "sites": sites, "groups": {}, "boards": 10})
+    choices = {ref: ("C95004",) for ref in refs}
+    start = perf_counter_ns()
+    result = optimize(project.gates, bom, choices, cfg)
+    elapsed = perf_counter_ns() - start
+    if result.evaluated != 2 ** len(refs) or not result.replacements:
+        raise ValueError("未完整搜索原件与候选的组合或没有通过门禁的替换")
+    return dict(name="非配对组合搜索", source_type="DEMO_SYNTHETIC", refs=len(refs), boards=cfg.boards,
+                options_per_ref=2, combinations_evaluated=result.evaluated, elapsed_s=elapsed / 1e9)
 
 
 if __name__ == "__main__":
     record = measure()
-    print(json.dumps(record))
+    print(json.dumps(record, ensure_ascii=False))
+    print(json.dumps(measure_search(), ensure_ascii=False))
     raise SystemExit(0 if record["under_2s"] else 1)

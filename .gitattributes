@@ -1,4 +1,5 @@
 # Keep demo inputs byte-identical across Windows checkout and git archive.
+demo/** -text whitespace=cr-at-eol
 examples/**/*.csv text eol=lf
 examples/**/*.json text eol=lf
 rules/*.yaml text eol=lf

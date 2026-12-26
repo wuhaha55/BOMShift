@@ -1,0 +1,22 @@
+{
+  "mode": "B",
+  "level": "L2",
+  "source_type": "DEMO_SYNTHETIC",
+  "boards": 500,
+  "source_sha256": {
+    "bom": "200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79",
+    "catalog": "bd5ba43b38e28b93d9e6e766a939ff7269932083971b3a8b90371506081d87a0",
+    "constraints": "444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb",
+    "plans": "287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf",
+    "netlist": "a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"
+  },
+  "changed": [
+    "U1"
+  ],
+  "drc": "SKIPPED_OFFLINE",
+  "status": "VERIFIED",
+  "copy_sha256": {
+    "bom": "f4f7aed505fe7555170fb7aa379640b43ab919d1454ce8c935bbfcc2e3d6d624",
+    "netlist": "a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"
+  }
+}

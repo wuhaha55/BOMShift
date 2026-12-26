@@ -1,0 +1,1081 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOMShift · 换料工作台</title>
+<style>
+
+@font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
+:root{
+ --canvas:#F6F7F9;--card:#FFFFFF;--border:#E5E7EB;--rule:#F1F5F9;--head:#F8FAFC;--rail:#EEF2F6;
+ --ink:#0F172A;--secondary:#475569;--muted:#64748B;--gray:#94A3B8;--blue:#2563EB;--hover:#1D4ED8;
+ --ok:#059669;--ok-bg:#ECFDF5;--warn:#D97706;--warn-bg:#FFFBEB;--bad:#DC2626;--bad-bg:#FEF2F2;
+ --shadow:0 1px 2px rgba(15,23,42,.04);
+ --sans:Digits,system-ui,-apple-system,"Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif;
+ --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 var(--sans)}
+.brand{display:inline-flex;align-items:center;gap:9px;font:700 16px/22px var(--sans);letter-spacing:-.025em}
+.brand svg{color:var(--blue);width:22px;height:22px}
+.demo{display:inline-flex;align-items:center;height:24px;padding:0 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:99px;color:#475569;font:500 11px/1 var(--mono)}
+.eyebrow{color:var(--muted);font:600 12px/18px var(--sans);letter-spacing:.06em}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:99px;font:600 12px/22px var(--sans);padding:1px 10px;color:var(--secondary);background:var(--rule);white-space:nowrap}
+.badge:before{content:"";height:6px;width:6px;border-radius:50%;background:var(--muted)}
+.ok .badge,.badge.ok{color:var(--ok);background:var(--ok-bg)}
+.check .badge,.badge.check{color:#92400E;background:var(--warn-bg)}
+.stop .badge,.badge.stop{color:var(--bad);background:var(--bad-bg)}
+.ok .badge:before,.badge.ok:before{background:var(--ok)}
+.check .badge:before,.badge.check:before{background:var(--warn)}
+.stop .badge:before,.badge.stop:before{background:var(--bad)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{white-space:nowrap;text-align:left}
+th{background:var(--head);color:var(--secondary);font:600 12px/18px var(--sans)}
+td{border-top:1px solid var(--rule)}
+.num,code,time,output,svg text{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+
+:root{--wash:#EFF6FF;--revision:#64748B}
+:root.dark{color-scheme:dark;--canvas:#0B1220;--card:#121D2E;--ink:#F1F5F9;--secondary:#CBD5E1;--muted:#A4B4C9;
+ --revision:#FF9966;--head:#192639;--rail:#26364B;--rule:#203047;--border:#2A3B53;--blue:#78ACFF;--hover:#93C5FD;--wash:#1B3153;
+ --ok:#34D399;--ok-bg:#11342F;--warn:#FBBF24;--warn-bg:#392A16;--bad:#FCA5A5;--bad-bg:#422027}
+.dark .demo{color:#BFDBFE;background:#1B3153;border-color:#4775AC}
+.dark .badge.check{color:var(--warn)}
+body{font-size:14px}
+main,.bar,.tabs{margin:auto;max-width:1440px;padding:0 clamp(20px,3.7vw,56px)}
+header,nav{background:var(--card);border-bottom:1px solid var(--border)}
+.flex,.bar,.tabs,.actions,.heading,.legend,.legend span,.title,.group,.options{display:flex;align-items:center;gap:12px}
+.flex,.heading,.title{justify-content:space-between}
+.title{flex-wrap:wrap}
+.bar{height:56px;gap:18px}
+.crumb{color:var(--muted);font-size:13px}
+.actions{margin-left:auto;gap:8px}
+button,input{font:500 13px/1 var(--sans);color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:6px;min-width:0}
+button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 13px;gap:7px;white-space:nowrap;flex:none}
+button:hover,button[aria-pressed=true]{border-color:var(--blue);color:var(--blue);background:var(--wash)}
+button:disabled{opacity:.48;cursor:not-allowed}
+.primary{background:#2563EB;color:white;border-color:#2563EB}
+.primary:hover{background:#1D4ED8;color:white}
+button svg,h2 svg,.drop svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.bar button{border-color:transparent;color:var(--secondary);padding:0 9px}
+.bar button:hover{color:var(--blue)}
+#theme{width:34px;border-color:var(--border)}
+.tabs{gap:30px}
+.tabs button{border:0;border-radius:0;border-bottom:2px solid transparent;background:none;color:var(--secondary);height:46px;padding:0 2px;gap:9px}
+.tabs button[aria-pressed=true],.tabs button:hover{color:var(--blue);border-color:var(--blue)}
+.heading{margin:21px 0}
+h1,h2,h3,p{margin:0}
+h1{font:700 26px/1.3 var(--sans);letter-spacing:-.02em}
+h2{font-size:15px;letter-spacing:.02em;display:flex;align-items:center;gap:9px}
+h2 svg{color:var(--blue);width:18px;height:18px}
+h3{font-size:14px}
+p,.sub,.legend,summary{color:var(--secondary);font-size:13px}
+.sub{font-size:12px;color:var(--muted)}
+.workspace{display:grid;grid-template-columns:244px minmax(0,1fr);align-items:start;gap:18px;padding-bottom:44px}
+.stack{display:grid;gap:16px;min-width:0}
+.card{background:var(--card);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);min-width:0;padding:20px 24px}
+.settings{padding:20px}
+.settings>div{margin-top:19px}
+.settings .split{padding-top:18px;border-top:1px solid var(--rule)}
+input{height:34px;padding:0 9px}
+#qty{width:82px;font:600 15px var(--mono);text-align:right}
+#slider{appearance:none;width:100%;height:4px;padding:0;margin:21px 0 17px;border:0;background:linear-gradient(to right,var(--blue) var(--pct),var(--rail) var(--pct));cursor:pointer}
+#slider::-webkit-slider-thumb{appearance:none;width:14px;height:14px;border-radius:50%;background:#2563EB;box-shadow:0 0 0 2px var(--card),0 0 0 3px var(--border)}
+.options{gap:6px}
+.options button{flex:1;padding:0;font:500 13px var(--mono);height:30px}
+.group{gap:2px;border-radius:7px;background:var(--rule);padding:3px}
+.group button{border:0;background:none;color:var(--secondary);padding:0 10px;height:27px;font-size:12px}
+.group button[aria-pressed=true]{color:var(--blue);background:var(--card);box-shadow:0 1px 3px #0f172a17;font-weight:600}
+#modes{margin:10px 0}
+#modes button{flex:1;padding:0}
+.switch{width:32px;height:18px;padding:2px;border:0;border-radius:10px;background:var(--gray);justify-content:flex-start}
+.switch:after{content:"";width:14px;height:14px;border-radius:50%;background:white;box-shadow:0 1px 2px #0f172a24}
+.switch[aria-checked=true]{background:#2563EB;justify-content:flex-end}
+.settings p{font-size:12px;line-height:1.7;margin-top:6px;color:var(--muted)}
+.drop{cursor:pointer;display:grid;justify-items:center;gap:7px;border:1px dashed var(--gray);border-radius:9px;background:var(--head);color:var(--secondary);padding:18px 10px;font-size:13px;text-align:center}
+.drop svg{color:var(--blue);width:22px;height:22px}
+.drop:hover,.drop.over{background:var(--wash);border-color:var(--blue)}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:17px 0}
+.metrics>div{padding:0 clamp(12px,1.55vw,24px)}
+.metrics>div+div{border-left:1px solid var(--border)}
+.metrics output{display:block;font:700 clamp(21px,2.25vw,34px)/1.3 var(--mono);letter-spacing:-.04em;margin-top:5px}
+.metrics small{font:400 13px var(--sans);color:var(--muted);letter-spacing:0}
+.metrics .gain{color:var(--ok)}
+.metrics h3{font:500 13px var(--sans);color:var(--secondary)}
+.legend{gap:15px;flex-wrap:wrap;font-size:12px}
+.legend span{gap:6px}
+.legend i{height:9px;width:9px;border-radius:2px}
+#plot{position:relative;min-width:0}
+#plot svg{display:block;width:100%;color:var(--muted);cursor:crosshair}
+#hover{position:absolute;top:24px;padding:4px 9px;background:var(--ink);color:var(--card);border-radius:6px;pointer-events:none;font:12px var(--mono)}
+#ranges{display:flex;flex-wrap:wrap;gap:8px 18px;color:var(--secondary);font-size:12px;margin-top:10px}
+#ranges>span{padding:4px 9px;background:var(--head);border-radius:5px;overflow-wrap:anywhere}
+.note-fold,.source-note{color:var(--muted);font-size:12px;line-height:1.75;overflow-wrap:anywhere}
+.note-fold summary{cursor:pointer;width:fit-content;padding:2px 0}
+.note-fold summary:hover,.note-fold[open] summary{color:var(--blue)}
+.note-fold[open]{background:var(--card);padding:14px 20px;border-radius:10px}
+.note-fold p{margin-top:6px}
+.start{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;background:var(--wash);padding:9px 14px;margin-top:14px;border-radius:8px;color:var(--secondary);font-size:13px}
+.start>button{border:0;background:transparent;padding:0 4px;color:var(--secondary)}
+.start>button:hover{background:var(--card);color:var(--blue)}
+.start b{color:var(--blue)}
+.start button{height:29px;font-size:12px}
+.start .templates{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+@media(max-width:700px){.start .templates{margin-left:0}.start>button{flex-basis:100%;justify-content:flex-start}}
+.mix-row{display:grid;grid-template-columns:96px minmax(0,1fr) 112px;align-items:center;gap:4px 12px;margin-top:15px;font-size:13px}
+.track{display:block;width:100%;height:18px;border-radius:4px;background:var(--rail)}
+.mix-row output{text-align:right;font-weight:600;font-size:15px}
+.mix-row small{grid-column:2;color:var(--muted);font:12px/1.6 var(--mono);overflow-wrap:anywhere}
+#notes{line-height:1.7;overflow-wrap:anywhere}
+.audit{padding:0;overflow:hidden}
+.audit .title{padding:16px 22px}
+th,td{padding:11px 16px;font-size:13px}
+th{font-size:12px}
+td{font-family:var(--mono);white-space:normal;overflow-wrap:anywhere}
+.scroll{overflow:auto}
+details{padding:12px 0;overflow-wrap:anywhere}
+summary{cursor:pointer}
+dialog{padding:22px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--ink);width:min(600px,94vw);max-height:88vh;box-shadow:0 18px 70px #02061733}
+dialog::backdrop{background:rgba(11,18,32,.43)}
+dialog .title{padding-bottom:15px;border-bottom:1px solid var(--border)}
+dialog h2{font-size:18px}
+dialog p,dialog h3,dialog .drop,dialog .actions{margin-top:16px}
+dialog p{line-height:1.8;overflow-wrap:anywhere}
+#quoteFile{height:44px;padding:5px;background:var(--head);color:var(--secondary);cursor:pointer;line-height:32px}
+#quoteFile::file-selector-button{height:32px;padding:0 15px;margin-right:12px;border-radius:5px;border:1px solid var(--border);font:600 13px var(--sans);background:var(--card);color:var(--blue);cursor:pointer}
+#quoteFile:hover::file-selector-button{background:var(--wash);border-color:var(--blue)}
+#eligibility{font-size:13px;line-height:1.6;color:var(--secondary);border-top:1px solid var(--rule);margin-top:12px;padding-top:10px}
+#eligibility i{display:inline-block;width:8px;height:8px;background:var(--warn);border-radius:2px;margin-right:6px}
+dialog input{width:100%;margin:7px 0}
+pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--head);border:1px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere}
+#preview{max-height:42vh;margin-top:14px}
+#error,.alert{padding:10px 14px;background:var(--warn-bg);border-left:2px solid var(--warn);color:var(--secondary);overflow-wrap:anywhere}
+#error{margin-bottom:16px}
+#custom input[type=file]{padding:6px;height:auto;background:var(--head)}
+#custom label{display:block;color:var(--secondary);margin-top:12px}
+#custom summary{color:var(--blue)}
+#scanTab{margin-left:auto}
+main.scanning>:not(#scanView){display:none}
+#scanView{display:grid;gap:18px;padding:26px 0}
+#scanView .actions,#scanView .title{flex-wrap:wrap}
+#scanView .heading{margin:0;flex-wrap:wrap;gap:12px}
+#scanView .drop{margin:0;padding:22px;cursor:pointer}
+#scanView .drop:hover,#scanView .over{border-color:var(--blue);background:var(--wash)}
+#scanView a{color:var(--blue);text-decoration:none}
+#scanView table{min-width:780px}
+#scanView td{font-family:var(--sans)}
+#scanView td:last-child{min-width:250px}
+#scanView .sub{margin-left:10px}
+#scanView .note-fold{font-size:13px}
+#quotePaste{width:100%;resize:vertical;background:var(--head);color:var(--ink);font:13px/1.6 var(--mono);padding:12px;border:1px solid var(--border);border-radius:8px}
+#joints{width:80px;text-align:right;font-family:var(--mono)}
+#jointRow{margin-top:10px}
+#jointRow label{white-space:nowrap}
+#customOpen{width:100%;margin-top:14px}
+#heading{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:1050px){
+ .workspace{grid-template-columns:212px minmax(0,1fr);gap:12px}
+ .bar{gap:10px}.crumb{display:none}.card{padding:15px}.audit{padding:0}
+ .metrics{padding:15px 0}.metrics output{font-size:21px}
+ .title{flex-wrap:wrap}.legend{gap:10px}.heading{flex-wrap:wrap}
+ .tabs{gap:18px}.mix-row{grid-template-columns:80px minmax(0,1fr) 82px}
+}
+@media(max-width:850px){
+ #customOpen{grid-column:1/-1;margin:0}
+ #joints{width:64px}
+ .tabs:has(#customTab:not([hidden])){grid-template-columns:repeat(6,1fr)}
+ main,.bar,.tabs{padding:0 16px}.bar{height:auto;padding-block:10px;flex-wrap:wrap}
+ #state{margin-left:auto}.bar .actions{order:4;width:100%;justify-content:space-between;gap:2px}
+ .workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:16px 0}
+ .heading .actions{margin:0}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+ .tabs button{height:40px;font-size:12px;padding:0}
+ .settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+ .settings h2{display:none}.settings>div{margin:0}.settings .split{padding-top:0;border:0}
+ .settings .drop{grid-column:1/-1;display:flex;justify-content:center;padding:9px}
+ .settings p{font-size:11px}.options{gap:3px}.options button{font-size:12px}
+ .metrics{grid-template-columns:1fr 1fr;row-gap:14px}
+ .metrics>div:nth-child(3){border:0}.metrics>div{padding-left:18px}
+ .stack{gap:12px}.bar button{padding:0 6px}
+ h1{font-size:21px}.mix-row{grid-template-columns:72px minmax(0,1fr) 76px;column-gap:6px}
+ .mix-row small{grid-column:2/-1;font-size:11px}.mix-row output{font-size:13px}
+ .metrics output{font-size:24px}.audit .title{padding:14px}
+ th,td{padding:9px 10px}.scroll table{min-width:580px}
+}
+@media(max-width:540px){
+ .tabs{display:flex;overflow-x:auto;scroll-behavior:smooth;gap:16px;scrollbar-width:thin}
+ .tabs button{flex:none;white-space:nowrap}
+ .mix-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+ .mix-row output{grid-area:1/2}
+ .mix-row .track,.mix-row small{grid-column:1/-1}
+ .mix-row .track{height:13px}
+ .metrics{padding:12px 0;row-gap:10px}
+ .metrics>div{padding:0 10px;overflow-wrap:anywhere}
+ .metrics h3,.metrics small{font-size:12px}
+ .metrics output{font-size:clamp(17px,5vw,22px);margin-top:2px}
+ #onlineImport .actions{flex-wrap:wrap;gap:5px}
+ .settings>div:first-of-type,.settings>div:nth-of-type(2){grid-column:1/-1}
+ .settings>div:nth-of-type(2) h3{display:none}#modes{margin:0}
+ #slider{margin:15px 0}.group button{padding:0 8px}.settings{gap:10px}
+ .heading .title{gap:8px}.bar button svg{display:none}#theme svg{display:block}
+ .actions button{padding:0 9px}.demo{font-size:10px}.bar .actions{gap:0}
+ .settings h3{font-size:13px}dialog{padding:14px}
+}
+@media(max-width:700px){
+ #scanView table{min-width:0;display:block}
+ #scanView thead{display:none}
+ #scanView tbody{display:block}
+ #scanView tr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:14px;border-top:1px solid var(--rule)}
+ #scanView td{border:0;padding:0;min-width:0}
+ #scanView td:first-child{font-weight:600}
+ #scanView td:nth-child(3){color:var(--muted);text-align:right}
+ #scanView td:last-child{min-width:0;grid-column:2/-1}
+ #scanView .sub{margin-left:4px}
+ #scanView td:last-child .sub:first-child{margin-left:0}
+}
+@media(max-width:420px){.tabs{gap:11px}}
+#healthBar{padding:15px 20px}
+#healthBar .flex,#healthAlerts{flex-wrap:wrap;gap:10px}
+#healthBar .flex{justify-content:space-between}
+#healthBar .actions{margin-left:0}
+@media(min-width:900px){#healthBar label{margin-left:auto}#healthBar .actions{margin-left:auto}#healthBar .flex{gap:22px}}
+#healthBar label{font-size:13px;color:var(--secondary)}
+#healthBoards{width:92px;margin:0 6px}
+#markets,#markets button{border-radius:18px}
+#healthGrade{font:700 18px var(--mono);padding:6px 12px;border-radius:10px;color:var(--blue);background:var(--wash)}
+#healthGrade[data-grade=A]{background:var(--ok-bg);color:var(--ok)}
+#healthGrade[data-grade=C]{background:var(--warn-bg);color:var(--warn)}
+#healthGrade[data-grade=D]{background:var(--bad-bg);color:var(--bad)}
+#healthAlerts:not(:empty){display:flex;margin-top:12px}
+#healthDetail{line-height:1.8}
+.risk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;background:var(--warn)}
+.risk.bad{background:var(--bad)}
+@media(max-width:700px){
+ #healthBar{padding:14px}
+ #healthBar .group{order:3}
+ #healthBar .actions{gap:4px}
+ #healthAlerts{gap:5px}
+}
+</style>
+<body>
+<header><div class="bar"><div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div><span class="crumb">/　换料工作台</span>
+ <div class="actions">
+  <button data-dialog="bom"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 10h16M10 10v10"/></svg>BOM 预览</button>
+  <button data-dialog="import"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>报价导入</button>
+  <button data-dialog="mcp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-14-2 16"/></svg>MCP 接入</button>
+ </div>
+ <span class="badge" id="state">载入中</span>
+ <button id="theme" aria-label="切换明暗主题" title="切换明暗主题"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg></button>
+</div></header>
+<nav><div class="tabs">
+ <button data-case="case1">传感器板</button>
+ <button data-case="case2">陷阱拦截</button>
+ <button data-case="case3">电源板</button>
+ <button data-case="field">实板脱敏</button>
+ <button id="scanTab" hidden>基础库扫雷</button>
+ <button id="customTab" data-dialog="custom" hidden>我的 BOM</button>
+</div></nav>
+<main>
+ <div class="start"><b>3 步上手</b><button id="stepBom">① 选板/上传</button><button id="stepQty">② 调批量</button><button id="stepAudit">③ 查结果</button>
+  <div class="templates"><button data-template="bom.csv">下载示例 BOM</button><button data-template="quotes_template.csv">下载报价模板</button></div>
+ </div>
+ <div class="heading">
+  <div class="title"><h1 id="heading">传感器板</h1><span class="demo">DEMO_SYNTHETIC</span></div>
+  <div class="actions"><button id="json" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v16h4M16 4h4v16h-4M9 12h6"/></svg>摘要 JSON</button>
+   <button id="csv" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>导出优化 BOM</button></div>
+ </div>
+ <div id="error" role="status" hidden></div>
+ <div class="workspace">
+  <aside class="card settings">
+   <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z"/></svg>分析条件</h2>
+   <div><div class="flex"><label for="qty">批量 / 片</label><input type="number" id="qty" min="1" max="5000" value="5"></div>
+    <input type="range" aria-label="批量 1 至 5000 片" id="slider" min="1" max="5000" value="5">
+    <div class="options"><button data-n="5">5</button><button data-n="50">50</button><button data-n="500">500</button><button data-n="1000">1000</button></div>
+   </div>
+   <div class="split"><h3>费率模式</h3>
+    <div class="group" id="modes"><button data-mode="economic">经济</button><button data-mode="standard">标准</button><button data-mode="private">私有库</button></div>
+   </div>
+   <div class="split" id="scopePanel" hidden>
+    <div class="flex"><h3>整单估算</h3><button class="switch" role="switch" aria-label="含工程与焊点整单估算" id="board"></button></div>
+    <div class="flex" id="jointRow" hidden><label for="joints">每板焊点数</label><input type="number" min="0" id="joints" placeholder="必填"></div>
+   </div>
+   <div class="split" id="ecoPanel"><div class="flex"><h3>跨封装改版</h3><button class="switch" id="g10" title="G10 · 仅供人工评审，不自动写回" role="switch" aria-label="G10 跨封装"></button></div></div>
+   <div id="trapsPanel"><div class="flex"><h3>陷阱注入</h3><button class="switch" id="traps" title="复核五类陷阱" role="switch" aria-label="陷阱注入"></button></div></div>
+   <div class="drop" title="仅在浏览器内预览" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><b>拖入 BOM CSV</b></div>
+   <button id="customOpen" data-dialog="custom" class="primary" hidden>分析我的 BOM</button>
+  </aside>
+  <div id="results" class="stack" aria-live="polite">
+   <div class="card metrics" id="metrics"></div>
+   <div class="card" id="trend">
+    <div class="title"><h2>总成本曲线 <span class="sub">CNY</span></h2><div class="legend" id="series"></div>
+     <div class="group"><button data-end="1000">1–1000</button><button data-end="5000">1–5000</button></div>
+    </div>
+    <div id="plot"></div><div id="ranges"></div>
+   </div>
+   <details class="note-fold">
+    <summary>规则与口径说明</summary>
+    <p>N* 表示最省钱的方案发生切换，仍须通过门禁。点击曲线切换批量。</p>
+    <p>G10 控制是否考虑改封装。L3 ECO 仅供人工评审改板，不自动写回。</p>
+    <p class="eco-note"></p>
+    <p>G16 · 核实损耗、包装与多买的余料。</p>
+    <div id="eligibility" hidden></div>
+    <p><span id="scopeNote"></span>。<span id="rateNote"></span></p>
+    <p id="notes"></p>
+   </details>
+   <div class="card" id="breakdown">
+    <div class="title"><h2>成本构成 <span class="sub">CNY</span></h2><div class="legend" id="legend"></div></div>
+    <div id="mix"></div>
+   </div>
+   <div class="card audit">
+    <div class="title"><h2>门禁复核</h2><div id="verdicts" class="legend"></div></div>
+    <div class="scroll"><table><thead><tr><th>位号</th><th>原料</th><th>候选</th><th>结论</th><th>规则 / 缺项</th></tr></thead><tbody id="gates"></tbody></table></div>
+   </div>
+   <p class="source-note"></p>
+  </div>
+ </div>
+ <section id="scanView" hidden>
+  <div class="heading"><div class="title"><h1>基础库扫雷</h1><span class="demo">离线参考</span></div>
+   <div class="actions"><button id="tryScan">试用 STM32 示例</button><button class="primary" id="exportScan" disabled>导出扫雷 BOM</button></div>
+  </div>
+  <input id="scanFile" type="file" hidden accept=".csv,.xlsx">
+  <label class="drop" id="scanDrop" for="scanFile" tabindex="0" role="button">选择或拖入一份 BOM · CSV / XLSX</label>
+  <p class="sub" role="status" id="scanStatus" hidden></p>
+  <div class="card" id="healthBar">
+   <div class="flex">
+    <h2><output id="healthGrade" aria-live="polite">—</output> 供应链健康</h2>
+    <label>批量<input type="number" min="1" max="100000000" value="5" id="healthBoards">片</label>
+    <div class="group" id="markets"><button data-market="normal" aria-pressed="true">常规</button><button data-market="peak" aria-pressed="false">备货季</button><button data-market="shortage" aria-pressed="false">紧缺期</button></div>
+    <div class="actions"><input hidden id="noticeFile" type="file" accept=".json"><button id="loadNotice">导入公告</button><button id="clearNotice" hidden>清除</button></div>
+   </div>
+   <div id="healthAlerts"></div>
+  </div>
+  <div id="scanMetrics" class="card metrics" hidden></div>
+  <div id="scanTable" class="card audit" hidden>
+   <div class="title"><h2 id="scanName"></h2><span class="sub">若原为扩展料，不含单价差</span></div>
+   <div class="scroll"><table><thead><tr><th>位号</th><th>原值与封装</th><th>当前料号</th><th>状态</th><th>候选与参考库存</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+  </div>
+  <details class="note-fold"><summary>数据来源与评分明细</summary>
+   <div id="healthDetail"></div>
+   <p>情景仅用于压力测试。库存覆盖倍数 = 参考库存 ÷（每板用量 × 批量），平替行用候选库存。常规分界 1 / 5 / 20 倍，备货季 2 / 10 / 30 倍，紧缺期 5 / 20 / 50 倍。依次计 0%、40%（紧缺期 35%）、75%、100%，未知按 50%。</p>
+   <p>基础、优选、候选、人工核对分别计 100%、80%、60%、30%。已识别厂商最高占比超过 50% 的部分每 5 个百分点扣 1 分。关键位号未核实第二来源的比例乘 10 分扣除，紧缺期乘 14 分。</p>
+   <p>镜像超过 30 天或日期未知扣 3 分。每个 EOL / NRND 位号扣 8 分。公告按编号一次扣 4 / 8 / 15 分，来源由导入者提供，未联网核验。各维度四舍五入后相加。</p>
+   <p>BASIC_REF_DB · CDFER/jlcpcb-parts-database 国际站基础与优选库镜像，库存仅供参考。优选库在国内 SMT 是否免换料费请另行核实。</p>
+   <p>假设原料为扩展料，按不同基础库平替对应的原料每种估算 20 元，无原编号和型号时按候选去重。优选库、锁定及 DNP 不计。未标 DNP 视作装配。</p>
+   <p>仅提供选型线索，未通过 G01–G22 工程审查。下单前核对国内报价、库存、手册、引脚及焊盘。</p>
+  </details>
+ </section>
+</main>
+<input hidden type="file" accept=".csv" id="bomFile">
+<dialog id="custom">
+ <div class="title"><h2>我的 BOM</h2><button data-close>关闭</button></div>
+ <label>物料清单 · CSV / XLSX<input type="file" id="customBom" accept=".csv,.xlsx"></label>
+ <label>人民币报价 · 可选 CSV / XLSX<input type="file" id="customQuote" accept=".csv,.xlsx"></label>
+ <input id="customStamp" aria-label="报价采集时间" placeholder="表内无采集时间时填写，如 2026-12-22T10:00:00+08:00">
+ <details><summary>换料证据 · 可选</summary>
+  <p>用 BOM 的「候选料号」列或 analysis.json 指定替代件。器件参数和工艺确认不全时展示可核算的成本及缺项。</p>
+  <label>完整器件快照<input type="file" id="catalog" accept=".json"></label>
+  <label>工程约束 constraints.json<input type="file" id="constraints" accept=".json"></label>
+  <label>候选方案 analysis.json<input type="file" id="analysis" accept=".json"></label>
+ </details>
+ <p id="customStatus" role="status"></p>
+ <div class="actions"><button class="primary" id="runCustom">本机分析</button></div>
+</dialog>
+<dialog id="bom">
+ <div class="title"><h2>BOM 预览</h2><button data-close>关闭</button></div>
+ <p>检查位号、标称值、封装与立创料号。预览不会上传文件或替换样本，正式计算还需要匹配的快照、约束和候选方案。</p>
+ <div class="drop" title="仅在浏览器内预览" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>选择或拖入 CSV 文件</div>
+ <p id="csvStatus"></p><div class="scroll" id="preview"></div>
+ <button id="usePreview" hidden>用此 BOM 分析</button>
+</dialog>
+<dialog id="import">
+ <div class="title"><h2>报价导入</h2><button data-close>关闭</button></div>
+ <p>准备人民币 CSV 或单表 XLSX，包含商品编号、型号、品牌及单价或阶梯价。原表没有采集时间时，请填写含时区的真实时间。</p>
+ <div id="onlineImport">
+  <div class="group" id="quoteMode"><button aria-pressed="true">上传文件</button><button aria-pressed="false">粘贴表格</button></div>
+  <textarea hidden id="quotePaste" rows="5" aria-label="粘贴报价表格" placeholder="粘贴含表头的 Excel / TSV / CSV"></textarea>
+  <input id="quoteFile" aria-label="选择报价文件" type="file" accept=".csv,.xlsx">
+  <input id="stamp" aria-label="采集时间" placeholder="采集时间，如 2026-12-22T10:00:00+08:00">
+  <div class="actions"><button class="primary" id="convert">转换快照</button><button id="getCatalog" disabled>快照 JSON</button><button id="getList" disabled>补证清单</button></div>
+  <p id="importStatus" role="status"></p>
+  <button id="useQuote" class="primary" hidden>用于我的 BOM 分析</button>
+ </div>
+ <p id="offlineImport">双击版仅提供命令向导。运行 <code>bomshift ui</code> 后可在本地网页转换文件。</p>
+ <h3>在源码目录试跑演示报价</h3>
+ <pre id="cmd">bomshift import-catalog --input examples/real_import_demo/quotes.csv --out out/import-demo</pre>
+ <button data-copy="cmd">复制命令</button>
+ <p>导出 catalog.json 和 missing_evidence_checklist.md。缺失证据保留空值，待核快照不会自动参与当前样本的换料决策。</p>
+</dialog>
+<dialog id="mcp">
+ <div class="title"><h2>MCP 客户端配置</h2><button data-close>关闭</button></div>
+ <p>在已安装 BOMShift 的环境中使用 stdio，确保客户端能找到 bomshift 命令。填写宿主绑定的 BOM 绝对路径，或留空使用源码演示 Case 1。</p>
+ <input id="project" aria-label="BOM 绝对路径" placeholder="可选 · BOM CSV / XLSX 绝对路径">
+ <pre id="config"></pre><button data-copy="config">复制配置</button>
+ <p>可分析 BOM、检查位号、对比批量和转换报价。工具无法写回工程或跳过门禁。</p>
+</dialog>
+<script>
+'use strict';
+const config={"token":null,"packed":{"case1-economic-0":{"meta":{"rows":[{"ref":"R1","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R2","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R3","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R4","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C2","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C3","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C4","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C5","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C6","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C7","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C8","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null}],"issues":[],"mpn":{"C95001":"DEMO-001","C95002":"DEMO-002","C95003":"DEMO-003","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case1_demo_20261222_v1","jlc_smt_demo_202612_v1"],"fingerprints":["e9f7e7416d4c77d61c1003bf74060556ca7123e8c6f7bee7e091e41546b9fb01","314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"e5b46242a9aaf8434bdd5890b064331a56a5aebad44c3a0362d7c4585255e4dd","catalog":"a7eab5b938a1c62810ca2e7493d8c379da80b9ba25363b1db7332f9c733cae60","constraints":"57dbebca7fa8bde4fd208eb420e67b9f011e35cbec96db4c3f8c79012dcf2714","plans":"b2d520b07a719b02641f1f7876b14f4178b749e2fbf966a85c0248ee98acd528"}},"curve":{"switches":[581],"segments":[{"start":1,"end":580,"winner":"基础库","tied":[]},{"start":581,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案","基础库"]},"parts":{"C95001/4":{"code":"C95001","quantity":4,"minimum":10,"step":10,"tiers":[[1,10,3,2],[21,10,6,5],[121,10,9,10]]},"C95002/6":{"code":"C95002","quantity":6,"minimum":10,"step":10,"tiers":[[1,10,5,2],[14,10,2,1],[81,10,8,5]]},"C95003/2":{"code":"C95003","quantity":2,"minimum":10,"step":10,"tiers":[[1,10,4,1],[41,10,3,1],[241,10,11,5]]},"C95004/4":{"code":"C95004","quantity":4,"minimum":10,"step":10,"tiers":[[1,0,9,5],[23,0,3,2],[123,0,13,10]]},"C95005/6":{"code":"C95005","quantity":6,"minimum":10,"step":10,"tiers":[[1,0,16,5],[16,0,14,5],[82,0,5,2]]},"C95006/2":{"code":"C95006","quantity":2,"minimum":10,"step":10,"tiers":[[1,0,5,1],[46,0,22,5],[246,0,39,10]]}},"plans":{"原方案":{"items":["C95001/4","C95002/6","C95003/2"],"setup":6000,"revision":0,"extra":0},"基础库":{"items":["C95004/4","C95005/6","C95006/2"],"setup":0,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["基础库","R1","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R2","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R3","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R4","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C1","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C2","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C3","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C4","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C5","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C6","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C7","C95006","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C8","C95006","CONDITIONAL_REVIEW",["G16"],[]]],[["基础库","R1","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R2","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R3","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R4","C95004","APPROVED_CANDIDATE",[],[]],["基础库","C1","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C2","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C3","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C4","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C5","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C6","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C7","C95006","APPROVED_CANDIDATE",[],[]],["基础库","C8","C95006","APPROVED_CANDIDATE",[],[]]],[["基础库","R1","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R2","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R3","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R4","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C1","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C2","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C3","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C4","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C5","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C6","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C7","C95006","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C8","C95006","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案","基础库"],"eco":[],"audit":0,"warnings":[0]},{"selected":"基础库","recommended_plan":{"C1":"C95005","C2":"C95005","C3":"C95005","C4":"C95005","C5":"C95005","C6":"C95005","C7":"C95006","C8":"C95006","R1":"C95004","R2":"C95004","R3":"C95004","R4":"C95004"},"active":["原方案","基础库"],"eco":[],"audit":1,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","基础库"],"eco":[],"audit":2,"warnings":[0]}],"runs":[[[1,0]],[[2,0]],[[3,0]],[[4,0]],[[5,1],[585,2]]]},"case1-standard-0":{"meta":{"rows":[{"ref":"R1","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R2","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R3","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R4","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C2","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C3","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C4","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C5","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C6","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C7","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C8","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null}],"issues":[],"mpn":{"C95001":"DEMO-001","C95002":"DEMO-002","C95003":"DEMO-003","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case1_demo_20261222_v1","jlc_smt_demo_202612_v1_standard"],"fingerprints":["e9f7e7416d4c77d61c1003bf74060556ca7123e8c6f7bee7e091e41546b9fb01","c65bd7478b8f5949fe50d0b0cd4b910813e1daa7868d2f699a3d857f6533b9b9","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"e5b46242a9aaf8434bdd5890b064331a56a5aebad44c3a0362d7c4585255e4dd","catalog":"08cd887cbae21b4f2b2b3e2ee080d545786dd6b187ae0dcb9ed33511b7f2dd42","constraints":"57dbebca7fa8bde4fd208eb420e67b9f011e35cbec96db4c3f8c79012dcf2714","plans":"b2d520b07a719b02641f1f7876b14f4178b749e2fbf966a85c0248ee98acd528"}},"curve":{"switches":[11],"segments":[{"start":1,"end":10,"winner":"基础库","tied":[]},{"start":11,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案","基础库"]},"parts":{"C95001/4":{"code":"C95001","quantity":4,"minimum":10,"step":10,"tiers":[[1,10,3,2],[21,10,6,5],[121,10,9,10]]},"C95002/6":{"code":"C95002","quantity":6,"minimum":10,"step":10,"tiers":[[1,10,5,2],[14,10,2,1],[81,10,8,5]]},"C95003/2":{"code":"C95003","quantity":2,"minimum":10,"step":10,"tiers":[[1,10,4,1],[41,10,3,1],[241,10,11,5]]},"C95004/4":{"code":"C95004","quantity":4,"minimum":10,"step":10,"tiers":[[1,0,9,5],[23,0,3,2],[123,0,13,10]]},"C95005/6":{"code":"C95005","quantity":6,"minimum":10,"step":10,"tiers":[[1,0,16,5],[16,0,14,5],[82,0,5,2]]},"C95006/2":{"code":"C95006","quantity":2,"minimum":10,"step":10,"tiers":[[1,0,5,1],[46,0,22,5],[246,0,39,10]]}},"plans":{"原方案":{"items":["C95001/4","C95002/6","C95003/2"],"setup":2400,"revision":0,"extra":0},"基础库":{"items":["C95004/4","C95005/6","C95006/2"],"setup":2400,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["基础库","R1","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R2","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R3","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R4","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C1","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C2","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C3","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C4","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C5","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C6","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C7","C95006","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C8","C95006","CONDITIONAL_REVIEW",["G16"],[]]],[["基础库","R1","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R2","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R3","C95004","APPROVED_CANDIDATE",[],[]],["基础库","R4","C95004","APPROVED_CANDIDATE",[],[]],["基础库","C1","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C2","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C3","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C4","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C5","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C6","C95005","APPROVED_CANDIDATE",[],[]],["基础库","C7","C95006","APPROVED_CANDIDATE",[],[]],["基础库","C8","C95006","APPROVED_CANDIDATE",[],[]]],[["基础库","R1","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R2","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R3","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","R4","C95004","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C1","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C2","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C3","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C4","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C5","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C6","C95005","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C7","C95006","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]],["基础库","C8","C95006","INSUFFICIENT_EVIDENCE",["G21"],["cost_or_risk_benefit"]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案","基础库"],"eco":[],"audit":0,"warnings":[0]},{"selected":"基础库","recommended_plan":{"C1":"C95005","C2":"C95005","C3":"C95005","C4":"C95005","C5":"C95005","C6":"C95005","C7":"C95006","C8":"C95006","R1":"C95004","R2":"C95004","R3":"C95004","R4":"C95004"},"active":["原方案","基础库"],"eco":[],"audit":1,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","基础库"],"eco":[],"audit":2,"warnings":[0]}],"runs":[[[1,0]],[[2,0]],[[3,0]],[[4,0]],[[5,1],[15,2]]]},"case1-private-0":{"meta":{"rows":[{"ref":"R1","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R2","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R3","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"R4","value":"10K ±1%","footprint":"0805","code":"C95001","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C2","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C3","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C4","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C5","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C6","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95002","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C7","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null},{"ref":"C8","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95003","quantity":1,"dnp":false,"group":"SENSOR_SET","locked":false,"reason":null}],"issues":[],"mpn":{"C95001":"DEMO-001","C95002":"DEMO-002","C95003":"DEMO-003","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case1_demo_20261222_v1_demo_private_reels_v2","jlc_smt_demo_202612_v1_demo_private_reels_v2"],"fingerprints":["fec0c03bc18b99fc787ebf1da0d89fcd5d3733592e890fd08a07ec45168a6876","783492f9c31b4ab328c5251ab08a546108829fbeb337712edbc9497887fcc2b2","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"e5b46242a9aaf8434bdd5890b064331a56a5aebad44c3a0362d7c4585255e4dd","catalog":"adb51ae3f7d39c64c3f78726589229709d06f5b94e367d46c1acfe660b4063a9","constraints":"57dbebca7fa8bde4fd208eb420e67b9f011e35cbec96db4c3f8c79012dcf2714","plans":"b2d520b07a719b02641f1f7876b14f4178b749e2fbf966a85c0248ee98acd528"}},"curve":{"switches":[],"segments":[{"start":1,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案","基础库"]},"parts":{"C95004/4":{"code":"C95004","quantity":4,"minimum":5000,"step":5000,"tiers":[[1,0,13,10]]},"C95005/6":{"code":"C95005","quantity":6,"minimum":4000,"step":4000,"tiers":[[1,0,5,2]]},"C95006/2":{"code":"C95006","quantity":2,"minimum":4000,"step":4000,"tiers":[[1,0,39,10]]},"C95001/4":{"code":"C95001","quantity":4,"minimum":10,"step":10,"tiers":[[1,10,3,2],[21,10,6,5],[121,10,9,10]]},"C95002/6":{"code":"C95002","quantity":6,"minimum":10,"step":10,"tiers":[[1,10,5,2],[14,10,2,1],[81,10,8,5]]},"C95003/2":{"code":"C95003","quantity":2,"minimum":10,"step":10,"tiers":[[1,10,4,1],[41,10,3,1],[241,10,11,5]]}},"plans":{"基础库":{"items":["C95004/4","C95005/6","C95006/2"],"setup":1500,"revision":0,"extra":0},"原方案":{"items":["C95001/4","C95002/6","C95003/2"],"setup":6000,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["基础库","R1","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R2","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R3","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","R4","C95004","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C1","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C2","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C3","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C4","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C5","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C6","C95005","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C7","C95006","CONDITIONAL_REVIEW",["G16"],[]],["基础库","C8","C95006","CONDITIONAL_REVIEW",["G16"],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案","基础库"],"eco":[],"audit":0,"warnings":[0]}],"runs":[[[1,0]]]},"case2-economic-0":{"meta":{"rows":[{"ref":"C1","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C3","value":"10uF","footprint":"0805","code":"C900002","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C4","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"F1","value":"FUSE","footprint":"1206","code":"C900003","quantity":1,"dnp":false,"group":null,"locked":true,"reason":"安全保险丝"},{"ref":"C5","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C6","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C7","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C8","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C9","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C10","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C11","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C12","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C900001":"DEMO-CAP-OLD","C900002":"DEMO-CAP-PARTIAL","C900003":"DEMO-FUSE-OLD","C900011":"DEMO-CAP-10V","C900012":"DEMO-CAP-Y5V","C900013":"DEMO-CAP-ACTIVE","C900014":"DEMO-CAP-EOL","C900015":"DEMO-FUSE-ACTIVE"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case2_demo_20261222_v1","jlc_smt_demo_202612_v1"],"fingerprints":["3fa9808456998002e5704efd211843b5a4d159956551f6d4acbf46e9e813c0ca","314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"3ba6e42ca567355edce19af8babc6e698333632a62a171812c41ec4384adbf8c","catalog":"c4847e7951221144aeee14e196c58ed1b582baf43c4d19a9b2a150f77d8417b8","constraints":"628f51ae3842192283de58bdd70057fb5898190c76a8594a9e51e827c50d502d","plans":"bb0d807f6dc9a7babf666e5e738d504dc065ec39f107397a324e91d55d127f6b"}},"curve":{"switches":[],"segments":[{"start":1,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案"]},"parts":{"C900001/3":{"code":"C900001","quantity":3,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900002/1":{"code":"C900002","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900003/1":{"code":"C900003","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900013/8":{"code":"C900013","quantity":8,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900001/11":{"code":"C900001","quantity":11,"minimum":1,"step":1,"tiers":[[1,0,8,1]]}},"plans":{"可执行组合":{"items":["C900001/3","C900002/1","C900003/1","C900013/8"],"setup":0,"revision":0,"extra":0},"原方案":{"items":["C900001/11","C900002/1","C900003/1"],"setup":0,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C11","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C12","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C5","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C6","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C7","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C8","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C9","C900013","APPROVED_CANDIDATE",[],[]]],[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","REJECTED",["G14"],[]],["陷阱与对照","C11","C900013","REJECTED",["G14"],[]],["陷阱与对照","C12","C900013","REJECTED",["G14"],[]],["陷阱与对照","C5","C900013","REJECTED",["G14"],[]],["陷阱与对照","C6","C900013","REJECTED",["G14"],[]],["陷阱与对照","C7","C900013","REJECTED",["G14"],[]],["陷阱与对照","C8","C900013","REJECTED",["G14"],[]],["陷阱与对照","C9","C900013","REJECTED",["G14"],[]]]],"warnings":["供应集中于单一厂商 DemoSemi","C900013 库存覆盖偏低，仅 1.10×","C900013 库存覆盖偏低，仅 1.09×","C900013 库存覆盖偏低，仅 1.08×","C900013 库存覆盖偏低，仅 1.07×","C900013 库存覆盖偏低，仅 1.06×","C900013 库存覆盖偏低，仅 1.05×","C900013 库存覆盖偏低，仅 1.04×","C900013 库存覆盖偏低，仅 1.03×","C900013 库存覆盖偏低，仅 1.02×","C900013 库存覆盖偏低，仅 1.01×","C900013 库存覆盖偏低，仅 1.00×","C900001 库存覆盖偏低，仅 0.73×","C900001 库存覆盖偏低，仅 0.72×","C900001 库存覆盖偏低，仅 0.71×","C900001 库存覆盖偏低，仅 0.70×","C900001 库存覆盖偏低，仅 0.69×","C900001 库存覆盖偏低，仅 0.68×","C900001 库存覆盖偏低，仅 0.67×","C900001 库存覆盖偏低，仅 0.66×","C900001 库存覆盖偏低，仅 0.65×","C900001 库存覆盖偏低，仅 0.64×","C900001 库存覆盖偏低，仅 0.63×","C900001 库存覆盖偏低，仅 0.62×","C900001 库存覆盖偏低，仅 0.61×","C900001 库存覆盖偏低，仅 0.60×","C900001 库存覆盖偏低，仅 0.59×","C900001 库存覆盖偏低，仅 0.58×","C900001 库存覆盖偏低，仅 0.57×","C900001 库存覆盖偏低，仅 0.56×","C900001 库存覆盖偏低，仅 0.55×","C900001 库存覆盖偏低，仅 0.54×","C900001 库存覆盖偏低，仅 0.53×","C900001 库存覆盖偏低，仅 0.52×","C900001 库存覆盖偏低，仅 0.51×","C900001 库存覆盖偏低，仅 0.50×","C900001 库存覆盖偏低，仅 0.49×","C900001 库存覆盖偏低，仅 0.48×","C900001 库存覆盖偏低，仅 0.47×","C900001 库存覆盖偏低，仅 0.46×","C900001 库存覆盖偏低，仅 0.45×","C900001 库存覆盖偏低，仅 0.44×","C900001 库存覆盖偏低，仅 0.43×","C900001 库存覆盖偏低，仅 0.42×","C900001 库存覆盖偏低，仅 0.41×","C900001 库存覆盖偏低，仅 0.40×","C900001 库存覆盖偏低，仅 0.39×","C900001 库存覆盖偏低，仅 0.38×","C900001 库存覆盖偏低，仅 0.37×","C900001 库存覆盖偏低，仅 0.36×","C900001 库存覆盖偏低，仅 0.35×","C900001 库存覆盖偏低，仅 0.34×","C900001 库存覆盖偏低，仅 0.33×","C900001 库存覆盖偏低，仅 0.32×","C900001 库存覆盖偏低，仅 0.31×","C900001 库存覆盖偏低，仅 0.30×","C900001 库存覆盖偏低，仅 0.29×","C900001 库存覆盖偏低，仅 0.28×","C900001 库存覆盖偏低，仅 0.27×","C900001 库存覆盖偏低，仅 0.26×","C900001 库存覆盖偏低，仅 0.25×","C900001 库存覆盖偏低，仅 0.24×","C900001 库存覆盖偏低，仅 0.23×","C900001 库存覆盖偏低，仅 0.22×","C900001 库存覆盖偏低，仅 0.21×","C900001 库存覆盖偏低，仅 0.20×","C900001 库存覆盖偏低，仅 0.19×","C900001 库存覆盖偏低，仅 0.18×","C900001 库存覆盖偏低，仅 0.17×","C900001 库存覆盖偏低，仅 0.16×","C900001 库存覆盖偏低，仅 0.15×","C900001 库存覆盖偏低，仅 0.14×","C900001 库存覆盖偏低，仅 0.13×","C900001 库存覆盖偏低，仅 0.12×","C900001 库存覆盖偏低，仅 0.11×","C900001 库存覆盖偏低，仅 0.10×","C900002 库存覆盖偏低，仅 1.10×","C900003 库存覆盖偏低，仅 1.10×","C900002 库存覆盖偏低，仅 1.09×","C900003 库存覆盖偏低，仅 1.09×","C900002 库存覆盖偏低，仅 1.08×","C900003 库存覆盖偏低，仅 1.08×","C900002 库存覆盖偏低，仅 1.07×","C900003 库存覆盖偏低，仅 1.07×","C900002 库存覆盖偏低，仅 1.06×","C900003 库存覆盖偏低，仅 1.06×","C900002 库存覆盖偏低，仅 1.05×","C900003 库存覆盖偏低，仅 1.05×","C900001 库存覆盖偏低，仅 0.09×","C900002 库存覆盖偏低，仅 1.04×","C900003 库存覆盖偏低，仅 1.04×","C900002 库存覆盖偏低，仅 1.03×","C900003 库存覆盖偏低，仅 1.03×","C900002 库存覆盖偏低，仅 1.02×","C900003 库存覆盖偏低，仅 1.02×","C900002 库存覆盖偏低，仅 1.01×","C900003 库存覆盖偏低，仅 1.01×","C900002 库存覆盖偏低，仅 1.00×","C900003 库存覆盖偏低，仅 1.00×"],"policies":[{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,1]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,2]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,3]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,4]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,5]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,6]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,7]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,8]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,9]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,10]},{"selected":"可执行组合","recommended_plan":{"C10":"C900013","C11":"C900013","C12":"C900013","C5":"C900013","C6":"C900013","C7":"C900013","C8":"C900013","C9":"C900013"},"active":["原方案","可执行组合"],"eco":[],"audit":0,"warnings":[0,11]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,12]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,13]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,14]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,15]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,16]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,17]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,18]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,19]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,20]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,21]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,22]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,23]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,24]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,25]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,26]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,27]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,28]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,29]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,30]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,31]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,32]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,33]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,34]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,35]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,36]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,37]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,38]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,39]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,40]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,41]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,42]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,43]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,44]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,45]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,46]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,47]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,48]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,49]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,50]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,51]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,52]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,53]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,54]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,55]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,56]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,57]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,58]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,59]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,60]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,61]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,62]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,63]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,64]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,65]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,66]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,67]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,68]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,69]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,70]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,71]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,72]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,73]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,74]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,76,77]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,78,79]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,80,81]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,82,83]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,84,85]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75,86,87]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88,89,90]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88,91,92]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88,93,94]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88,95,96]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88,97,98]}],"runs":[[[1,0],[569,1],[571,2],[577,3],[582,4],[587,5],[593,6],[599,7],[604,8],[610,9],[616,10],[622,11],[626,12],[627,13],[636,14],[645,15],[655,16],[664,17],[674,18],[684,19],[694,20],[705,21],[716,22],[728,23],[740,24],[752,25],[764,26],[778,27],[791,28],[805,29],[820,30],[835,31],[850,32],[866,33],[883,34],[901,35],[919,36],[938,37],[957,38],[978,39],[1000,40],[1022,41],[1045,42],[1070,43],[1096,44],[1123,45],[1151,46],[1181,47],[1213,48],[1246,49],[1281,50],[1318,51],[1357,52],[1399,53],[1444,54],[1491,55],[1541,56],[1595,57],[1653,58],[1716,59],[1783,60],[1856,61],[1935,62],[2021,63],[2115,64],[2218,65],[2332,66],[2458,67],[2598,68],[2755,69],[2933,70],[3135,71],[3368,72],[3637,73],[3953,74],[4330,75],[4546,76],[4567,77],[4609,78],[4652,79],[4695,80],[4740,81],[4785,82],[4831,83],[4879,84],[4927,85],[4976,86]]]},"case2-standard-0":{"meta":{"rows":[{"ref":"C1","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C3","value":"10uF","footprint":"0805","code":"C900002","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C4","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"F1","value":"FUSE","footprint":"1206","code":"C900003","quantity":1,"dnp":false,"group":null,"locked":true,"reason":"安全保险丝"},{"ref":"C5","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C6","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C7","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C8","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C9","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C10","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C11","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C12","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C900001":"DEMO-CAP-OLD","C900002":"DEMO-CAP-PARTIAL","C900003":"DEMO-FUSE-OLD","C900011":"DEMO-CAP-10V","C900012":"DEMO-CAP-Y5V","C900013":"DEMO-CAP-ACTIVE","C900014":"DEMO-CAP-EOL","C900015":"DEMO-FUSE-ACTIVE"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case2_demo_20261222_v1","jlc_smt_demo_202612_v1_standard"],"fingerprints":["3fa9808456998002e5704efd211843b5a4d159956551f6d4acbf46e9e813c0ca","c65bd7478b8f5949fe50d0b0cd4b910813e1daa7868d2f699a3d857f6533b9b9","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"3ba6e42ca567355edce19af8babc6e698333632a62a171812c41ec4384adbf8c","catalog":"34362f459a6b585df491d0aaee24594e3e6ac10c00153b0a6d53a8c879ad8502","constraints":"628f51ae3842192283de58bdd70057fb5898190c76a8594a9e51e827c50d502d","plans":"bb0d807f6dc9a7babf666e5e738d504dc065ec39f107397a324e91d55d127f6b"}},"curve":{"switches":[],"segments":[{"start":1,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案"]},"parts":{"C900001/11":{"code":"C900001","quantity":11,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900002/1":{"code":"C900002","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900003/1":{"code":"C900003","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]}},"plans":{"原方案":{"items":["C900001/11","C900002/1","C900003/1"],"setup":2400,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C11","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C12","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C5","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C6","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C7","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C8","C900013","APPROVED_CANDIDATE",[],[]],["陷阱与对照","C9","C900013","APPROVED_CANDIDATE",[],[]]],[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","REJECTED",["G14"],[]],["陷阱与对照","C11","C900013","REJECTED",["G14"],[]],["陷阱与对照","C12","C900013","REJECTED",["G14"],[]],["陷阱与对照","C5","C900013","REJECTED",["G14"],[]],["陷阱与对照","C6","C900013","REJECTED",["G14"],[]],["陷阱与对照","C7","C900013","REJECTED",["G14"],[]],["陷阱与对照","C8","C900013","REJECTED",["G14"],[]],["陷阱与对照","C9","C900013","REJECTED",["G14"],[]]]],"warnings":["供应集中于单一厂商 DemoSemi","C900001 库存覆盖偏低，仅 1.10×","C900001 库存覆盖偏低，仅 1.09×","C900001 库存覆盖偏低，仅 1.08×","C900001 库存覆盖偏低，仅 1.07×","C900001 库存覆盖偏低，仅 1.06×","C900001 库存覆盖偏低，仅 1.05×","C900001 库存覆盖偏低，仅 1.04×","C900001 库存覆盖偏低，仅 1.03×","C900001 库存覆盖偏低，仅 1.02×","C900001 库存覆盖偏低，仅 1.01×","C900001 库存覆盖偏低，仅 1.00×","C900001 库存覆盖偏低，仅 0.99×","C900001 库存覆盖偏低，仅 0.98×","C900001 库存覆盖偏低，仅 0.97×","C900001 库存覆盖偏低，仅 0.96×","C900001 库存覆盖偏低，仅 0.95×","C900001 库存覆盖偏低，仅 0.94×","C900001 库存覆盖偏低，仅 0.93×","C900001 库存覆盖偏低，仅 0.92×","C900001 库存覆盖偏低，仅 0.91×","C900001 库存覆盖偏低，仅 0.90×","C900001 库存覆盖偏低，仅 0.89×","C900001 库存覆盖偏低，仅 0.88×","C900001 库存覆盖偏低，仅 0.87×","C900001 库存覆盖偏低，仅 0.86×","C900001 库存覆盖偏低，仅 0.85×","C900001 库存覆盖偏低，仅 0.84×","C900001 库存覆盖偏低，仅 0.83×","C900001 库存覆盖偏低，仅 0.82×","C900001 库存覆盖偏低，仅 0.81×","C900001 库存覆盖偏低，仅 0.80×","C900001 库存覆盖偏低，仅 0.79×","C900001 库存覆盖偏低，仅 0.78×","C900001 库存覆盖偏低，仅 0.77×","C900001 库存覆盖偏低，仅 0.76×","C900001 库存覆盖偏低，仅 0.75×","C900001 库存覆盖偏低，仅 0.74×","C900001 库存覆盖偏低，仅 0.73×","C900001 库存覆盖偏低，仅 0.72×","C900001 库存覆盖偏低，仅 0.71×","C900001 库存覆盖偏低，仅 0.70×","C900001 库存覆盖偏低，仅 0.69×","C900001 库存覆盖偏低，仅 0.68×","C900001 库存覆盖偏低，仅 0.67×","C900001 库存覆盖偏低，仅 0.66×","C900001 库存覆盖偏低，仅 0.65×","C900001 库存覆盖偏低，仅 0.64×","C900001 库存覆盖偏低，仅 0.63×","C900001 库存覆盖偏低，仅 0.62×","C900001 库存覆盖偏低，仅 0.61×","C900001 库存覆盖偏低，仅 0.60×","C900001 库存覆盖偏低，仅 0.59×","C900001 库存覆盖偏低，仅 0.58×","C900001 库存覆盖偏低，仅 0.57×","C900001 库存覆盖偏低，仅 0.56×","C900001 库存覆盖偏低，仅 0.55×","C900001 库存覆盖偏低，仅 0.54×","C900001 库存覆盖偏低，仅 0.53×","C900001 库存覆盖偏低，仅 0.52×","C900001 库存覆盖偏低，仅 0.51×","C900001 库存覆盖偏低，仅 0.50×","C900001 库存覆盖偏低，仅 0.49×","C900001 库存覆盖偏低，仅 0.48×","C900001 库存覆盖偏低，仅 0.47×","C900001 库存覆盖偏低，仅 0.46×","C900001 库存覆盖偏低，仅 0.45×","C900001 库存覆盖偏低，仅 0.44×","C900001 库存覆盖偏低，仅 0.43×","C900001 库存覆盖偏低，仅 0.42×","C900001 库存覆盖偏低，仅 0.41×","C900001 库存覆盖偏低，仅 0.40×","C900001 库存覆盖偏低，仅 0.39×","C900001 库存覆盖偏低，仅 0.38×","C900001 库存覆盖偏低，仅 0.37×","C900001 库存覆盖偏低，仅 0.36×","C900001 库存覆盖偏低，仅 0.35×","C900001 库存覆盖偏低，仅 0.34×","C900001 库存覆盖偏低，仅 0.33×","C900001 库存覆盖偏低，仅 0.32×","C900001 库存覆盖偏低，仅 0.31×","C900001 库存覆盖偏低，仅 0.30×","C900001 库存覆盖偏低，仅 0.29×","C900001 库存覆盖偏低，仅 0.28×","C900001 库存覆盖偏低，仅 0.27×","C900001 库存覆盖偏低，仅 0.26×","C900001 库存覆盖偏低，仅 0.25×","C900001 库存覆盖偏低，仅 0.24×","C900001 库存覆盖偏低，仅 0.23×","C900001 库存覆盖偏低，仅 0.22×","C900001 库存覆盖偏低，仅 0.21×","C900001 库存覆盖偏低，仅 0.20×","C900001 库存覆盖偏低，仅 0.19×","C900001 库存覆盖偏低，仅 0.18×","C900001 库存覆盖偏低，仅 0.17×","C900001 库存覆盖偏低，仅 0.16×","C900001 库存覆盖偏低，仅 0.15×","C900001 库存覆盖偏低，仅 0.14×","C900001 库存覆盖偏低，仅 0.13×","C900001 库存覆盖偏低，仅 0.12×","C900001 库存覆盖偏低，仅 0.11×","C900001 库存覆盖偏低，仅 0.10×","C900002 库存覆盖偏低，仅 1.10×","C900003 库存覆盖偏低，仅 1.10×","C900002 库存覆盖偏低，仅 1.09×","C900003 库存覆盖偏低，仅 1.09×","C900002 库存覆盖偏低，仅 1.08×","C900003 库存覆盖偏低，仅 1.08×","C900002 库存覆盖偏低，仅 1.07×","C900003 库存覆盖偏低，仅 1.07×","C900002 库存覆盖偏低，仅 1.06×","C900003 库存覆盖偏低，仅 1.06×","C900002 库存覆盖偏低，仅 1.05×","C900003 库存覆盖偏低，仅 1.05×","C900001 库存覆盖偏低，仅 0.09×","C900002 库存覆盖偏低，仅 1.04×","C900003 库存覆盖偏低，仅 1.04×","C900002 库存覆盖偏低，仅 1.03×","C900003 库存覆盖偏低，仅 1.03×","C900002 库存覆盖偏低，仅 1.02×","C900003 库存覆盖偏低，仅 1.02×","C900002 库存覆盖偏低，仅 1.01×","C900003 库存覆盖偏低，仅 1.01×","C900002 库存覆盖偏低，仅 1.00×","C900003 库存覆盖偏低，仅 1.00×"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,1]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,2]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,3]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,4]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,5]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,6]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,7]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,8]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,9]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,10]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,11]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,12]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,13]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,14]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,15]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,16]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,17]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,18]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,19]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,20]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,21]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,22]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,23]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,24]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,25]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,26]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,27]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,28]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,29]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,30]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,31]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,32]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,33]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,34]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,35]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,36]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,37]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,38]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,38]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,39]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,40]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,41]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,42]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,43]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,44]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,45]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,46]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,47]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,48]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,49]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,50]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,51]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,52]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,53]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,54]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,55]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,56]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,57]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,58]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,59]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,60]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,61]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,62]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,63]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,64]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,65]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,66]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,67]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,68]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,69]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,70]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,71]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,72]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,73]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,74]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,76]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,77]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,78]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,79]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,80]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,81]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,82]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,83]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,84]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,85]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,86]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,87]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,89]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,90]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,91]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,92]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,93]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,94]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,95]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,96]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,97]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,98]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,99]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,100]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,102,103]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,104,105]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,106,107]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,108,109]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,110,111]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,101,112,113]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,114,115,116]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,114,117,118]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,114,119,120]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,114,121,122]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,114,123,124]}],"runs":[[[1,0],[414,1],[416,2],[419,3],[423,4],[427,5],[431,6],[435,7],[440,8],[444,9],[448,10],[453,11],[457,12],[462,13],[467,14],[472,15],[476,16],[482,17],[487,18],[492,19],[497,20],[503,21],[508,22],[514,23],[520,24],[526,25],[532,26],[538,27],[545,28],[551,29],[558,30],[565,31],[572,32],[580,33],[587,34],[595,35],[603,36],[611,37],[619,38],[626,39],[627,40],[636,41],[645,42],[655,43],[664,44],[674,45],[684,46],[694,47],[705,48],[716,49],[728,50],[740,51],[752,52],[764,53],[778,54],[791,55],[805,56],[820,57],[835,58],[850,59],[866,60],[883,61],[901,62],[919,63],[938,64],[957,65],[978,66],[1000,67],[1022,68],[1045,69],[1070,70],[1096,71],[1123,72],[1151,73],[1181,74],[1213,75],[1246,76],[1281,77],[1318,78],[1357,79],[1399,80],[1444,81],[1491,82],[1541,83],[1595,84],[1653,85],[1716,86],[1783,87],[1856,88],[1935,89],[2021,90],[2115,91],[2218,92],[2332,93],[2458,94],[2598,95],[2755,96],[2933,97],[3135,98],[3368,99],[3637,100],[3953,101],[4330,102],[4546,103],[4567,104],[4609,105],[4652,106],[4695,107],[4740,108],[4785,109],[4831,110],[4879,111],[4927,112],[4976,113]]]},"case2-private-0":{"meta":{"rows":[{"ref":"C1","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C3","value":"10uF","footprint":"0805","code":"C900002","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C4","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"F1","value":"FUSE","footprint":"1206","code":"C900003","quantity":1,"dnp":false,"group":null,"locked":true,"reason":"安全保险丝"},{"ref":"C5","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C6","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C7","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C8","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C9","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C10","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C11","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C12","value":"10uF 25V X7R ±10%","footprint":"0805","code":"C900001","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C900001":"DEMO-CAP-OLD","C900002":"DEMO-CAP-PARTIAL","C900003":"DEMO-FUSE-OLD","C900011":"DEMO-CAP-10V","C900012":"DEMO-CAP-Y5V","C900013":"DEMO-CAP-ACTIVE","C900014":"DEMO-CAP-EOL","C900015":"DEMO-FUSE-ACTIVE"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case2_demo_20261222_v1_demo_private_reels_v2","jlc_smt_demo_202612_v1_demo_private_reels_v2"],"fingerprints":["a6e14eaedd36a7b7e4c158ff8fa2b8a186e7f299a49e26fcecddb017b65e0b55","783492f9c31b4ab328c5251ab08a546108829fbeb337712edbc9497887fcc2b2","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"3ba6e42ca567355edce19af8babc6e698333632a62a171812c41ec4384adbf8c","catalog":"c3f1be55d6e3395d17cfaad8888b73561b2fa9c2eabc2d2a6817afbf14727b51","constraints":"628f51ae3842192283de58bdd70057fb5898190c76a8594a9e51e827c50d502d","plans":"bb0d807f6dc9a7babf666e5e738d504dc065ec39f107397a324e91d55d127f6b"}},"curve":{"switches":[],"segments":[{"start":1,"end":5000,"winner":"原方案","tied":[]}],"plans":["原方案"]},"parts":{"C900001/11":{"code":"C900001","quantity":11,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900002/1":{"code":"C900002","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]},"C900003/1":{"code":"C900003","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,8,1]]}},"plans":{"原方案":{"items":["C900001/11","C900002/1","C900003/1"],"setup":0,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21","G16"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C11","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C12","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C5","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C6","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C7","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C8","C900013","CONDITIONAL_REVIEW",["G16"],[]],["陷阱与对照","C9","C900013","CONDITIONAL_REVIEW",["G16"],[]]],[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","INSUFFICIENT_EVIDENCE",["G01","G21","G16"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C11","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C12","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C5","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C6","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C7","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C8","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C9","C900013","REJECTED",["G14","G16"],[]]],[["陷阱与对照","C1","C900011","REJECTED",["G01"],[]],["陷阱与对照","C2","C900012","REJECTED",["G04"],[]],["陷阱与对照","C3","C900013","REJECTED",["G14","G01","G21","G16"],["voltage_rating_v"]],["陷阱与对照","C4","C900014","REJECTED",["G15"],[]],["陷阱与对照","F1","C900015","REJECTED",["G18"],[]],["陷阱与对照","C10","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C11","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C12","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C5","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C6","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C7","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C8","C900013","REJECTED",["G14","G16"],[]],["陷阱与对照","C9","C900013","REJECTED",["G14","G16"],[]]]],"warnings":["供应集中于单一厂商 DemoSemi","C900001 库存覆盖偏低，仅 1.10×","C900001 库存覆盖偏低，仅 1.09×","C900001 库存覆盖偏低，仅 1.08×","C900001 库存覆盖偏低，仅 1.07×","C900001 库存覆盖偏低，仅 1.06×","C900001 库存覆盖偏低，仅 1.05×","C900001 库存覆盖偏低，仅 1.04×","C900001 库存覆盖偏低，仅 1.03×","C900001 库存覆盖偏低，仅 1.02×","C900001 库存覆盖偏低，仅 1.01×","C900001 库存覆盖偏低，仅 1.00×","C900001 库存覆盖偏低，仅 0.99×","C900001 库存覆盖偏低，仅 0.98×","C900001 库存覆盖偏低，仅 0.97×","C900001 库存覆盖偏低，仅 0.96×","C900001 库存覆盖偏低，仅 0.95×","C900001 库存覆盖偏低，仅 0.94×","C900001 库存覆盖偏低，仅 0.93×","C900001 库存覆盖偏低，仅 0.92×","C900001 库存覆盖偏低，仅 0.91×","C900001 库存覆盖偏低，仅 0.90×","C900001 库存覆盖偏低，仅 0.89×","C900001 库存覆盖偏低，仅 0.88×","C900001 库存覆盖偏低，仅 0.87×","C900001 库存覆盖偏低，仅 0.86×","C900001 库存覆盖偏低，仅 0.85×","C900001 库存覆盖偏低，仅 0.84×","C900001 库存覆盖偏低，仅 0.83×","C900001 库存覆盖偏低，仅 0.82×","C900001 库存覆盖偏低，仅 0.81×","C900001 库存覆盖偏低，仅 0.80×","C900001 库存覆盖偏低，仅 0.79×","C900001 库存覆盖偏低，仅 0.78×","C900001 库存覆盖偏低，仅 0.77×","C900001 库存覆盖偏低，仅 0.76×","C900001 库存覆盖偏低，仅 0.75×","C900001 库存覆盖偏低，仅 0.74×","C900001 库存覆盖偏低，仅 0.73×","C900001 库存覆盖偏低，仅 0.72×","C900001 库存覆盖偏低，仅 0.71×","C900001 库存覆盖偏低，仅 0.70×","C900001 库存覆盖偏低，仅 0.69×","C900001 库存覆盖偏低，仅 0.68×","C900001 库存覆盖偏低，仅 0.67×","C900001 库存覆盖偏低，仅 0.66×","C900001 库存覆盖偏低，仅 0.65×","C900001 库存覆盖偏低，仅 0.64×","C900001 库存覆盖偏低，仅 0.63×","C900001 库存覆盖偏低，仅 0.62×","C900001 库存覆盖偏低，仅 0.61×","C900001 库存覆盖偏低，仅 0.60×","C900001 库存覆盖偏低，仅 0.59×","C900001 库存覆盖偏低，仅 0.58×","C900001 库存覆盖偏低，仅 0.57×","C900001 库存覆盖偏低，仅 0.56×","C900001 库存覆盖偏低，仅 0.55×","C900001 库存覆盖偏低，仅 0.54×","C900001 库存覆盖偏低，仅 0.53×","C900001 库存覆盖偏低，仅 0.52×","C900001 库存覆盖偏低，仅 0.51×","C900001 库存覆盖偏低，仅 0.50×","C900001 库存覆盖偏低，仅 0.49×","C900001 库存覆盖偏低，仅 0.48×","C900001 库存覆盖偏低，仅 0.47×","C900001 库存覆盖偏低，仅 0.46×","C900001 库存覆盖偏低，仅 0.45×","C900001 库存覆盖偏低，仅 0.44×","C900001 库存覆盖偏低，仅 0.43×","C900001 库存覆盖偏低，仅 0.42×","C900001 库存覆盖偏低，仅 0.41×","C900001 库存覆盖偏低，仅 0.40×","C900001 库存覆盖偏低，仅 0.39×","C900001 库存覆盖偏低，仅 0.38×","C900001 库存覆盖偏低，仅 0.37×","C900001 库存覆盖偏低，仅 0.36×","C900001 库存覆盖偏低，仅 0.35×","C900001 库存覆盖偏低，仅 0.34×","C900001 库存覆盖偏低，仅 0.33×","C900001 库存覆盖偏低，仅 0.32×","C900001 库存覆盖偏低，仅 0.31×","C900001 库存覆盖偏低，仅 0.30×","C900001 库存覆盖偏低，仅 0.29×","C900001 库存覆盖偏低，仅 0.28×","C900001 库存覆盖偏低，仅 0.27×","C900001 库存覆盖偏低，仅 0.26×","C900001 库存覆盖偏低，仅 0.25×","C900001 库存覆盖偏低，仅 0.24×","C900001 库存覆盖偏低，仅 0.23×","C900001 库存覆盖偏低，仅 0.22×","C900001 库存覆盖偏低，仅 0.21×","C900001 库存覆盖偏低，仅 0.20×","C900001 库存覆盖偏低，仅 0.19×","C900001 库存覆盖偏低，仅 0.18×","C900001 库存覆盖偏低，仅 0.17×","C900001 库存覆盖偏低，仅 0.16×","C900001 库存覆盖偏低，仅 0.15×","C900001 库存覆盖偏低，仅 0.14×","C900001 库存覆盖偏低，仅 0.13×","C900001 库存覆盖偏低，仅 0.12×","C900001 库存覆盖偏低，仅 0.11×","C900001 库存覆盖偏低，仅 0.10×","C900002 库存覆盖偏低，仅 1.10×","C900003 库存覆盖偏低，仅 1.10×","C900002 库存覆盖偏低，仅 1.09×","C900003 库存覆盖偏低，仅 1.09×","C900002 库存覆盖偏低，仅 1.08×","C900003 库存覆盖偏低，仅 1.08×","C900002 库存覆盖偏低，仅 1.07×","C900003 库存覆盖偏低，仅 1.07×","C900002 库存覆盖偏低，仅 1.06×","C900003 库存覆盖偏低，仅 1.06×","C900002 库存覆盖偏低，仅 1.05×","C900003 库存覆盖偏低，仅 1.05×","C900001 库存覆盖偏低，仅 0.09×","C900002 库存覆盖偏低，仅 1.04×","C900003 库存覆盖偏低，仅 1.04×","C900002 库存覆盖偏低，仅 1.03×","C900003 库存覆盖偏低，仅 1.03×","C900002 库存覆盖偏低，仅 1.02×","C900003 库存覆盖偏低，仅 1.02×","C900002 库存覆盖偏低，仅 1.01×","C900003 库存覆盖偏低，仅 1.01×","C900002 库存覆盖偏低，仅 1.00×","C900003 库存覆盖偏低，仅 1.00×"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,1]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,2]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,3]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,4]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,5]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,6]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,7]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,8]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,9]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,10]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,11]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,12]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,13]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,14]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,15]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,16]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,17]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,18]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,19]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":0,"warnings":[0,20]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,20]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,21]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,22]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,23]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,24]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,25]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,26]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,27]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,28]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,29]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,30]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,31]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,32]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,33]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,34]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,35]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,36]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,37]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,38]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,39]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,40]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,41]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,42]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,43]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,44]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,45]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,46]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,47]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,48]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,49]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,50]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,51]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,52]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,53]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,54]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,55]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,56]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,57]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,58]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,59]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,60]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,61]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,62]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,63]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,64]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,65]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,66]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,67]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,68]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,69]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,70]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,71]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,72]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,73]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,74]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,75]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,76]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,77]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,78]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,79]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,80]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,81]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,82]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,83]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,84]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,85]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,86]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,87]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,88]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,89]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,90]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,91]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,92]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,93]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,94]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,95]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,96]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,97]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,98]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,99]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":1,"warnings":[0,100]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,100]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,102,103]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,104,105]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,106,107]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,108,109]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,110,111]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,101,112,113]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,114,115,116]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,114,117,118]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,114,119,120]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,114,121,122]},{"selected":"原方案","recommended_plan":{},"active":["原方案"],"eco":[],"audit":2,"warnings":[0,114,123,124]}],"runs":[[[1,0],[414,1],[416,2],[419,3],[423,4],[427,5],[431,6],[435,7],[440,8],[444,9],[448,10],[453,11],[457,12],[462,13],[467,14],[472,15],[476,16],[482,17],[487,18],[492,19],[497,20],[501,21],[503,22],[508,23],[514,24],[520,25],[526,26],[532,27],[538,28],[545,29],[551,30],[558,31],[565,32],[572,33],[580,34],[587,35],[595,36],[603,37],[611,38],[619,39],[627,40],[636,41],[645,42],[655,43],[664,44],[674,45],[684,46],[694,47],[705,48],[716,49],[728,50],[740,51],[752,52],[764,53],[778,54],[791,55],[805,56],[820,57],[835,58],[850,59],[866,60],[883,61],[901,62],[919,63],[938,64],[957,65],[978,66],[1000,67],[1022,68],[1045,69],[1070,70],[1096,71],[1123,72],[1151,73],[1181,74],[1213,75],[1246,76],[1281,77],[1318,78],[1357,79],[1399,80],[1444,81],[1491,82],[1541,83],[1595,84],[1653,85],[1716,86],[1783,87],[1856,88],[1935,89],[2021,90],[2115,91],[2218,92],[2332,93],[2458,94],[2598,95],[2755,96],[2933,97],[3135,98],[3368,99],[3637,100],[3953,101],[4001,102],[4330,103],[4546,104],[4567,105],[4609,106],[4652,107],[4695,108],[4740,109],[4785,110],[4831,111],[4879,112],[4927,113],[4976,114]]]},"case3-economic-0":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1","jlc_smt_demo_202612_v1"],"fingerprints":["17015a1d6b27d366672147f45ed80cedc4b5183a7e32e42537cb9b8b9997444f","314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"bd5ba43b38e28b93d9e6e766a939ff7269932083971b3a8b90371506081d87a0","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[1626],"segments":[{"start":1,"end":1625,"winner":"同封装","tied":[]},{"start":1626,"end":5000,"winner":"高起订量","tied":[]}],"plans":["原方案","同封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,215,1],[100,0,180,1],[500,0,155,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":0,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":2000,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":2000,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10","G16","G21"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[4998,3],[4999,1]]]},"case3-economic-1":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1","jlc_smt_demo_202612_v1"],"fingerprints":["17015a1d6b27d366672147f45ed80cedc4b5183a7e32e42537cb9b8b9997444f","314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"bd5ba43b38e28b93d9e6e766a939ff7269932083971b3a8b90371506081d87a0","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[808,2434,4999],"segments":[{"start":1,"end":807,"winner":"同封装","tied":[]},{"start":808,"end":2433,"winner":"跨封装","tied":[]},{"start":2434,"end":4998,"winner":"高起订量","tied":[]},{"start":4999,"end":5000,"winner":"跨封装","tied":[]}],"plans":["原方案","同封装","跨封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,215,1],[100,0,180,1],[500,0,155,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]},"C95009/1":{"code":"C95009","quantity":1,"minimum":10,"step":1,"tiers":[[1,0,115,1],[100,2,92,1],[498,2,78,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":0,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":2000,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":2000,"revision":0,"extra":0},"跨封装":{"items":["C95004/1","C95005/1","C95006/1","C95009/1"],"setup":2000,"revision":60000,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","INSUFFICIENT_EVIDENCE",["G16","G21","G10"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":["跨封装"],"audit":1,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[808,3],[4998,4],[4999,3]]]},"case3-standard-0":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1","jlc_smt_demo_202612_v1_standard"],"fingerprints":["17015a1d6b27d366672147f45ed80cedc4b5183a7e32e42537cb9b8b9997444f","c65bd7478b8f5949fe50d0b0cd4b910813e1daa7868d2f699a3d857f6533b9b9","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"dfbea21db436e3d4484d2ce5b69c457d3020d12fd24b2cacf40a880a16a0a7e1","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[1613],"segments":[{"start":1,"end":1612,"winner":"同封装","tied":[]},{"start":1613,"end":5000,"winner":"高起订量","tied":[]}],"plans":["原方案","同封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,215,1],[100,0,180,1],[500,0,155,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":3200,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":3200,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":3200,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10","G16","G21"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[4998,3],[4999,1]]]},"case3-standard-1":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1","jlc_smt_demo_202612_v1_standard"],"fingerprints":["17015a1d6b27d366672147f45ed80cedc4b5183a7e32e42537cb9b8b9997444f","c65bd7478b8f5949fe50d0b0cd4b910813e1daa7868d2f699a3d857f6533b9b9","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"dfbea21db436e3d4484d2ce5b69c457d3020d12fd24b2cacf40a880a16a0a7e1","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[782,2434,4999],"segments":[{"start":1,"end":781,"winner":"同封装","tied":[]},{"start":782,"end":2433,"winner":"跨封装","tied":[]},{"start":2434,"end":4998,"winner":"高起订量","tied":[]},{"start":4999,"end":5000,"winner":"跨封装","tied":[]}],"plans":["原方案","同封装","跨封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,215,1],[100,0,180,1],[500,0,155,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]},"C95009/1":{"code":"C95009","quantity":1,"minimum":10,"step":1,"tiers":[[1,0,115,1],[100,2,92,1],[498,2,78,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":3200,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":3200,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":3200,"revision":0,"extra":0},"跨封装":{"items":["C95004/1","C95005/1","C95006/1","C95009/1"],"setup":3200,"revision":60000,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","INSUFFICIENT_EVIDENCE",["G16","G21","G10"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","APPROVED_CANDIDATE",[],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"同封装","recommended_plan":{"U1":"C95008"},"active":["原方案","同封装","跨封装","高起订量"],"eco":["跨封装"],"audit":1,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[782,3],[4998,4],[4999,3]]]},"case3-private-0":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1_demo_private_reels_v2","jlc_smt_demo_202612_v1_demo_private_reels_v2"],"fingerprints":["ad3b0233fb9c60156f9a779fc26ab6b42c7920d5b987a4bd40e2695f28ab5979","783492f9c31b4ab328c5251ab08a546108829fbeb337712edbc9497887fcc2b2","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"095e2bcef804ca5aaaaee3156c8af0ed94933ca70e62ba6df5641ee441a6be9f","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[931,1001,1516],"segments":[{"start":1,"end":930,"winner":"原方案","tied":[]},{"start":931,"end":1000,"winner":"同封装","tied":[]},{"start":1001,"end":1515,"winner":"原方案","tied":[]},{"start":1516,"end":5000,"winner":"高起订量","tied":[]}],"plans":["原方案","同封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1000,"step":1000,"tiers":[[1,0,155,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":500,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":2000,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":2000,"revision":0,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","REJECTED",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","REJECTED",["G10","G16","G21"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","REJECTED",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[4998,3],[4999,1]]]},"case3-private-1":{"meta":{"rows":[{"ref":"U1","value":"LDO-3V3","footprint":"SOP-8","code":"C95007","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R99","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C1","value":"100nF 25V X7R ±10%","footprint":"0805","code":"C95005","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"C2","value":"1uF 25V X7R ±10%","footprint":"0805","code":"C95006","quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R_OPT","value":"10K ±1%","footprint":"0805","code":"C95004","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null},{"ref":"J_DBG","value":"DEBUG","footprint":"DIP-2","code":"C95014","quantity":1,"dnp":true,"group":null,"locked":false,"reason":null}],"issues":[],"mpn":{"C95007":"DEMO-007","C95008":"DEMO-008","C95009":"DEMO-009","C95013":"DEMO-HIGH-MOQ","C95004":"DEMO-004","C95005":"DEMO-005","C95006":"DEMO-006"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T10:00:00+08:00","snapshots":["cat_case3_demo_20261222_v1_demo_private_reels_v2","jlc_smt_demo_202612_v1_demo_private_reels_v2"],"fingerprints":["ad3b0233fb9c60156f9a779fc26ab6b42c7920d5b987a4bd40e2695f28ab5979","783492f9c31b4ab328c5251ab08a546108829fbeb337712edbc9497887fcc2b2","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79","catalog":"095e2bcef804ca5aaaaee3156c8af0ed94933ca70e62ba6df5641ee441a6be9f","constraints":"444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb","plans":"287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf","netlist":"a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"}},"curve":{"switches":[692,2434,4999],"segments":[{"start":1,"end":691,"winner":"原方案","tied":[]},{"start":692,"end":2433,"winner":"跨封装","tied":[]},{"start":2434,"end":4998,"winner":"高起订量","tied":[]},{"start":4999,"end":5000,"winner":"跨封装","tied":[]}],"plans":["原方案","同封装","跨封装","高起订量"]},"parts":{"C95004/1":{"code":"C95004","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,9,5],[91,0,3,2],[491,0,13,10]]},"C95005/1":{"code":"C95005","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,16,5],[91,0,14,5],[491,0,5,2]]},"C95006/1":{"code":"C95006","quantity":1,"minimum":10,"step":10,"tiers":[[1,0,5,1],[91,0,22,5],[491,0,39,10]]},"C95008/1":{"code":"C95008","quantity":1,"minimum":1000,"step":1000,"tiers":[[1,0,155,1]]},"C95013/1":{"code":"C95013","quantity":1,"minimum":5000,"step":5000,"tiers":[[1,2,50,1]]},"C95007/1":{"code":"C95007","quantity":1,"minimum":1,"step":1,"tiers":[[1,0,240,1],[100,0,195,1],[500,0,165,1]]},"C95009/1":{"code":"C95009","quantity":1,"minimum":10,"step":1,"tiers":[[1,0,115,1],[100,2,92,1],[498,2,78,1]]}},"plans":{"同封装":{"items":["C95004/1","C95005/1","C95006/1","C95008/1"],"setup":500,"revision":0,"extra":0},"高起订量":{"items":["C95004/1","C95005/1","C95006/1","C95013/1"],"setup":2000,"revision":0,"extra":0},"原方案":{"items":["C95004/1","C95005/1","C95006/1","C95007/1"],"setup":2000,"revision":0,"extra":0},"跨封装":{"items":["C95004/1","C95005/1","C95006/1","C95009/1"],"setup":2000,"revision":60000,"extra":0}},"alpha":[0,1],"audits":[[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10","G16"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","INSUFFICIENT_EVIDENCE",["G16","G21","G10"],["unique_price_loss_tier"]],["高起订量","U1","C95013","CONDITIONAL_REVIEW",["G16"],[]]],[["同封装","U1","C95008","CONDITIONAL_REVIEW",["G16"],[]],["跨封装","U1","C95009","CONDITIONAL_REVIEW",["G10"],[]],["高起订量","U1","C95013","APPROVED_CANDIDATE",[],[]]]],"warnings":["供应集中于单一厂商 DemoSemi"],"policies":[{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":0,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":1,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","高起订量"],"eco":[],"audit":2,"warnings":[0]},{"selected":"原方案","recommended_plan":{},"active":["原方案","同封装","跨封装","高起订量"],"eco":["跨封装"],"audit":1,"warnings":[0]},{"selected":"高起订量","recommended_plan":{"U1":"C95013"},"active":["原方案","同封装","跨封装","高起订量"],"eco":[],"audit":3,"warnings":[0]}],"runs":[[[1,0],[10,1],[98,2],[100,1],[692,3],[4998,4],[4999,3]]]},"field-economic-0":{"meta":{"rows":[{"ref":"R101","value":"1K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R102","value":"1K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R103","value":"1K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R104","value":"1K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R105","value":"1K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R106","value":"10K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null},{"ref":"R107","value":"10K","footprint":"0603","code":null,"quantity":1,"dnp":false,"group":null,"locked":false,"reason":null}],"issues":["R108","R109"],"mpn":{"C9907001":"DEMO-1000","C9907002":"DEMO-10000"},"source_type":"DEMO_SYNTHETIC","clock":"2026-12-23T19:30:00+08:00","snapshots":["DEMO_SYNTHETIC_no_price_v1","jlc_smt_demo_202612_v1"],"fingerprints":["222449f95037176c9e765b2a010a6712b7620465adca4e38d4a4bd9be41115ca","314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab","4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"],"input_sha256":{"bom":"0de3223cbdd118561579762def7b9a3e1b940eac79db143829d0840e0300dce4","catalog":"57518b3bdfd056e10177ec7c0c7614d452e0c89b45c8eefd624a353c965249b6","constraints":"5deda1dd1b3f62d99c0456e2ec4ddfcf72524ef20036f53724ef85a81ed7f39e","plans":"4b6ebde91723aa68f64b6e764eca21a98ec58237b498ebf53893a48e3d58c8dc"}},"curve":null,"parts":{},"plans":{},"alpha":[0,1],"audits":[[["缺证测试","R101","C9907001","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R102","C9907001","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R103","C9907001","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R104","C9907001","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R105","C9907001","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R106","C9907002","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R107","C9907002","INSUFFICIENT_EVIDENCE",["G02","G03","G04","G08","G14","G15","G16","G21","G07"],["candidate.eol_status","candidate.library_tier","candidate.moq","candidate.mpq","candidate.pin_count","candidate.pin_map","candidate.power_rating_w","candidate.price_tiers","candidate.stock","candidate.tape_length_mm","candidate.temp_max_c","candidate.temp_min_c","candidate.tempco_ppm","candidate.tolerance_pct","power_rating_w","source.pin_count","source.pin_map","source_lcsc","temp_max_c","temp_min_c","tempco_ppm","tolerance_pct"]],["缺证测试","R108",null,"INSUFFICIENT_EVIDENCE",["G21"],["raw_value"]],["缺证测试","R109",null,"INSUFFICIENT_EVIDENCE",["G21"],["raw_value"]]]],"warnings":["INSUFFICIENT_EVIDENCE · 原始 BOM 或快照不完整，暂停成本比较"],"policies":[{"selected":"暂停比较","recommended_plan":{},"active":[],"eco":[],"audit":0,"warnings":[0]}],"runs":[[[1,0]]]}},"templates":{"bom.csv":"Designator,Value,Footprint,LCSC Part #,MPN,Quantity,DNP\nR1,10K ±1%,0603,C25804,0603WAF1002T5E,1,0\nR2,10K ±1%,0805,C17414,0805W8F1002T5E,1,0\nC1,100nF 50V X7R ±10%,0603,C14663,CC0603KRX7R9BB104,1,0\nC2,100nF 50V X7R ±10%,0805,C49678,CC0805KRX7R9BB104,1,0\n","quotes_template.csv":"商品编号,型号,品牌,封装,分类,引脚数,币种,单价(元),库存,MOQ,MPQ,基础/扩展库,采集时间\nC25804,0603WAF1002T5E,UNI-ROYAL,0603,resistor,2,CNY,,,,,,\nC17414,0805W8F1002T5E,UNI-ROYAL,0805,resistor,2,CNY,,,,,,\nC14663,CC0603KRX7R9BB104,YAGEO,0603,capacitor,2,CNY,,,,,,\nC49678,CC0805KRX7R9BB104,YAGEO,0805,capacitor,2,CNY,,,,,,\n"}};
+
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge=(text,cls='')=>'<span class="badge '+cls+'">'+esc(text)+'</span>';
+const swatch=(text,color)=>'<span><i style="background:'+color+'"></i>'+esc(text)+'</span>';
+const title={case1:'传感器板阻容换料',case2:'五类换料陷阱',case3:'电源板改版评估',field:'实板脱敏 · 缺证核查'};
+const statuses={APPROVED_CANDIDATE:['通过','ok'],REJECTED:['拒绝','stop'],INSUFFICIENT_EVIDENCE:['缺证','check'],CONDITIONAL_REVIEW:['复核','check']};
+const components=[['元件买断','buy_cny','var(--blue)'],['换料','setup_cny','var(--warn)'],['残值抵扣','salvage_cny','var(--ok)'],['改版','revision_cny','var(--revision)'],['附加','extra_cny','var(--gray)']];
+const online=Boolean(config.token);
+const boardFees=[['工程费','engineering_cny','#8B5CF6'],['钢网费','stencil_cny','#DB7093'],['焊点费','solder_cny','#0891B2']];
+let customFiles=null;
+let current=null,cache=null,end=1000,seq=0,timer,lastCase='case1';
+const s={case:'case1',mode:'economic',boards:5,g10:false,scope:'subset',joints_per_board:null};
+$('#scanTab').hidden=$('#scopePanel').hidden=$('#customTab').hidden=$('#customOpen').hidden=!online;
+let pending;
+async function post(url,body,headers,signal){
+ const response=await fetch(url,{method:'POST',signal,body,headers:{'X-BOMShift-Token':config.token,...headers}});
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error||'无法取得结果');
+ return data;
+}
+// Only the Python-generated policy can select a plan. Prices in the tables
+// are rational fractions of a cent, rounded HALF_UP per merged part.
+function breakpoint(entries,n){
+ let lo=0,hi=entries.length;
+ while(lo+1<hi){
+  const mid=(lo+hi)>>1;
+  if(entries[mid][0]<=n)lo=mid;else hi=mid;
+ }
+ return entries[lo];
+}
+const halfUp=(a,b)=>(2n*a+b)/(2n*b);
+const money=v=>(v/100n)+'.'+String(v%100n).padStart(2,'0');
+function cost(pack,name,n){
+ const plan=pack.plans[name];
+ let buy=0n,salvage=0n;
+ for(const key of plan.items){
+  const item=pack.parts[key];
+  const [,loss,num,den]=breakpoint(item.tiers,n);
+  const need=n*item.quantity+loss;
+  const count=Math.max(item.minimum,Math.ceil(need/item.step)*item.step);
+  buy+=halfUp(BigInt(count)*BigInt(num),BigInt(den));
+  salvage+=halfUp(BigInt(count-need)*BigInt(num)*BigInt(pack.alpha[0]),BigInt(den)*BigInt(pack.alpha[1]));
+ }
+ const setup=BigInt(plan.setup),revision=BigInt(plan.revision),extra=BigInt(plan.extra);
+ return {total:buy+setup+revision+extra-salvage,values:[buy,setup,salvage,revision,extra]};
+}
+function offlineResult(pack,n){
+ const runs=pack.runs;
+ const [,idx]=breakpoint(runs[(n-1)%runs.length],n);
+ const {active,audit,warnings,...decision}=pack.policies[idx];
+ const quotes=Object.fromEntries(active.map(name=>[name,cost(pack,name,n)]));
+ const max=values=>values.reduce((a,b)=>a>b?a:b,0n);
+ const left=max(active.map(k=>quotes[k].values[2]));
+ const span=left+max(active.map(k=>quotes[k].total+quotes[k].values[2]));
+ const scale=v=>{
+  const milli=span?halfUp(v*10000000n,span):0n;
+  return (milli/1000n)+'.'+String(milli%1000n).padStart(3,'0');
+ };
+ const costs={};
+ for(const [name,{total,values}] of Object.entries(quotes)){
+  let pos=left;
+  const segments=values.map((v,i)=>{
+   const start=i===2?left-v:pos;
+   if(i!==2)pos+=v;
+   return [scale(start),scale(v)];
+  });
+  costs[name]={total_cny:money(total),segments};
+  components.forEach(([,key],i)=>costs[name][key]=money(values[i]));
+ }
+ const savings_cny=active.length?money(quotes['原方案'].total-quotes[decision.selected].total):null;
+ return {...decision,savings_cny,costs,checks:pack.audits[audit],warnings:warnings.map(i=>pack.warnings[i])};
+}
+function offlineCurve(pack){
+ if(!pack.curve)return null;
+ const {plans,...curve}=pack.curve,views={};
+ const series=plans.map(name=>[name,Array.from({length:5000},(_,i)=>Number(cost(pack,name,i+1).total))]);
+ for(const limit of [1000,5000]){
+  const peak=Math.max(...series.map(([,line])=>Math.max(...line.slice(0,limit))));
+  const step=Math.max(1,Math.ceil(peak/400));
+  const ticks=Array.from({length:5},(_,i)=>String(step*i));
+  const lines=Object.fromEntries(series.map(([name,line])=>[name,line.slice(0,limit).map(v=>Math.floor(v*25/step))]));
+  views[limit]={ticks,lines};
+ }
+ return {views,...curve};
+}
+async function load(selection,signal){
+ if(selection.case==='custom'){
+  const {boards,mode,scope,joints_per_board}=selection;
+  const body=JSON.stringify({...customFiles,boards,mode,scope,joints_per_board});
+  const data=await post('/api/custom-analyze',body,{'Content-Type':'application/json'},signal);
+  return {...data,selection};
+ }
+ if(online)return post('/api/analyze',JSON.stringify(selection),{'Content-Type':'application/json'},signal);
+ const key=[selection.case,selection.mode,Number(selection.g10)].join('-');
+ const pack=config.packed[key];
+ if(cache?.key!==key)cache={key,meta:{...pack.meta,curve:offlineCurve(pack)}};
+ return {selection,meta:cache.meta,result:offlineResult(pack,selection.boards)};
+}
+function update(wait=0){
+ const request=++seq;
+ clearTimeout(timer);
+ pending?.abort();
+ current=null;
+ $('#error').hidden=true;
+ $('#json').disabled=$('#csv').disabled=true;
+ if(online)$('#results').style.opacity='.45';
+ $('#heading').textContent=title[s.case];
+ const custom=s.case==='custom',board=s.scope==='board';
+ $('#ecoPanel').hidden=$('#trapsPanel').hidden=custom;
+ $('.settings [data-drop]').hidden=custom;
+ $('.demo').textContent=custom?'本机分析':'DEMO_SYNTHETIC · 模拟数据';
+ $('#customTab').setAttribute('aria-pressed',String(custom));
+ $('#customOpen').textContent=custom?'更换 BOM 或报价':'分析我的 BOM';
+ $('#board').setAttribute('aria-checked',String(board));
+ $('#jointRow').hidden=!board;
+ $('#scopeNote').textContent=board?'含工程、钢网与焊点费':'仅看换料相关';
+ for(const key of ['case','mode','n','end'])for(const b of all('[data-'+key+']')){
+  const value=key==='end'?end:key==='n'?s.boards:s[key];
+  b.setAttribute('aria-pressed',String(b.dataset[key]===String(value)));
+  if(key==='mode')b.disabled=s.case==='field'||(custom&&b.dataset.mode==='private');
+ }
+ $('#qty').value=$('#slider').value=s.boards;
+ $('#slider').style.setProperty('--pct',((s.boards-1)/4999*100)+'%');
+ $('#g10').disabled=s.case!=='case3';
+ $('#g10').setAttribute('aria-checked',String(s.g10));
+ $('#traps').setAttribute('aria-checked',String(s.case==='case2'));
+ $('#rateNote').textContent=s.case==='field'?'原始证据不完整，暂停估价。':board?
+  (s.mode==='standard'?'标准模式缺少整单费率。':'使用演示贴装费率，金额仅供估算。'):{
+  economic:'不含共同工程、钢网及焊点费。',
+  standard:'标准换料费已计入。整板工程、钢网与焊点费待核。',
+  private:'演示整盘采购与包装跳变。私有库入库须人工复核。'
+ }[s.mode];
+ if(s.mode==='private')$('#rateNote').textContent='本单现金支出含整盘采购。余料留待下批复用，库存够用时每种料仅收 5 元换料费（演示费率）。';
+ $('#modes').title=$('#rateNote').textContent;
+ $('#board').title=$('#scopeNote').textContent;
+ timer=setTimeout(async()=>{
+  try{
+   pending=new AbortController();
+   const data=await load({...s},pending.signal);
+   if(request!==seq)return;
+   current=data;
+   $('#state').className='badge'+(online?' ok':'');
+   $('#state').textContent=online?'已连接 Python 内核':'离线演示模式';
+   $('#results').hidden=false;
+   draw();
+   $('#json').disabled=false;
+   $('#csv').disabled=!data.result.costs[data.result.selected];
+   $('#csv').lastChild.textContent=custom&&!Object.keys(data.result.recommended_plan).length?'导出原方案 BOM':'导出优化 BOM';
+  }catch(err){
+   if(request!==seq)return;
+   current=null;
+   $('#results').hidden=true;
+   $('#state').className='badge check';
+   $('#state').textContent=online?'请求未完成':'离线数据不可用';
+   $('#error').hidden=false;
+   $('#error').textContent=online?err.message:'离线样本无法核算，请检查文件完整性或使用 bomshift ui。';
+  }finally{
+   if(request===seq)$('#results').style.opacity='1';
+  }
+ },wait);
+}
+function choose(id){
+ showScan(false);
+ if(id==='case2'&&s.case!=='case2')lastCase=s.case;
+ s.case=id;s.g10=id==='case3';
+ if(id==='field'||(id==='custom'&&s.mode==='private'))s.mode='economic';
+ update();
+}
+function quantity(n,wait=0){
+ if(Number.isInteger(n)&&n>=1&&n<=5000){
+  s.boards=n;
+  if(n>1000)end=5000;
+  update(wait);
+ }else $('#qty').value=s.boards;
+}
+all('[data-case]').forEach(b=>b.onclick=()=>choose(b.dataset.case));
+all('[data-mode]').forEach(b=>b.onclick=()=>{s.mode=b.dataset.mode;update()});
+all('[data-n]').forEach(b=>b.onclick=()=>quantity(+b.dataset.n));
+all('[data-end]').forEach(b=>b.onclick=()=>{
+ end=+b.dataset.end;
+ if(s.boards>end)quantity(end);else update();
+});
+$('#g10').onclick=()=>{s.g10=!s.g10;update()};
+function readJoints(){
+ const input=$('#joints');
+ s.joints_per_board=s.scope==='board'&&input.value&&input.validity.valid?input.valueAsNumber:null;
+}
+$('#board').onclick=()=>{
+ s.scope=s.scope==='board'?'subset':'board';
+ readJoints();update();
+ if(s.scope==='board')$('#joints').focus();
+};
+$('#joints').oninput=()=>{readJoints();update(300)};
+$('#traps').onclick=()=>choose(s.case==='case2'?lastCase:'case2');
+$('#qty').onchange=e=>quantity(e.target.valueAsNumber);
+$('#qty').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('#slider').oninput=e=>quantity(e.target.valueAsNumber,online?250:0);
+$('#theme').onclick=()=>document.documentElement.classList.toggle('dark');
+
+const metric=(label,value,unit,cls='')=>'<div><h3>'+esc(label)+'</h3><output class="'+cls+'">'+
+   esc(value)+(value==null?'':' <small>'+esc(unit)+'</small>')+'</output></div>';
+function draw(){
+ const {meta,result:r}=current;
+ const switches=meta.curve?.switches||[];
+ $('#metrics').innerHTML=metric('原方案',r.costs['原方案']?.total_cny,'元')+
+   metric('决策 · '+r.selected,r.costs[r.selected]?.total_cny,'元')+
+   metric('净节省',r.savings_cny,'元','gain')+(s.case==='custom'?
+    metric('入选替代',Object.keys(r.recommended_plan).length,'个位号'):metric('首个成本切换点 N*',switches[0],'片'));
+ $('#breakdown').hidden=!Object.keys(r.costs).length;
+ const keys=s.scope==='board'?[...components,...boardFees]:components;
+ $('#legend').innerHTML=keys.map(([name,,color])=>swatch(name,color)).join('');
+ $('#mix').innerHTML=Object.entries(r.costs).map(([name,row])=>{
+   const segs=row.segments.map(([x,w],i)=>'<rect x="'+x+'" width="'+w+'" height="18" fill="'+keys[i][2]+'"/>').join('');
+   const info=keys.filter(([,key],i)=>i<2||i>=5||row[key]!=='0.00').map(([label,key])=>label+' '+esc(row[key])).join('　');
+   return '<div class="mix-row"><b>'+esc(name)+'</b><svg class="track" aria-hidden="true" viewBox="0 0 10000 18" preserveAspectRatio="none">'+segs+
+     '</svg><output>'+esc(row.total_cny)+'</output><small>'+info+'</small></div>';
+ }).join('');
+ const source=new Map(meta.rows.map(row=>[row.ref,row.code]));
+ $('#verdicts').innerHTML=Object.entries(statuses).map(([k,[label,cls]])=>{
+  const n=r.checks.filter(item=>item[3]===k).length;
+  return n?badge(label+' '+n,cls):'';
+ }).join('');
+ $('#gates').innerHTML=r.checks.map(([name,ref,code,status,rules,missing],i)=>{
+  let reason=esc(rules.join(' · ')||'通过');
+  if(missing.length)reason+='<details><summary>缺 '+missing.length+' 项</summary>'+esc(missing.join(' / '))+'</details>';
+  if(r.reasons?.[i]?.length)reason+='<details><summary>判定依据</summary>'+r.reasons[i].map(esc).join('<br>')+'</details>';
+  return '<tr><td>'+esc(ref)+'</td><td>'+esc(source.get(ref))+'</td><td>'+esc(code)+'<div class="sub">'+esc(name)+'</div></td><td>'+
+    badge(...statuses[status])+'</td><td>'+reason+'</td></tr>';
+ }).join('');
+ $('.source-note').textContent=s.case==='custom'?'本机分析 · 以导入资料为准':'DEMO_SYNTHETIC · 模拟数据，非实时报价';
+ const origin=s.case==='custom'?[meta.source_type,meta.clock]:['样本时钟 '+meta.clock,'DEMO_SYNTHETIC · 仅供演练，禁止据此投产。'];
+ $('#notes').textContent=[...r.warnings,...(meta.clock?origin:[])].join('　');
+ const moq=r.checks.find(([name])=>name==='高起订量');
+ $('#eligibility').hidden=!moq;
+ if(moq){
+  const review=moq[4].includes('G16');
+  $('#eligibility').innerHTML='<i></i>高起订量 · '+(review?
+   'G16 要求人工复核整批采购与余料。即使橙线最低，也不进入同封装决策。':
+   esc(statuses[moq[3]][0]+' · '+moq[4].join(' / ')))+
+   (s.g10?' 蓝线跨封装仅作 L3 改版提案。':'');
+ }
+ $('.eco-note').textContent=s.case==='case3'?(s.g10?'G10 · 跨封装仅供 L3 ECO 评估，已计入改版费。导出仅含通过门禁的同封装决策。':'G10 已关闭，跨封装方案不参与比较。'+(switches.includes(1626)?'N* = 1626 时，原方案与同封装方案的成本排序反转，已不再比较改版费。':'')):'';
+ const notice=s.case==='field'?'缺少立创料号或标称值。保留全部 9 个位号的待核结论，暂停报价和 BOM 导出。':
+  s.case==='case3'?(s.g10?'跨封装仅作改版建议，不自动改图':'跨封装已关闭'):
+  s.case==='case2'?'陷阱演练 · C1 至 C4 和 F1 均不得换料。库存不足时正常对照也可能被拒绝。':'';
+ $('#error').hidden=!notice&&!r.status;
+ const labels={engineering_fee_cny:'工程费',stencil_fee_cny:'钢网费',solder_joint_fee_table:'焊点费率',joints_per_board:'每板焊点数',
+  candidate_lcsc:'候选料号',quote:'人民币报价',source_snapshot:'原件快照',dnp:'是否装配（DNP）',
+  raw_value:'标称值',moq:'最小起订量',mpq:'包装倍数',library_tier:'基础库或扩展库',pin_count:'引脚数'};
+ $('#error').textContent=r.status?((meta.clock||r.missing_fields.every(k=>labels[k]))?r.status+' · 缺少 '+r.missing_fields.map(k=>labels[k]||k).join('、'):r.warnings[0]):notice;
+ chart();
+}
+
+function labelPosition(candidates,at,cy,w){
+ const best=candidates.sort((a,b)=>a.score-b.score)[0]??{cx:at,ly:Math.max(22,cy-30)};
+ return {cx:Math.max(46,Math.min(w-46,best.cx)),ly:best.ly};
+}
+function chart(){
+ if(!current)return;
+ const c=current.meta.curve;
+ $('#trend').hidden=!c;
+ if(!c)return;
+ const view=c.views[end],palette=['var(--muted)','var(--ok)','var(--blue)','var(--warn)'];
+ const plot=$('#plot'),w=plot.clientWidth,h=w<480?205:230,L=48,R=w-23,T=34,B=h-29;
+ const x=n=>L+(n-1)*(R-L)/(end-1),y=v=>B-v*(B-T)/10000;
+ const series=Object.entries(view.lines);
+ const color=(name,i)=>({'原方案':'var(--muted)','基础库':'var(--ok)','同封装':'var(--ok)','跨封装':'var(--blue)','高起订量':'var(--warn)'}[name]||palette[i%4]);
+ $('#series').innerHTML=series.map(([name],i)=>swatch(name,color(name,i))).join('');
+ let svg='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="不同批量下固定方案的可控成本" font-size="11" fill="currentColor">';
+ view.ticks.forEach((label,i)=>{
+  const yy=y(i*2500);
+  svg+='<path stroke="var(--border)" d="M'+L+' '+yy+'H'+R+'"/><text text-anchor="end" x="'+(L-9)+'" y="'+(yy+4)+'">'+esc(label)+'</text>';
+ });
+ for(const n of [1,end/4,end/2,end*3/4,end])svg+='<text x="'+x(n)+'" y="'+(h-9)+'" text-anchor="middle">'+n+'</text>';
+ series.forEach(([name,line],i)=>{
+  const points=line.map((v,j)=>x(j+1).toFixed(2)+','+y(v).toFixed(2)).join(' '),stroke=color(name,i);
+  svg+='<polygon points="'+L+','+B+' '+points+' '+R+','+B+'" fill="'+stroke+'" opacity=".065"/>'+
+    '<polyline points="'+points+'" fill="none" stroke="'+stroke+'" stroke-linejoin="round" stroke-width="2"/>';
+ });
+ const occupied=[];
+ let labels='';
+ for(const n of c.switches.filter(n=>n<=end)){
+  const at=x(n),cy=y(Math.min(...series.map(([,line])=>line[n-1])));
+  // Place every label near its own dot, including closely spaced reel jumps.
+  const candidates=[];
+  for(const dy of [-31,31,-60,60,-89,89]){
+   for(const dx of [0,52,-52,98,-98]){
+    const offset=c.switches.some(m=>m>n&&m<=end&&x(m)-at<40)?-40:0;
+    const cx=Math.min(w-46,Math.max(L+44,at+dx+offset)),ly=cy+dy;
+    if(ly<14||ly>B-13||occupied.some(([a,b])=>Math.abs(cx-a)<92&&Math.abs(ly-b)<28))continue;
+    const hit=series.some(([,line])=>Math.abs(y(line[Math.round((cx-L)*(end-1)/(R-L))])-ly)<15);
+    candidates.push({cx,ly,score:Math.hypot(cx-at-offset,dy)+(hit?35:0)});
+   }
+  }
+  const {cx,ly}=labelPosition(candidates,at,cy,w);
+  occupied.push([cx,ly]);
+  svg+='<path stroke="var(--gray)" stroke-dasharray="3 4" d="M'+at+' '+cy+'V'+B+'"/>'+
+   '<path d="M'+at+' '+cy+'L'+cx+' '+ly+'" stroke="var(--blue)" opacity=".65"/>'+
+   '<circle cx="'+at+'" cy="'+cy+'" r="4" fill="var(--card)" stroke="var(--blue)" stroke-width="2"/>';
+  labels+='<g class="crossing"><rect x="'+(cx-43)+'" y="'+(ly-12)+'" width="86" height="24" rx="12" stroke="var(--border)" fill="var(--card)"/>'+
+   '<text x="'+cx+'" y="'+(ly+4)+'" font-size="12" text-anchor="middle" fill="var(--blue)" font-weight="600">N* = '+n+'</text></g>';
+ }
+ const active=x(s.boards);
+ svg+='<path d="M'+active+' '+T+'V'+B+'" stroke="var(--blue)" opacity=".35" stroke-dasharray="2 4"/>';
+ for(const [name,line] of series)if(name===current.result.selected)
+  svg+='<circle cx="'+active+'" cy="'+y(line[s.boards-1])+'" r="4" fill="var(--blue)" stroke="var(--card)" stroke-width="1.5"/>';
+ plot.innerHTML=svg+labels+'</svg><span id="hover" hidden></span>';
+ const nAt=e=>Math.min(end,Math.max(1,Math.round((e.clientX-plot.getBoundingClientRect().left-L)*(end-1)/(R-L))+1));
+ plot.onpointermove=e=>{
+  const n=nAt(e),tag=$('#hover');
+  tag.textContent=n+' 片';tag.hidden=false;tag.style.left=Math.min(w-88,x(n)+5)+'px';
+ };
+ plot.onpointerleave=()=>$('#hover').hidden=true;
+ plot.onclick=e=>quantity(nAt(e));
+ $('#ranges').innerHTML=c.segments.filter(a=>a.start<=end).map(a=>'<span><b class="num">'+a.start+'–'+Math.min(a.end,end)+
+  '</b> 片　'+esc([a.winner,...a.tied].join(' / '))+(a.tied.length?' 并列':'')+'</span>').join('');
+}
+new ResizeObserver(chart).observe($('#trend'));
+
+function download(file,text,type){
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([text],{type:type+';charset=utf-8'}));
+ a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+$('#json').onclick=()=>{
+ const {selection,result,meta}=current;
+ const {curve,mpn,rows,...source}=meta;
+ const summary={selection,...source,...result,switches:curve?.switches||[],segments:curve?.segments||[],
+   scope:selection.scope,automatic_writeback:false};
+ delete summary.optimized_csv;
+ download(s.case+'-'+s.boards+'.json',JSON.stringify(summary,null,2),'application/json');
+};
+$('#csv').onclick=()=>{
+ const {meta,result}=current;
+ if(result.optimized_csv)return download('custom-'+s.boards+'-optimized.csv','\ufeff'+result.optimized_csv,'text/csv');
+ const rows=[['Designator','Value','Footprint','LCSC Part #','MPN','Quantity','DNP','Protected_Lock','Lock_Reason','Ref_Group','Variant_ID','Original_LCSC','Source_Type']];
+ for(const p of meta.rows){
+  const code=(!p.dnp&&!p.locked&&result.recommended_plan[p.ref])||p.code;
+  rows.push([p.ref,p.value,p.footprint,code,meta.mpn[code],p.quantity,+p.dnp,+p.locked,p.reason,p.group,p.variant,p.code,meta.source_type]);
+ }
+ const quote=v=>'"'+String(v??'').replace(/^(?=\s*[=+\-@])/,"'").replace(/"/g,'""')+'"';
+ download(s.case+'-'+s.boards+'-optimized.csv','\ufeff'+rows.map(r=>r.map(quote).join(',')).join('\r\n')+'\r\n','text/csv');
+};
+function openDialog(id){
+ const target=document.getElementById(id);
+ if(target instanceof HTMLDialogElement&&!target.open)target.showModal();
+}
+all('[data-dialog]').forEach(b=>b.onclick=()=>openDialog(b.dataset.dialog));
+$('#stepBom').onclick=()=>openDialog(online?'custom':'bom');
+$('#stepQty').onclick=()=>{$('#qty').focus();$('#qty').select()};
+$('#stepAudit').onclick=()=>($('#gates').rows.length?$('.audit'):$('#csv')).scrollIntoView({behavior:'smooth',block:'start'});
+$('#useQuote').onclick=()=>{
+ const transfer=new DataTransfer();
+ transfer.items.add(quoteSource);
+ $('#customQuote').files=transfer.files;
+ $('#customStamp').value=$('#stamp').value.trim();
+ $('#import').close();
+ openDialog('custom');
+};
+$('#customTab').onclick=()=>customFiles?choose('custom'):openDialog('custom');
+all('[data-template]').forEach(b=>b.onclick=()=>download(b.dataset.template,'\ufeff'+config.templates[b.dataset.template],'text/csv'));
+all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+all('dialog').forEach(d=>d.onclose=()=>{
+ if(location.hash==='#'+d.id)history.replaceState(null,'',location.href.split('#')[0]);
+});
+window.onhashchange=()=>openDialog(location.hash.slice(1));
+window.onhashchange();
+$('#project').oninput=()=>{
+ const path=$('#project').value.trim();
+ const args=path?['mcp','--bom',path]:['mcp'];
+ $('#config').textContent=JSON.stringify({mcpServers:{bomshift:{command:'bomshift',args}}},null,2);
+};
+$('#project').oninput();
+all('[data-copy]').forEach(b=>b.onclick=async()=>{
+ const source=document.getElementById(b.dataset.copy),label=b.textContent;
+ try{await navigator.clipboard.writeText(source.textContent);b.textContent='已复制'}
+ catch{
+  const range=document.createRange();range.selectNodeContents(source);
+  const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);
+  b.textContent='已选中，请按 Ctrl+C';
+ }
+ setTimeout(()=>b.textContent=label,1800);
+});
+
+$('#onlineImport').hidden=!online;
+$('#offlineImport').hidden=online;
+let converted;
+let quoteSource;
+const modes=all('#quoteMode button');
+modes.forEach((button,i)=>button.onclick=()=>{
+ clearQuote();
+ modes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ $('#quoteFile').hidden=i===1;
+ $('#quotePaste').hidden=i===0;
+ if(i)$('#quotePaste').focus();
+});
+$('#quotePaste').oninput=clearQuote;
+function clearQuote(){
+ quoteSource=null;
+ converted=null;
+ $('#useQuote').hidden=true;
+ $('#getCatalog').disabled=$('#getList').disabled=true;
+ $('#importStatus').textContent='';
+}
+$('#quoteFile').onchange=$('#stamp').oninput=clearQuote;
+$('#convert').onclick=async()=>{
+ clearQuote();
+ const paste=$('#quotePaste').hidden?'':$('#quotePaste').value;
+ const file=$('#quotePaste').hidden?$('#quoteFile').files[0]:paste.trim()?new File([paste],'quote.csv'):null;
+ const stamp=$('#stamp').value.trim();
+ const status=$('#importStatus');
+ if(!file||!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608){
+  status.textContent='请选择不超过 8 MiB 的 CSV 或 XLSX 报价。';return;
+ }
+ const controls=[...modes,$('#convert'),$('#quoteFile'),$('#quotePaste'),$('#stamp')];
+ controls.forEach(el=>el.disabled=true);
+ try{
+  const headers={'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()};
+  if(paste.split(/\r?\n/,1)[0].includes('\t'))headers['X-Format']='tsv';
+  if(stamp)headers['X-Captured-At']=stamp;
+  converted=await post('/api/import',file,headers);
+  quoteSource=converted.converted_csv?new File([converted.converted_csv],'quote.csv',{type:'text/csv'}):file;
+  status.textContent=converted.catalog.source_type+' · '+converted.catalog.parts.length+' 个料号，均待核验。';
+  $('#useQuote').hidden=false;
+  $('#getCatalog').disabled=$('#getList').disabled=false;
+ }catch(err){status.textContent=err.message}
+ finally{controls.forEach(el=>el.disabled=false)}
+};
+$('#getCatalog').onclick=()=>download('catalog.json',JSON.stringify(converted.catalog,null,2),'application/json');
+$('#getList').onclick=()=>download('missing_evidence_checklist.md',converted.checklist,'text/markdown');
+
+function parseCsv(text){
+ const rows=[];let row=[],field='',quoted=false,closed=false;
+ function push(){row.push(field.trim());field='';closed=false}
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(quoted){
+   if(c!=='"')field+=c;
+   else if(text[i+1]==='"'){field+='"';i++}
+   else{quoted=false;closed=true}
+  }else if(c===',')push();
+  else if(c==='\r'||c==='\n'){
+   if(c==='\r'&&text[i+1]==='\n')i++;
+   push();if(row.some(Boolean))rows.push(row);row=[];
+  }else if(c==='"'&&!field&&!closed)quoted=true;
+  else if(closed||c==='"')throw Error('CSV 引号格式错误');
+  else field+=c;
+  if(rows.length>20000||row.length>256)throw Error('请将预览文件限制在 2 万行、256 列以内。');
+ }
+ if(quoted)throw Error('CSV 引号未闭合');
+ push();if(row.some(Boolean))rows.push(row);
+ return rows;
+}
+async function preview(file){
+ openDialog('bom');
+ $('#usePreview').hidden=true;
+ const status=$('#csvStatus'),view=$('#preview');
+ view.replaceChildren();status.textContent='解析中…';
+ try{
+  if(!file||!file.name.toLowerCase().endsWith('.csv')||file.size>4194304)throw Error('请选择不超过 4 MiB 的 CSV 文件。');
+  const bytes=await file.arrayBuffer();
+  let text;
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}
+  catch{text=new TextDecoder('gb18030',{fatal:true}).decode(bytes)}
+  const [head,...rows]=parseCsv(text);
+  if(!head||!rows.length)throw Error('未找到表头和数据行。');
+  const aliases=[['designator','reference','refdes','位号','元件位号'],['value','comment','值','参数','元件值','规格','注释'],
+    ['footprint','package','封装','封装名称'],['lcscpart#','lcscpartnumber','lcsc','立创编号','立创料号','嘉立创料号','立创商城编号','商品编号']];
+  const labels=['位号','标称值','封装','立创料号'];
+  const keys=head.map(h=>h.toLowerCase().replace(/[\s_-]/g,''));
+  const cols=aliases.map((names,i)=>{
+   const matches=keys.map((key,j)=>names.includes(key)?j:-1).filter(j=>j>=0);
+   if(matches.length>1)throw Error(labels[i]+' 存在多个对应列，请先核对。');
+   return matches[0]??-1;
+  });
+  const seen=new Set(),dups=new Set(),warnings=new Set();
+  const table=[];
+  let missing=0;
+  rows.forEach((row,i)=>{
+   const vals=cols.map(j=>row[j]||'');
+   if(row.length!==head.length)warnings.add('第 '+(i+2)+' 行列数异常');
+   const absent=labels.filter((label,j)=>!vals[j]);
+   if(absent.length){missing++;warnings.add('缺少 '+absent.join('、'))}
+   for(const ref of vals[0].toUpperCase().split(/[,，、;\s]+/).filter(Boolean)){
+    if(seen.has(ref))dups.add(ref);seen.add(ref);
+   }
+   if(i<100)table.push('<tr>'+vals.map(v=>'<td>'+esc(v||'—')+'</td>').join('')+'</tr>');
+  });
+  if(dups.size)warnings.add('重复位号 '+[...dups].slice(0,10).join('、'));
+  status.className=warnings.size?'alert':'';
+  status.textContent=[file.name,rows.length+' 行 · '+seen.size+' 个位号 · '+missing+' 行缺项',
+     ...[...warnings].slice(-10),rows.length>100?'仅展示前 100 行':''].join('　');
+  view.innerHTML='<table><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+table.join('')+'</tbody></table>';
+  $('#usePreview').hidden=!online;
+  $('#usePreview').onclick=()=>{
+   const transfer=new DataTransfer();transfer.items.add(file);
+   $('#customBom').files=transfer.files;
+   $('#bom').close();openDialog('custom');
+  };
+ }catch(err){status.className='alert';status.textContent=err.message}
+}
+$('#bomFile').onchange=e=>{preview(e.target.files[0]);e.target.value=''};
+all('[data-drop]').forEach(box=>{
+ box.onclick=()=>$('#bomFile').click();
+ box.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();box.click()}};
+ box.ondragover=e=>{e.preventDefault();box.classList.add('over')};
+ box.ondragleave=()=>box.classList.remove('over');
+ box.ondrop=e=>{e.preventDefault();box.classList.remove('over');preview(e.dataTransfer.files[0])};
+});
+window.ondragover=e=>e.preventDefault();
+window.ondrop=e=>e.preventDefault();
+async function upload(file){
+ if(!file)return null;
+ if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608)throw Error('请选择不超过 8 MiB 的 CSV 或 XLSX。');
+ const data=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(reader.error);
+  reader.readAsDataURL(file);
+ });
+ return {format:file.name.split('.').pop().toLowerCase(),base64:data.split(',')[1]};
+}
+$('#custom').addEventListener('beforetoggle',e=>{
+ if(e.newState!=='open')return;
+ $('#customStatus').textContent=s.boards+' 片 · '+(s.mode==='standard'?'标准':'经济')+' · '+
+  (s.scope==='board'?'整单估算':'仅看换料相关')+' · 可在分析条件中调整';
+});
+$('#runCustom').onclick=async()=>{
+ const button=$('#runCustom');
+ button.disabled=true;
+ try{
+  const bom=$('#customBom').files[0];
+  if(!bom)throw Error('请选择 BOM。');
+  const payload={bom:await upload(bom),quote:await upload($('#customQuote').files[0]),captured_at:$('#customStamp').value.trim()||null};
+  for(const key of ['catalog','constraints','analysis']){
+   const file=$('#'+key).files[0];
+   if(file)payload[key]=JSON.parse(await file.text());
+  }
+  title.custom=bom.name;
+  customFiles=payload;
+  $('#custom').close();choose('custom');
+ }catch(err){$('#customStatus').textContent=err.message}
+ finally{button.disabled=false}
+};
+function showScan(active){
+ $('main').classList.toggle('scanning',active);
+ $('#scanView').hidden=!active;
+ $('#scanTab').setAttribute('aria-pressed',String(active));
+ if(active)all('[data-case],#customTab').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+$('#scanTab').onclick=()=>showScan(true);
+const scanLabels={ALREADY_BASIC:['基础库','ok'],ALREADY_PREFERRED:['优选库','check'],
+ CANDIDATE_FOUND:['可参考','ok'],MANUAL_REVIEW:['人工核对','check'],DNP:['不装配','']};
+function scanRow(r,risk){
+ const dot=risk&&risk.level!=='ok'?'<i class="risk '+risk.level+'" title="'+esc(risk.note)+'"></i>':'';
+ const link=r.datasheet_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.datasheet_url)+'">手册 ↗</a>':'';
+ const part=r.suggested_lcsc?'<b>'+esc(r.suggested_lcsc)+'</b> '+(r.suggested_tier==='basic'?'基础':'优选'):'';
+ const stock=r.stock==null?'—':'<span class="sub">库存 '+esc(r.stock)+'</span> '+link;
+ return '<tr><td>'+esc(r.designator)+'</td><td>'+esc(r.value)+' <span class="sub">'+esc(r.footprint)+'</span></td>'+
+  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.warnings.join('；'))+'">'+badge(...scanLabels[r.status])+dot+'</td>'+
+  '<td title="'+esc((r.suggested_mfr||r.matched_mfr||'')+' '+r.attrs_summary)+'">'+part+stock+'</td></tr>';
+}
+let lastBom,market='normal',notices=[],scanSeq=0,scanTimer,scanAbort;
+function renderHealth(h){
+ const grade=$('#healthGrade');
+ grade.textContent=h.grade+' · '+h.score;
+ grade.dataset.grade=h.grade;
+ $('#healthAlerts').innerHTML=h.top_warnings.map(t=>badge(t,/EOL|NRND/.test(t)?'stop':'check')).join('');
+ const dimensions=Object.values(h.dimensions).map(d=>'<p><b>'+esc(d.name)+'　'+d.score+' / '+d.max+'</b>　'+esc(d.reason)+'</p>');
+ const matches=h.matched_notices.map(n=>'<p><b>'+esc(n.id)+' · '+esc(n.source_type)+' · '+esc(n.severity)+'</b>　'+esc(n.title)+
+  '　'+esc(n.published_at)+'　'+esc(n.designators.join('、'))+'（'+esc([n.lcsc,n.keyword,n.category].filter(Boolean).join(' / '))+
+  '） <a href="'+esc(n.source_url)+'" target="_blank" rel="noopener noreferrer">来源 ↗</a></p>');
+ $('#healthDetail').innerHTML='<p>'+esc(h.scenario_label)+' · '+h.boards+' 片 · '+esc(h.eval_date)+'　镜像更新 '+esc(h.last_modified)+
+  '（'+(h.age_days==null?'账龄未知':h.age_days+' 天')+'）</p>'+dimensions.join('')+matches.join('');
+}
+function resetScore(){
+ clearTimeout(scanTimer);
+ scanAbort?.abort();
+ $('#healthGrade').textContent='—';
+ $('#healthGrade').removeAttribute('data-grade');
+ $('#healthAlerts').textContent=$('#healthDetail').textContent='';
+ $('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=true;
+ return ++scanSeq;
+}
+async function scanFile(file){
+ const seq=resetScore(),msg=$('#scanStatus');
+ scanAbort=new AbortController();
+ const signal=scanAbort.signal;
+ msg.hidden=false;msg.textContent='正在核对…';
+ try{
+  if(!file){
+   const res=await fetch('/api/stm32-demo',{signal});
+   if(!res.ok)throw Error('无法读取示例');
+   file=new File([await res.blob()],'STM32.csv');
+  }
+  if(seq!==scanSeq)return;
+  lastBom=file;
+  if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608)throw Error('请选择不超过 8 MiB 的 CSV 或 XLSX。');
+  const boards=$('#healthBoards').valueAsNumber;
+  if(!Number.isInteger(boards)||boards<1||boards>100000000)throw Error('请输入有效的正整数批量。');
+  const format=file.name.split('.').pop().toLowerCase();
+  let body=file,headers={'Content-Type':'application/octet-stream','X-Format':format,'X-Boards':String(boards),'X-Market':market};
+  if(notices.length){
+   const encoded=await upload(file);
+   body=JSON.stringify({name:file.name,format,content_b64:encoded.base64,boards,market,notices});
+   if(new Blob([body]).size>8388608)throw Error('含公告的请求超过 8 MiB，请精简文件或清除公告。');
+   headers={'Content-Type':'application/json'};
+  }
+  const result=await post('/api/scan-basic',body,headers,signal);
+  if(seq!==scanSeq)return;
+  const h=result.supply_health,risks=new Map(h.row_risks.map(r=>[r.designator,r]));
+  renderHealth(h);
+  const k=result.summary;
+  $('#scanMetrics').innerHTML=metric('装配位号',k.populated_lines,'个')+metric('已用基础库',k.already_basic_lines,'个')+
+   metric('可参考平替',k.replaceable_unique_parts,'种')+metric('可避开换料费上限',k.est_feeder_saving_cny,'元','gain');
+  $('#scanName').textContent=file.name;
+  $('#scanRows').innerHTML=result.rows.map(r=>scanRow(r,risks.get(r.designator))).join('');
+  $('#exportScan').onclick=()=>download('scan.csv','\ufeff'+result.csv,'text/csv');
+  msg.hidden=true;
+  $('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=false;
+ }catch(err){if(seq===scanSeq)msg.textContent=err.message}
+}
+function refreshHealth(wait=0){
+ if(!lastBom)return;
+ resetScore();
+ scanTimer=setTimeout(()=>scanFile(lastBom),wait);
+}
+$('#healthBoards').oninput=()=>refreshHealth(250);
+all('[data-market]').forEach(b=>b.onclick=()=>{
+ market=b.dataset.market;
+ all('[data-market]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+ refreshHealth();
+});
+$('#loadNotice').onclick=()=>$('#noticeFile').click();
+$('#noticeFile').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';
+ if(!file)return;
+ try{
+  if(file.size>262144)throw Error();
+  const entries=JSON.parse(await file.text());
+  if(!Array.isArray(entries)||!entries.length||entries.length>64)throw Error();
+  notices=entries;
+  $('#clearNotice').hidden=false;
+  $('#loadNotice').textContent=(entries.every(n=>n?.source_type==='DEMO_SYNTHETIC')?'模拟公告':'公告')+' · '+entries.length;
+  $('#scanStatus').hidden=true;
+  refreshHealth();
+ }catch{
+  $('#scanStatus').hidden=false;
+  $('#scanStatus').textContent='未载入，请选择含 1–64 条公告的 JSON 数组（≤256 KiB）。';
+ }
+};
+$('#clearNotice').onclick=()=>{
+ notices=[];$('#clearNotice').hidden=true;$('#loadNotice').textContent='导入公告';
+ $('#scanStatus').hidden=true;refreshHealth();
+};
+$('#tryScan').onclick=()=>scanFile();
+$('#scanFile').onchange=e=>{if(e.target.files[0])scanFile(e.target.files[0]);e.target.value=''};
+const dropZone=$('#scanDrop');
+dropZone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#scanFile').click()}};
+dropZone.ondragover=e=>{e.preventDefault();dropZone.classList.add('over')};
+dropZone.ondragleave=()=>dropZone.classList.remove('over');
+dropZone.ondrop=e=>{e.preventDefault();dropZone.ondragleave();if(e.dataTransfer.files[0])scanFile(e.dataTransfer.files[0])};
+update();
+</script></body></html>

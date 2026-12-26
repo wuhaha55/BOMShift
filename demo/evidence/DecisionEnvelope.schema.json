@@ -1,0 +1,408 @@
+{
+  "$defs": {
+    "FieldProvenance": {
+      "enum": [
+        "SOURCE_FILE",
+        "SNAPSHOT",
+        "DATASHEET_VERIFIED",
+        "USER_DECLARED",
+        "UNKNOWN"
+      ],
+      "title": "FieldProvenance",
+      "type": "string"
+    },
+    "RevisionCostProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "require_confirmation": {
+          "const": true,
+          "title": "Require Confirmation",
+          "type": "boolean"
+        },
+        "layout_labor_cny": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Layout Labor Cny"
+        },
+        "pcb_reproto_cny": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pcb Reproto Cny"
+        },
+        "test_validation_cny": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Test Validation Cny"
+        },
+        "scrap_old_inventory_cny": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scrap Old Inventory Cny"
+        },
+        "recert_cny": {
+          "anyOf": [
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "ge": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Recert Cny"
+        }
+      },
+      "required": [
+        "require_confirmation",
+        "layout_labor_cny",
+        "pcb_reproto_cny",
+        "test_validation_cny",
+        "scrap_old_inventory_cny",
+        "recert_cny"
+      ],
+      "title": "RevisionCostProfile",
+      "type": "object"
+    },
+    "SourceType": {
+      "enum": [
+        "OFFICIAL_API",
+        "USER_EXPORT_CSV",
+        "USER_EXPORT_XLSX",
+        "MANUAL_VERIFIED",
+        "DEMO_SYNTHETIC"
+      ],
+      "title": "SourceType",
+      "type": "string"
+    },
+    "Verdict": {
+      "enum": [
+        "APPROVED_CANDIDATE",
+        "CONDITIONAL_REVIEW",
+        "REJECTED",
+        "INSUFFICIENT_EVIDENCE"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "校验上游给出的证据摘要。硬拒绝优先，不能用待核或收益掩盖。",
+  "properties": {
+    "group_savings_cny": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "ge": 0
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Group Savings Cny"
+    },
+    "verdict": {
+      "$ref": "#/$defs/Verdict"
+    },
+    "reasons": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Reasons",
+      "type": "array"
+    },
+    "designator": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Designator"
+    },
+    "candidate_lcsc": {
+      "anyOf": [
+        {
+          "pattern": "^C[0-9]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Candidate Lcsc"
+    },
+    "source_line": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Line"
+    },
+    "variant_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Variant Id"
+    },
+    "snapshot_ids": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Snapshot Ids",
+      "type": "array"
+    },
+    "snapshot_fingerprints": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Snapshot Fingerprints",
+      "type": "array"
+    },
+    "source_types": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SourceType"
+      },
+      "title": "Source Types",
+      "type": "array"
+    },
+    "eval_clock": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Eval Clock"
+    },
+    "policy_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Policy Id"
+    },
+    "checked_gates": {
+      "default": [],
+      "items": {
+        "pattern": "^G(0[1-9]|1[0-9]|2[0-2])$",
+        "type": "string"
+      },
+      "title": "Checked Gates",
+      "type": "array"
+    },
+    "field_provenance": {
+      "additionalProperties": {
+        "$ref": "#/$defs/FieldProvenance"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Field Provenance",
+      "type": "object"
+    },
+    "revision_cost_profile": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RevisionCostProfile"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "eco_only": {
+      "default": false,
+      "title": "Eco Only",
+      "type": "boolean"
+    },
+    "rejected_gates": {
+      "default": [],
+      "items": {
+        "pattern": "^G(0[1-9]|1[0-9]|2[0-2])$",
+        "type": "string"
+      },
+      "title": "Rejected Gates",
+      "type": "array"
+    },
+    "review_gates": {
+      "default": [],
+      "items": {
+        "pattern": "^G(0[1-9]|1[0-9]|2[0-2])$",
+        "type": "string"
+      },
+      "title": "Review Gates",
+      "type": "array"
+    },
+    "insufficient_gates": {
+      "default": [],
+      "items": {
+        "pattern": "^G(0[1-9]|1[0-9]|2[0-2])$",
+        "type": "string"
+      },
+      "title": "Insufficient Gates",
+      "type": "array"
+    },
+    "missing_fields": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Missing Fields",
+      "type": "array"
+    },
+    "next_action": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Next Action"
+    },
+    "all_gates_passed": {
+      "default": false,
+      "title": "All Gates Passed",
+      "type": "boolean"
+    },
+    "evidence_complete": {
+      "default": false,
+      "title": "Evidence Complete",
+      "type": "boolean"
+    },
+    "benefit": {
+      "anyOf": [
+        {
+          "enum": [
+            "cost",
+            "risk",
+            "both"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Benefit"
+    }
+  },
+  "required": [
+    "verdict",
+    "reasons"
+  ],
+  "title": "DecisionEnvelope",
+  "type": "object"
+}

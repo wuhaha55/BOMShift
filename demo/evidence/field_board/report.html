@@ -1,0 +1,230 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOMShift · 实板脱敏电阻子集 · DEMO_SYNTHETIC 缺证核查</title><style>
+@font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
+:root{
+ --canvas:#F6F7F9;--card:#FFFFFF;--border:#E5E7EB;--rule:#F1F5F9;--head:#F8FAFC;--rail:#EEF2F6;
+ --ink:#0F172A;--secondary:#475569;--muted:#64748B;--gray:#94A3B8;--blue:#2563EB;--hover:#1D4ED8;
+ --ok:#059669;--ok-bg:#ECFDF5;--warn:#D97706;--warn-bg:#FFFBEB;--bad:#DC2626;--bad-bg:#FEF2F2;
+ --shadow:0 1px 2px rgba(15,23,42,.04);
+ --sans:Digits,system-ui,-apple-system,"Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif;
+ --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 var(--sans)}
+.brand{display:inline-flex;align-items:center;gap:9px;font:700 16px/22px var(--sans);letter-spacing:-.025em}
+.brand svg{color:var(--blue);width:22px;height:22px}
+.demo{display:inline-flex;align-items:center;height:24px;padding:0 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:99px;color:#475569;font:500 11px/1 var(--mono)}
+.eyebrow{color:var(--muted);font:600 12px/18px var(--sans);letter-spacing:.06em}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:99px;font:600 12px/22px var(--sans);padding:1px 10px;color:var(--secondary);background:var(--rule);white-space:nowrap}
+.badge:before{content:"";height:6px;width:6px;border-radius:50%;background:var(--muted)}
+.ok .badge,.badge.ok{color:var(--ok);background:var(--ok-bg)}
+.check .badge,.badge.check{color:#92400E;background:var(--warn-bg)}
+.stop .badge,.badge.stop{color:var(--bad);background:var(--bad-bg)}
+.ok .badge:before,.badge.ok:before{background:var(--ok)}
+.check .badge:before,.badge.check:before{background:var(--warn)}
+.stop .badge:before,.badge.stop:before{background:var(--bad)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{white-space:nowrap;text-align:left}
+th{background:var(--head);color:var(--secondary);font:600 12px/18px var(--sans)}
+td{border-top:1px solid var(--rule)}
+.num,code,time,output,svg text{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+
+main,header>div{max-width:1280px;margin:auto;padding:0 clamp(16px,4.1vw,52px)}
+header{border-bottom:1px solid var(--border);background:white}
+header>div{height:56px;display:flex;align-items:center;gap:16px}
+header .context{margin-right:auto;color:var(--muted);font-size:13px}
+header .context:before{content:"/";margin-right:16px;color:#CBD5E1}
+main{padding-top:26px;padding-bottom:48px}
+h1,h2,h3{font-weight:700;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+h1{font-size:clamp(24px,3vw,32px);margin:6px 0 12px}
+h2{font-size:22px;margin:24px 0 10px}
+h3{font-size:16px;margin:18px 0 8px}
+p{color:var(--secondary);margin:6px 0;overflow-wrap:anywhere}
+.intro p{font-size:14px;display:inline;margin-right:12px}
+.provenance{color:var(--muted);font:13px/1.6 var(--mono);overflow-wrap:anywhere;border:none;margin:0}
+.provenance summary{font:500 13px/22px var(--sans);padding:6px 0}
+.provenance strong{font-weight:400}
+a{color:var(--blue);text-decoration:none}
+a:hover{color:var(--hover);text-decoration:underline}
+nav{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:14px;margin:18px 0}
+.wrap,.kpis,figure{background:white;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 0;margin:16px 0}
+.kpis div{padding:0 24px;color:var(--secondary);font-size:14px}
+.kpis div+div{border-left:1px solid var(--border)}
+.kpis b{display:block;font:700 clamp(20px,2.3vw,30px)/1.3 var(--mono);margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
+.kpis div:first-child b{font-family:var(--sans);color:var(--blue)}
+.kpis small{font:400 16px var(--sans);color:var(--muted)}
+.notice{margin:14px 0;border-left:2px solid var(--warn);background:var(--warn-bg);color:#92400E;padding:12px 18px;border-radius:0 6px 6px 0}
+.stale{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
+.wrap{overflow:auto;margin:14px 0 20px}
+th,td{padding:10px 18px}
+th.num{font-family:var(--sans)}
+.num{text-align:right}
+td{font:14px/1.6 var(--mono)}
+td.long{min-width:260px;white-space:normal;overflow-wrap:anywhere;color:var(--secondary)}
+td.cash{font-weight:600}
+tr.pick td:first-child{color:var(--blue);font-weight:700}
+summary{cursor:pointer;font-weight:600;padding:12px 0;color:var(--secondary)}
+section{margin-top:36px;border-top:1px solid var(--border);scroll-margin-top:12px}
+#audit p{font:13px/1.7 var(--mono)}
+figure{margin:16px 0;padding:22px 26px;break-inside:avoid}
+figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px;color:var(--secondary);font-size:13px}
+figcaption b{color:var(--ink);margin-right:auto;font-size:15px}
+figcaption i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px}
+.costs div{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;overflow-wrap:anywhere;margin-top:14px}
+.costs svg{background:var(--rail);border-radius:5px}
+.trend svg{display:block}
+@media(max-width:760px){
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}
+ .kpis div{padding:0 14px}.kpis div:nth-child(3){border:none}
+ th,td{padding:10px}figure{padding:14px}.costs div{grid-template-columns:28% 1fr}
+ header .context{display:none}header .demo{margin-left:auto}
+}
+@media print{
+ body{background:white;font-size:10pt}main{padding:0}nav{display:none}
+ table,td{font-size:8pt}td,th{white-space:normal;padding:4px}
+ .wrap{overflow:visible}tr{break-inside:avoid}details::details-content{display:block;content-visibility:visible}
+}
+</style></head>
+<body><header><div><div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div><span class="context">成本分析报告</span><span class="demo">DEMO_SYNTHETIC</span></div></header><main><div class="eyebrow">BOM ANALYSIS</div><h1>实板脱敏电阻子集 · DEMO_SYNTHETIC 缺证核查</h1>
+<details class="provenance"><summary>查看快照来源与时效</summary>
+<p><strong>DEMO_SYNTHETIC  /  DEMO_SYNTHETIC_no_price_v1  /  距评估时钟 0 天</strong></p>
+<p><strong>DEMO_SYNTHETIC  /  jlc_smt_demo_202612_v1  /  距评估时钟 1 天</strong></p>
+</details><div class="intro">
+<p>评估时钟 2026-12-23T19:30:00+08:00，时效阈值 30 天。已选择离线模式 B。跳过副本写回与 DRC</p>
+<p>包含合成演示数据，仅供算法验算。请勿用于采购或生产。</p>
+</div><div class="kpis"><div>5 片 · 同封装决策<b>暂停比较</b></div><div>建议换料位号<b>0</b></div><div>拒绝 / 缺证 / 复核<b>0 / 9 / 0</b></div><div>首个成本切换点 N*<b>—</b></div></div><nav><a href="#lot-5">5 片明细</a><a href="#audit">来源核对</a></nav>
+<h2>批量决策</h2>
+<p>可控子集口径（人民币）。净成本 = 元件买断费 − 余料残值 + 换料费 + 附加工艺费 + 改版费。共同工程、钢网和焊点费不计入。待核方案仅供估算。</p>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="num">批量</th>
+<th scope="col" class="">同封装决策</th>
+<th scope="col" class="num">换料位号数</th>
+<th scope="col" class="num">原成本</th>
+<th scope="col" class="num">决策成本</th>
+<th scope="col" class="num">节省</th>
+<th scope="col" class="">L3 人工提案</th>
+</tr></thead><tbody>
+<tr class="">
+<td class="num">5</td>
+<td class=""><span class="badge check">暂停比较</span></td>
+<td class="num">0</td>
+<td class="num">—</td>
+<td class="num">—</td>
+<td class="num">—</td>
+<td class="">—</td>
+</tr>
+</tbody></table></div>
+<p>G21 CSV 第 9 行 缺少 Value/Comment</p>
+<p>G21 CSV 第 10 行 缺少 Value/Comment</p>
+<section id="lot-5">
+<h2>5 片 · 暂停比较</h2>
+<p>注意 · INSUFFICIENT_EVIDENCE · 原始 BOM 或快照不完整，暂停成本比较</p>
+<details open><summary>逐位号判定与复核依据</summary>
+<h3>候选审查</h3>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="">方案</th>
+<th scope="col" class="">位号</th>
+<th scope="col" class="">原料</th>
+<th scope="col" class="">候选</th>
+<th scope="col" class="">判定</th>
+<th scope="col" class="">规则</th>
+<th scope="col" class="">证据与行动</th>
+</tr></thead><tbody>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R101</td>
+<td class="">—</td>
+<td class="">C9907001</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R102</td>
+<td class="">—</td>
+<td class="">C9907001</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R103</td>
+<td class="">—</td>
+<td class="">C9907001</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R104</td>
+<td class="">—</td>
+<td class="">C9907001</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R105</td>
+<td class="">—</td>
+<td class="">C9907001</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R106</td>
+<td class="">—</td>
+<td class="">C9907002</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R107</td>
+<td class="">—</td>
+<td class="">C9907002</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G02, G03, G04, G08, G14, G15, G16, G21, G07</td>
+<td class="long">G02 功率与电流降额，缺少 power_rating_w / G02 功率与电流降额，缺少 candidate.power_rating_w / G03 标称值与容差，缺少 tolerance_pct / G03 标称值与容差，缺少 candidate.tolerance_pct / G03 标称值与容差，缺少 tempco_ppm / G03 标称值与容差，缺少 candidate.tempco_ppm / G04 介质与温度等级，缺少 temp_min_c / G04 介质与温度等级，缺少 candidate.temp_min_c / G04 介质与温度等级，缺少 temp_max_c / G04 介质与温度等级，缺少 candidate.temp_max_c / G07 封装名称与焊盘几何，缺焊盘几何数据，仅能核对名称，需核实数据手册 / G08 引脚编号与功能逐脚匹配，缺少 source.pin_count / G08 引脚编号与功能逐脚匹配，缺少 source.pin_map / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_count / G08 引脚编号与功能逐脚匹配，缺少 candidate.pin_map / G11 高度与净空，未声明净空，高度增量未知 / G14 库存覆盖需求与损耗，缺少 candidate.stock / G15 生命周期，缺少 candidate.eol_status / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm / G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq / G21 必查字段缺失，缺少 source_lcsc / G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct / 请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、source.pin_count、source.pin_map、source_lcsc、temp_max_c、temp_min_c、tempco_ppm、tolerance_pct</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R108</td>
+<td class="">—</td>
+<td class="">—</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G21</td>
+<td class="long">G21 CSV 第 9 行 缺少 Value/Comment / 请核对 CSV 原行与位号，补齐字段并消除冲突后重新导入。</td>
+</tr>
+<tr class="check">
+<td class="">缺证测试</td>
+<td class="">R109</td>
+<td class="">—</td>
+<td class="">—</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G21</td>
+<td class="long">G21 CSV 第 10 行 缺少 Value/Comment / 请核对 CSV 原行与位号，补齐字段并消除冲突后重新导入。</td>
+</tr>
+</tbody></table></div>
+</details>
+</section>
+<section id="audit">
+<h2>来源与 SHA-256</h2>
+<p>bom · 0de3223cbdd118561579762def7b9a3e1b940eac79db143829d0840e0300dce4</p>
+<p>catalog · 57518b3bdfd056e10177ec7c0c7614d452e0c89b45c8eefd624a353c965249b6</p>
+<p>constraints · 5deda1dd1b3f62d99c0456e2ec4ddfcf72524ef20036f53724ef85a81ed7f39e</p>
+<p>plans · 4b6ebde91723aa68f64b6e764eca21a98ec58237b498ebf53893a48e3d58c8dc</p>
+<p>gate_policies_20261222_v1 · 4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4</p>
+<p>DEMO_SYNTHETIC_no_price_v1 · 222449f95037176c9e765b2a010a6712b7620465adca4e38d4a4bd9be41115ca</p>
+<p>jlc_smt_demo_202612_v1 · 314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab</p>
+</section></main></body></html>

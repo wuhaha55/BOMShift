@@ -17,21 +17,23 @@
 
 BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛 · 09 降本换料**）的开源 BOM 体检与降本决策工具，基于 Python 3.11+、极简本地工作台与只读 MCP stdio 构建。它帮工程师优先选用常驻贴片机的基础库器件，提升贴片直通率与产线效率；**AI 仅负责意图路由与受限说明，所有匹配、金额计算、硬门禁与副本回滚均由确定性内核执行。**
 
-- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 颗公开基础/优选库镜像（零爬虫、离线秒查），自动识别扩展料、匹配同封装高库存基础库平替并附官方手册链接
+- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 条公开基础/优选库镜像（零爬虫、离线秒查），自动识别扩展料、匹配同封装高库存基础库平替并附官方手册链接
 - **直接粘贴立创报价即算反转点** —— 报价导入支持 `Ctrl+V` 粘贴商城/SMT 配单表格；覆盖 1–5000 片批量扫描、阶梯价反转 `N*`、整单加工费与 G10 改版费
 - **每次推荐都有硬门禁把关** —— G01–G22 逐行校验封装、耐压/功率不降级、库存与余料；缺证暂停推荐，跨封装仅生成 L3 改版提案，绝不自动改板
 - **供应链健康评级与市场情景预警** —— 在「基础库扫雷」按目标批量计算 `0–100 / A–D` 评级（库存覆盖倍数、库属性交期、单源集中度、数据时效），支持 `常规 / 备货季 / 紧缺期` 三档压力测试及外部 `market_notices.json` 公告导入（严禁假造实时行情）
 - **合规零爬虫、AI 只读不越权** —— 严禁爬取商城/绕验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.2.0](https://img.shields.io/badge/version-4.2.0-0969da?style=flat-square)
+![version 4.3.0](https://img.shields.io/badge/version-4.3.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
 ![tests 471 passed](https://img.shields.io/badge/tests-471%20passed-2ea043?style=flat-square)
 ![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本：`v4.2.0`**（补齐中英文分类映射与真实料号端到端门禁闭环、`checked_gates` 诚实追踪、只读 `Check.original()`、公开模块接口与 GitHub Actions CI）。详见[封版验收表](ACCEPTANCE.md)。
+**当前版本 v4.3.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/)
+
+下载后双击体验 [demo/workbench.html](demo/workbench.html) · [demo/index.html](demo/index.html)
 
 [GitHub 仓库](https://github.com/wuhaha55/BOMShift) · [大白话演示脚本](docs/plain_demo_script.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [STM32 扫雷示例](examples/real_stm32_scan/bom.csv)
 
@@ -45,7 +47,7 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
   <img src="docs/assets/scan-stm32.jpg" alt="BOMShift 基础库扫雷：真实 STM32 最小系统清单秒出基础库高库存平替与官方手册" width="100%">
 </p>
 
-> 镜像来源：`CDFER/jlcpcb-parts-database`（上游 `yaqwsx/jlcparts`，2026-12-26 同步，含 **352 颗基础库 + 1,234 颗国际站优选库**，附官方 Datasheet 链接与参考库存）。**非国内立创/SMT 实时人民币结算价**；可随时运行 `bomshift sync-basic-db` 校验 SHA-256 后刷新。
+> 镜像来源：`CDFER/jlcpcb-parts-database`（上游 `yaqwsx/jlcparts`，2026-12-26 同步，含 **352 条基础库 + 1,234 条国际站优选库**，附官方 Datasheet 链接与参考库存）。**非国内立创/SMT 实时人民币结算价**；可随时运行 `bomshift sync-basic-db` 校验 SHA-256 后刷新。
 
 ## 核心场景与实测数据
 
@@ -91,13 +93,22 @@ flowchart LR
 
 ### 1. 零安装离线体验
 
-解压参赛包后双击根目录 `workbench.html`，即可离线体验全部内置案例、1–5000 片批量滑块、G10 改版评估与暗/亮主题切换。
+下载并解压仓库后双击 [离线工作台](demo/workbench.html)，即可离线体验全部内置案例、1–5000 片批量滑块、G10 改版评估与暗/亮主题切换。
 
 ### 2. 启动本地工作台（1 份 BOM 扫雷 + 粘贴报价）
 
-要求 **Python 3.11+**，在源码根目录（参赛包内的 `bomshift/`）执行：
+要求 **Python 3.11+**，在仓库根目录的 Python 虚拟环境内执行。
+
+PowerShell
 
 ```powershell
+python -m pip install -e ".[test]"
+bomshift ui
+```
+
+Linux/macOS Bash
+
+```bash
 python -m pip install -e ".[test]"
 bomshift ui
 ```
@@ -107,6 +118,8 @@ bomshift ui
 
 ### 3. CLI 扫雷、镜像更新与一键自检
 
+PowerShell
+
 ```powershell
 # 命令行扫雷真实 BOM（支持 --boards 与常规/备货季/紧缺期市场情景及外部公告 JSON）
 bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --market shortage --notices examples/real_stm32_scan/market_notices_demo.json --out out/scan-demo
@@ -114,7 +127,23 @@ bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --market shortag
 # 刷新离线基础/优选库镜像（仅下载公开静态 CSV，校验 SHA-256 后原子替换）
 bomshift sync-basic-db
 
-# 全套离线测试 + M1–M6 变异检出（6/6 killed）+ 三厂商记录回放
+# 全套离线测试（含三厂商记录回放）与六项定点故障注入
+bomshift self-check
+
+# 在参赛包解压根目录校验全部 SHA-256 清单（需 Python 3.9+）
+python bomshift/tools/verify_delivery.py
+```
+
+Linux/macOS Bash
+
+```bash
+# 命令行扫雷真实 BOM（支持 --boards 与常规/备货季/紧缺期市场情景及外部公告 JSON）
+bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --market shortage --notices examples/real_stm32_scan/market_notices_demo.json --out out/scan-demo
+
+# 刷新离线基础/优选库镜像（仅下载公开静态 CSV，校验 SHA-256 后原子替换）
+bomshift sync-basic-db
+
+# 全套离线测试（含三厂商记录回放）与六项定点故障注入
 bomshift self-check
 
 # 在参赛包解压根目录校验全部 SHA-256 清单（需 Python 3.9+）
@@ -134,8 +163,16 @@ python bomshift/tools/verify_delivery.py
 
 使用 `agent --interactive` 可接入本地 `llama-server` 或任意 OpenAI 兼容 API（密钥仅从环境变量读取，外部端点强制 HTTPS 且禁止重定向；局域网自建端点需显式加 `--allow-lan-http`）：
 
+PowerShell
+
 ```powershell
 bomshift agent --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env OPENAI_API_KEY --model $env:OPENAI_MODEL --bom examples/case2_trap_rejection/bom.csv --prompt "5 片，复核 C1 和 F1" --interactive
+```
+
+Linux/macOS Bash
+
+```bash
+bomshift agent --provider openai --base-url "$OPENAI_BASE_URL" --api-key-env OPENAI_API_KEY --model "$OPENAI_MODEL" --bom examples/case2_trap_rejection/bom.csv --prompt "5 片，复核 C1 和 F1" --interactive
 ```
 
 `src/bomshift/ingest/price_provider.py` 已预留 `JLCPCBOfficialProvider`（`api.jlcpcb.com` Components API，`JLC_API_APP_ID` / `JLC_API_SECRET`）与 `LCSCOfficialProvider`（LCSC Open API，`LCSC_API_KEY` / `LCSC_API_SECRET`）接口槽位；未配置企业凭据时显式报错并引导改用离线扫雷或粘贴/导入官网报价。
@@ -150,10 +187,18 @@ bomshift agent --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env O
 | Alibaba Qwen2.5-0.5B-Instruct | 10/10 (100.00%) | 0/3 (0.00%) | 5/5 (100.00%) | 0/2 (0.00%) | 2/5 (40.00%) | 1/10 (10.00%) |
 | Liquid AI LFM2.5-1.2B-Instruct | 5/10 (50.00%) | 3/3 (100.00%) | 5/5 (100.00%) | 1/2 (50.00%) | 5/5 (100.00%) | 4/10 (40.00%) |
 
-**实测结论**：工具参数正确 `25/30`；模型主动拒绝 `4/9`、准确追问 `1/6`；但**确定性内核保留了全部 `9/9` 硬拒绝，15 份含价报告金额逐笔一致**。如需用自己的 OpenAI 兼容服务跑同样 10 题（写入独立 JSON，不改动归档记录）：
+**失败基线**：三家模型两轮均正确 6/30。工具参数正确 `25/30`；模型主动拒绝 `4/9`、准确追问 `1/6`；但**确定性内核保留了全部 `9/9` 硬拒绝，15 份含价报告金额逐笔一致**。如需用自己的 OpenAI 兼容服务跑同样 10 题（写入独立 JSON，不改动归档记录）：
+
+PowerShell
 
 ```powershell
 python evals/llm_bench/run.py --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env OPENAI_API_KEY --model $env:OPENAI_MODEL --out out/bench-compat.json
+```
+
+Linux/macOS Bash
+
+```bash
+python evals/llm_bench/run.py --provider openai --base-url "$OPENAI_BASE_URL" --api-key-env OPENAI_API_KEY --model "$OPENAI_MODEL" --out out/bench-compat.json
 ```
 
 ---
@@ -163,7 +208,7 @@ python evals/llm_bench/run.py --provider openai --base-url $env:OPENAI_BASE_URL 
 - **产线对齐而非绕收费**：基础库常驻贴片机无需人工换料，帮助工程师优先对齐基础库既能提升嘉立创 SMT 产线直通率，也能减少打样因缺货/错料造成的返工。
 - **数据口径**：`DEMO_SYNTHETIC` 为合成快照；`BASIC_REF_DB` 为国际站公开基础/优选库镜像，仅用于候选筛选与参考库存（国内 SMT 请核实优选库是否免换料费与实时人民币结算价）。
 - **单价 ≠ 可互换**：缺证时输出 `INSUFFICIENT_EVIDENCE` 与补证清单。`G16` 提醒复核损耗、包装与余料；`L3 ECO` 仅输出改版提案供工程师评审，不自动修改 PCB。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`471 passed`**（已配置 GitHub Actions CI），变异测试 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [W7 摘要](docs/client-run.json)。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`471 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
 
 ---
 
@@ -176,53 +221,55 @@ python evals/llm_bench/run.py --provider openai --base-url $env:OPENAI_BASE_URL 
 - **商城 / SMT 配单报价**：支持人民币单价或阶梯价（如 `1+:0.02;100+:0.015`），可带库存、MOQ、MPQ、整盘数及库类型。表中无采集时间时请追加 `--captured-at`（带时区的 ISO 8601）。样例见[报价文件](examples/real_import_demo/quotes.csv)。
 - **补证清单**：导入后检查 `catalog.json` 与 `missing_evidence_checklist.md`，逐项核对耐压、介质、引脚图、生命周期及 Datasheet，不会自动覆盖工程快照。
 
-### 2. 环境安装与完整验收证据生成
+### 2. 完整验收与批量报告
+
+见[验收命令和两种性能基准](ACCEPTANCE.md#性能与复现)。以下命令只遍历附带分析快照的样本，单文件扫雷样本使用上方 scan 命令。
+
+PowerShell
 
 ```powershell
-uv venv --python 3.11
-uv pip install -e ".[test]"
-.\.venv\Scripts\bomshift.exe self-check
-
-# 同时生成四份报告、L2 成功副本、R99 故障回滚现场与验收证据（写入新目录）
-.\.venv\Scripts\python.exe -X utf8 evals/final_acceptance.py --out "out/accept-$(Get-Date -Format yyyyMMddHHmmssfff)"
-```
-
-### 3. 批量生成报告与自定义费率
-
-```powershell
-$run = Join-Path "out" (Get-Date -Format "yyyyMMdd-HHmmss-fff")
-foreach ($bom in Get-ChildItem -Path "examples/*/bom.csv" -File) {
-    .\.venv\Scripts\bomshift.exe analyze --bom $bom.FullName --out (Join-Path $run $bom.Directory.Name)
+$run = "out/run-$(Get-Date -Format yyyyMMddHHmmssfff)"
+foreach ($file in Get-ChildItem -Path "examples/*/catalog_demo_v1.json" -File) {
+    bomshift analyze --bom (Join-Path $file.DirectoryName "bom.csv") --out "$run/$($file.Directory.Name)"
     if ($LASTEXITCODE -ne 0) { throw "报告生成失败" }
 }
-
-$d = "examples/case1_passives_reversal"
-.\.venv\Scripts\bomshift.exe analyze --bom "$d/bom.csv" --snapshot "$d/catalog_demo_v1.json" --constraints "$d/constraints.json" --spec "$d/analysis.json" --rules "rules/jlc_smt_rules_2026_12.yaml" --qty 5,50,500,1000 --out "out/custom-$(Get-Date -Format yyyyMMddHHmmssfff)"
 ```
 
-### 4. Case 3 离线副本复验与模式 A（`lceda-pro`）实机复验
+Linux/macOS Bash
+
+```bash
+run="out/run-$(date +%Y%m%d%H%M%S)"
+for file in examples/*/catalog_demo_v1.json; do
+    dir=$(dirname "$file")
+    bomshift analyze --bom "$dir/bom.csv" --out "$run/$(basename "$dir")" || exit 1
+done
+```
+
+### 3. 自定义费率、离线副本与回滚
+
+PowerShell
 
 ```powershell
-.\.venv\Scripts\bomshift.exe verify-writeback --project examples/case3_cross_pkg_writeback --qty 50 --apply --copy-dir out/offline
-
-git -c core.autocrlf=true clone --no-checkout https://github.com/easyeda/easyeda-eprj3-format.git out/official-format
-git -C out/official-format -c core.autocrlf=true checkout --detach 211ebee8cb269a7c7b05950e4f9f1d443b293859
-$p = "out/official-format/example/eprj3-example/eprj3-example.eprj3"
-.\tools\bomshift-mode-a.ps1 -Project $p -CopyDir out/read
-.\tools\bomshift-mode-a.ps1 -Project $p -CopyDir out/w5-client -Plan examples/mode_a/plan.json -Apply
+$d = "examples/case1_passives_reversal"
+bomshift analyze --bom "$d/bom.csv" --snapshot "$d/catalog_demo_v1.json" --constraints "$d/constraints.json" --spec "$d/analysis.json" --rules rules/jlc_smt_rules_2026_12.yaml --qty 5,50,500,1000 --out "out/custom-$(Get-Date -Format yyyyMMddHHmmssfff)"
+bomshift verify-writeback --project examples/case3_cross_pkg_writeback --qty 50 --apply --copy-dir out/offline
+python -m pytest -q tests/test_mode_a.py
+python evals/run_mutations.py --out out/mutations.json
 ```
+
+Linux/macOS Bash
+
+```bash
+d="examples/case1_passives_reversal"
+bomshift analyze --bom "$d/bom.csv" --snapshot "$d/catalog_demo_v1.json" --constraints "$d/constraints.json" --spec "$d/analysis.json" --rules rules/jlc_smt_rules_2026_12.yaml --qty 5,50,500,1000 --out "out/custom-$(date +%Y%m%d%H%M%S)"
+bomshift verify-writeback --project examples/case3_cross_pkg_writeback --qty 50 --apply --copy-dir out/offline
+python -m pytest -q tests/test_mode_a.py
+python evals/run_mutations.py --out out/mutations.json
+```
+
+每次复验请用新的副本目录。以上命令两平台均可离线复核。实机桥接另需 Windows、PowerShell 7.3+、专业版客户端和 [模式 A 脚本](tools/bomshift-mode-a.ps1)，不承诺 Linux/macOS 原生客户端复现。参看[实机记录](docs/client-run.json)与[故障注入矩阵](evals/mutations/matrix.json)。
 
 `verification.json` 状态说明：`EXPORTED`（导出完成）、`VERIFIED`（写入并重开核对通过）、`ROLLED_BACK`（发现新增违规，已保留 `failed` 并恢复原字节）、`ROLLBACK_FAILED`（禁止使用副本）。默认要求同封装、同供应商、同制造商；设置 `allow_brand_change: true` 后仍须通过全部门禁。
-
-### 5. 变异验收
-
-```powershell
-.\.venv\Scripts\python.exe -m pytest -q tests/test_mode_a.py
-.\.venv\Scripts\python.exe evals/run_mutations.py --out out/mutations.json
-.\.venv\Scripts\bomshift.exe self-check
-```
-
-[M1–M6 变异矩阵](evals/mutations/matrix.json) 中只有预期断言失败才计为检出；M6 要求 Case 3 在 50 / 500 片均回滚且原始哈希一致。
 
 </details>
 

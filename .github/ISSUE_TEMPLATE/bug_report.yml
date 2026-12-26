@@ -1,0 +1,21 @@
+name: 报告问题
+description: 报告问题，请勿上传密钥、私有工程或未脱敏报价。
+body:
+  - type: textarea
+    attributes:
+      label: 复现环境
+      description: 版本、操作系统、Python 和浏览器版本
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 复现步骤
+      description: 请附脱敏后的最小输入、命令或页面操作
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 期望与实际结果
+      description: 请列出差异、报错或门禁编号
+    validations:
+      required: true

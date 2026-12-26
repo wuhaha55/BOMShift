@@ -1,0 +1,21 @@
+name: 申请补充器件
+description: 申请补充器件，请勿上传密钥、私有工程或未脱敏报价。
+body:
+  - type: textarea
+    attributes:
+      label: 器件身份
+      description: 立创编号、制造商、型号与封装
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 需求与约束
+      description: 用途、关键参数、装配或替代限制
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: 可核验证据
+      description: 公开手册链接或授权资料来源及日期，无资料请注明
+    validations:
+      required: true

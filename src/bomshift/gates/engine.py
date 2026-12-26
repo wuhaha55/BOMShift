@@ -4,7 +4,7 @@ import hashlib
 import sys
 from collections import Counter, defaultdict
 from copy import copy
-from decimal import Context, ROUND_HALF_UP, localcontext
+from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
 import yaml
@@ -39,6 +39,8 @@ def _policy(data: bytes):
             expected = "G10"
         if gate["on_fail"] != expected:
             raise ValueError(f"{key} 禁止更改硬门禁处置")
+    if gates["G08"]["on_missing_pin_map"] != "INSUFFICIENT" or gates["G10"]["writeback"] != "L3_ECO_ONLY":
+        raise ValueError("禁止放宽引脚图缺证或跨封装写回限制")
     for name in ("allow_pkg_change", "relax_tolerance"):
         if type(policy[name]) is not bool:
             raise ValueError(f"{name} 必须为布尔值")
@@ -144,6 +146,10 @@ class GateEngine:
             snapshot_fingerprints=(catalog.fingerprint(), self.rules.fingerprint(), policy_hash),
             source_types=(catalog.source_type, self.rules.source_type, SourceType(self.policy["source_type"])),
         )
+
+    def stock_warn_threshold(self) -> Decimal:
+        """报告侧库存覆盖预警倍数，不改变 G14 的硬门槛。"""
+        return Decimal(self.policy["gates"]["G14"]["warn_below"])
 
     def rebind(self, catalog, rules):
         engine = copy(self)

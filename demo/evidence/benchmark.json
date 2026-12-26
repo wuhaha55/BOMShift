@@ -1,0 +1,12 @@
+{
+  "name": "固定 2 组合解析与渲染开销",
+  "combinations_evaluated": 2,
+  "elapsed_s": 0.2524204,
+  "source_type": "DEMO_SYNTHETIC",
+  "refs": 100,
+  "group_count": 1,
+  "boards": 5,
+  "evaluated": 2,
+  "elapsed_ns": 252420400,
+  "under_2s": true
+}

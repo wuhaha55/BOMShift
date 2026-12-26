@@ -1,0 +1,44 @@
+{
+  "sources": [
+    {
+      "id": "cat_case3_demo_20261222_v1",
+      "source_type": "DEMO_SYNTHETIC",
+      "captured_at": "2026-12-22T10:00:00+08:00",
+      "age_days": 1,
+      "sha256": "17015a1d6b27d366672147f45ed80cedc4b5183a7e32e42537cb9b8b9997444f"
+    },
+    {
+      "id": "jlc_smt_demo_202612_v1",
+      "source_type": "DEMO_SYNTHETIC",
+      "captured_at": "2026-12-22T10:00:00+08:00",
+      "age_days": 1,
+      "sha256": "314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab"
+    }
+  ],
+  "source_sha256": {
+    "bom": "200165425e9de52731e6f16c1df502048bd9e6d87de5ca6597d4dbb699ad0b79",
+    "catalog": "bd5ba43b38e28b93d9e6e766a939ff7269932083971b3a8b90371506081d87a0",
+    "constraints": "444dc0a9412979f3818fd501ace7c93c9220d30586e8bb3597db4055ab557ccb",
+    "plans": "287285fdac327e26edb2ff02ade43dd3bf2f375748d3270f96d8e0a61fd77fcf",
+    "netlist": "a7a58b7f1c844d990c293ced2032a90597b113725a36b51493ee41038675c303"
+  },
+  "eco": [
+    {
+      "boards": 1000,
+      "plan": "跨封装",
+      "level": "L3",
+      "automatic_writeback": false,
+      "changes": {
+        "U1": "C95009"
+      },
+      "revision_cny": "600.00",
+      "compared_with": "同封装",
+      "savings_cny": "148.44",
+      "checklist": [
+        "复核封装与焊盘",
+        "人工改板并复查网表和 DRC",
+        "确认改版预算及首板验证"
+      ]
+    }
+  ]
+}

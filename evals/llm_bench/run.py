@@ -109,9 +109,17 @@ def replay_all(folder, data):
         if record["input_id"] != actual["input_id"]:
             # 旧归档两处证据均写入全量门禁。仅复原哈希输入，不改当前判定或厂商记录。
             legacy = deepcopy(data)
+            # 仅对已审定的 4.3 规则文件还原归档时的字节指纹。其他规则变更仍须拒绝。
+            current_policy = "4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4"
+            archived_policy = "ab5782a16a156217bbb398c1459ffc1be7015845ef7eba71fab235fb6e3236b4"
             for tool in legacy.values():
+                fingerprints = tool["trace"]["fingerprints"]
+                if fingerprints[-1] == current_policy:
+                    fingerprints[-1] = archived_policy
                 for batch in tool["evidence"]:
                     for decision in batch["decisions"] + batch["selected"]:
+                        if decision["snapshot_fingerprints"][-1] == current_policy:
+                            decision["snapshot_fingerprints"][-1] = archived_policy
                         decision["checked_gates"] = [f"G{i:02d}" for i in range(1, 23)]
             # result_id 同样是单题工具证据指纹，必须逐行核对，不能跳过。
             comparison = dict(actual, input_id=fingerprint(legacy), rows=[

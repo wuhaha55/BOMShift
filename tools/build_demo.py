@@ -71,6 +71,8 @@ def build(evidence: Path, target: Path):
                 copy=read("copy-check/L2-50/verification.json"), fail=read("copy-check/M6-R99/verification.json"),
                 patch=read("copy-check/L2-50/patch.json"), mutations=check["mutation_suite"]["mutations"])
     template = Path(__file__).with_name("screen.html").read_text("utf-8")
+    if (target.parent.parent / "README.md").is_file() and target.parent.name == "demo":
+        template = template.replace('href="bomshift/README.md"', 'href="../README.md"')
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="utf-8", newline="\n") as out:

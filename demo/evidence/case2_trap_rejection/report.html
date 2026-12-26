@@ -1,0 +1,414 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BOMShift · 五类换料陷阱</title><style>
+@font-face{font-family:Digits;src:local("JetBrains Mono"),local("Cascadia Code"),local("Consolas");unicode-range:U+0030-0039;font-weight:400 700}
+:root{
+ --canvas:#F6F7F9;--card:#FFFFFF;--border:#E5E7EB;--rule:#F1F5F9;--head:#F8FAFC;--rail:#EEF2F6;
+ --ink:#0F172A;--secondary:#475569;--muted:#64748B;--gray:#94A3B8;--blue:#2563EB;--hover:#1D4ED8;
+ --ok:#059669;--ok-bg:#ECFDF5;--warn:#D97706;--warn-bg:#FFFBEB;--bad:#DC2626;--bad-bg:#FEF2F2;
+ --shadow:0 1px 2px rgba(15,23,42,.04);
+ --sans:Digits,system-ui,-apple-system,"Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei UI",sans-serif;
+ --mono:"JetBrains Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box;font-variant-numeric:tabular-nums}
+body{margin:0;background:var(--canvas);color:var(--ink);font:15px/1.55 var(--sans)}
+.brand{display:inline-flex;align-items:center;gap:9px;font:700 16px/22px var(--sans);letter-spacing:-.025em}
+.brand svg{color:var(--blue);width:22px;height:22px}
+.demo{display:inline-flex;align-items:center;height:24px;padding:0 9px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:99px;color:#475569;font:500 11px/1 var(--mono)}
+.eyebrow{color:var(--muted);font:600 12px/18px var(--sans);letter-spacing:.06em}
+.badge{display:inline-flex;align-items:center;gap:7px;border-radius:99px;font:600 12px/22px var(--sans);padding:1px 10px;color:var(--secondary);background:var(--rule);white-space:nowrap}
+.badge:before{content:"";height:6px;width:6px;border-radius:50%;background:var(--muted)}
+.ok .badge,.badge.ok{color:var(--ok);background:var(--ok-bg)}
+.check .badge,.badge.check{color:#92400E;background:var(--warn-bg)}
+.stop .badge,.badge.stop{color:var(--bad);background:var(--bad-bg)}
+.ok .badge:before,.badge.ok:before{background:var(--ok)}
+.check .badge:before,.badge.check:before{background:var(--warn)}
+.stop .badge:before,.badge.stop:before{background:var(--bad)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{white-space:nowrap;text-align:left}
+th{background:var(--head);color:var(--secondary);font:600 12px/18px var(--sans)}
+td{border-top:1px solid var(--rule)}
+.num,code,time,output,svg text{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+
+main,header>div{max-width:1280px;margin:auto;padding:0 clamp(16px,4.1vw,52px)}
+header{border-bottom:1px solid var(--border);background:white}
+header>div{height:56px;display:flex;align-items:center;gap:16px}
+header .context{margin-right:auto;color:var(--muted);font-size:13px}
+header .context:before{content:"/";margin-right:16px;color:#CBD5E1}
+main{padding-top:26px;padding-bottom:48px}
+h1,h2,h3{font-weight:700;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+h1{font-size:clamp(24px,3vw,32px);margin:6px 0 12px}
+h2{font-size:22px;margin:24px 0 10px}
+h3{font-size:16px;margin:18px 0 8px}
+p{color:var(--secondary);margin:6px 0;overflow-wrap:anywhere}
+.intro p{font-size:14px;display:inline;margin-right:12px}
+.provenance{color:var(--muted);font:13px/1.6 var(--mono);overflow-wrap:anywhere;border:none;margin:0}
+.provenance summary{font:500 13px/22px var(--sans);padding:6px 0}
+.provenance strong{font-weight:400}
+a{color:var(--blue);text-decoration:none}
+a:hover{color:var(--hover);text-decoration:underline}
+nav{display:flex;gap:12px 24px;flex-wrap:wrap;font-size:14px;margin:18px 0}
+.wrap,.kpis,figure{background:white;border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:20px 0;margin:16px 0}
+.kpis div{padding:0 24px;color:var(--secondary);font-size:14px}
+.kpis div+div{border-left:1px solid var(--border)}
+.kpis b{display:block;font:700 clamp(20px,2.3vw,30px)/1.3 var(--mono);margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
+.kpis div:first-child b{font-family:var(--sans);color:var(--blue)}
+.kpis small{font:400 16px var(--sans);color:var(--muted)}
+.notice{margin:14px 0;border-left:2px solid var(--warn);background:var(--warn-bg);color:#92400E;padding:12px 18px;border-radius:0 6px 6px 0}
+.stale{border-color:var(--bad);color:var(--bad);background:var(--bad-bg)}
+.wrap{overflow:auto;margin:14px 0 20px}
+th,td{padding:10px 18px}
+th.num{font-family:var(--sans)}
+.num{text-align:right}
+td{font:14px/1.6 var(--mono)}
+td.long{min-width:260px;white-space:normal;overflow-wrap:anywhere;color:var(--secondary)}
+td.cash{font-weight:600}
+tr.pick td:first-child{color:var(--blue);font-weight:700}
+summary{cursor:pointer;font-weight:600;padding:12px 0;color:var(--secondary)}
+section{margin-top:36px;border-top:1px solid var(--border);scroll-margin-top:12px}
+#audit p{font:13px/1.7 var(--mono)}
+figure{margin:16px 0;padding:22px 26px;break-inside:avoid}
+figcaption{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin-bottom:18px;color:var(--secondary);font-size:13px}
+figcaption b{color:var(--ink);margin-right:auto;font-size:15px}
+figcaption i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px}
+.costs div{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;overflow-wrap:anywhere;margin-top:14px}
+.costs svg{background:var(--rail);border-radius:5px}
+.trend svg{display:block}
+@media(max-width:760px){
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:18px}
+ .kpis div{padding:0 14px}.kpis div:nth-child(3){border:none}
+ th,td{padding:10px}figure{padding:14px}.costs div{grid-template-columns:28% 1fr}
+ header .context{display:none}header .demo{margin-left:auto}
+}
+@media print{
+ body{background:white;font-size:10pt}main{padding:0}nav{display:none}
+ table,td{font-size:8pt}td,th{white-space:normal;padding:4px}
+ .wrap{overflow:visible}tr{break-inside:avoid}details::details-content{display:block;content-visibility:visible}
+}
+</style></head>
+<body><header><div><div class="brand"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 6h6l9 12h5M2 18h6L17 6h5" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/><path d="M18 2l4 4-4 4M18 14l4 4-4 4" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>BOMShift</div><span class="context">成本分析报告</span><span class="demo">DEMO_SYNTHETIC</span></div></header><main><div class="eyebrow">BOM ANALYSIS</div><h1>五类换料陷阱</h1>
+<details class="provenance"><summary>查看快照来源与时效</summary>
+<p><strong>DEMO_SYNTHETIC  /  cat_case2_demo_20261222_v1  /  距评估时钟 1 天</strong></p>
+<p><strong>DEMO_SYNTHETIC  /  jlc_smt_demo_202612_v1  /  距评估时钟 1 天</strong></p>
+</details><div class="intro">
+<p>评估时钟 2026-12-23T10:00:00+08:00，时效阈值 30 天。已选择离线模式 B。跳过副本写回与 DRC</p>
+<p>包含合成演示数据，仅供算法验算。请勿用于采购或生产。</p>
+</div><div class="kpis"><div>5 片 · 同封装决策<b>可执行组合</b></div><div>建议换料位号<b>8</b></div><div>拒绝 / 缺证 / 复核<b>4 / 1 / 0</b></div><div>首个成本切换点 N*<b>—</b></div></div><nav><a href="#lot-5">5 片明细</a><a href="#audit">来源核对</a></nav>
+<h2>批量决策</h2>
+<p>可控子集口径（人民币）。净成本 = 元件买断费 − 余料残值 + 换料费 + 附加工艺费 + 改版费。共同工程、钢网和焊点费不计入。待核方案仅供估算。</p>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="num">批量</th>
+<th scope="col" class="">同封装决策</th>
+<th scope="col" class="num">换料位号数</th>
+<th scope="col" class="num">原成本</th>
+<th scope="col" class="num">决策成本</th>
+<th scope="col" class="num">节省</th>
+<th scope="col" class="">L3 人工提案</th>
+</tr></thead><tbody>
+<tr class="">
+<td class="num">5</td>
+<td class=""><span class="badge ok">可执行组合</span></td>
+<td class="num">8</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥0.00</td>
+<td class="">—</td>
+</tr>
+</tbody></table></div>
+<h2>成本切换点 N* · 区间内无严格反超</h2>
+<p>逐片比较指定方案，仅表示成本排序。平局优先保留原料，实际准入以该批次门禁为准。</p>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="num">起始批量</th>
+<th scope="col" class="num">结束批量</th>
+<th scope="col" class="">最低成本方案</th>
+<th scope="col" class="">并列方案</th>
+</tr></thead><tbody>
+<tr class="">
+<td class="num">1</td>
+<td class="num">5</td>
+<td class="">原方案</td>
+<td class="">可执行组合</td>
+</tr>
+</tbody></table></div>
+<section id="lot-5">
+<h2>5 片 · 可执行组合</h2>
+<p>注意 · 供应集中于单一厂商 DemoSemi</p>
+<figure class="costs"><figcaption><b>成本构成</b><span><i style="background:#2563EB"></i>元件买断</span><span><i style="background:#D97706"></i>换料</span><span><i style="background:#94A3B8"></i>附加</span><span><i style="background:#475569"></i>改版</span><span><i style="background:#059669"></i>残值抵扣（向左）</span></figcaption><div><b>原方案</b><svg aria-hidden="true" viewBox="0 0 1000 20" width="100%" height="24" preserveAspectRatio="none"><rect x="0.0000" width="1000.0000" height="20" fill="#2563EB"/><rect x="1000.0000" width="0.0000" height="20" fill="#D97706"/><rect x="1000.0000" width="0.0000" height="20" fill="#94A3B8"/><rect x="1000.0000" width="0.0000" height="20" fill="#475569"/><rect x="0.0000" width="0.0000" height="20" fill="#059669"/></svg></div><div><b>可执行组合</b><svg aria-hidden="true" viewBox="0 0 1000 20" width="100%" height="24" preserveAspectRatio="none"><rect x="0.0000" width="1000.0000" height="20" fill="#2563EB"/><rect x="1000.0000" width="0.0000" height="20" fill="#D97706"/><rect x="1000.0000" width="0.0000" height="20" fill="#94A3B8"/><rect x="1000.0000" width="0.0000" height="20" fill="#475569"/><rect x="0.0000" width="0.0000" height="20" fill="#059669"/></svg></div></figure>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="">方案</th>
+<th scope="col" class="num">买断</th>
+<th scope="col" class="num">残值</th>
+<th scope="col" class="num">换料</th>
+<th scope="col" class="num">附加</th>
+<th scope="col" class="num">改版</th>
+<th scope="col" class="num">现金</th>
+<th scope="col" class="num">净成本</th>
+<th scope="col" class="num">每板</th>
+</tr></thead><tbody>
+<tr class="">
+<td class="">原方案</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥1.04</td>
+</tr>
+<tr class="pick">
+<td class="">可执行组合</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥0.00</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥5.20</td>
+<td class="num cash">¥1.04</td>
+</tr>
+</tbody></table></div>
+<details><summary>查看各料号用量、损耗与沉淀金额</summary>
+<h3>逐料号采购明细</h3>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="">方案</th>
+<th scope="col" class="">立创料号</th>
+<th scope="col" class="num">需求</th>
+<th scope="col" class="num">损耗</th>
+<th scope="col" class="num">买入</th>
+<th scope="col" class="num">单价</th>
+<th scope="col" class="num">货款</th>
+<th scope="col" class="num">换料</th>
+<th scope="col" class="num">余料</th>
+<th scope="col" class="num">沉淀</th>
+</tr></thead><tbody>
+<tr class="">
+<td class="">原方案</td>
+<td class="">C900001</td>
+<td class="num">55</td>
+<td class="num">0</td>
+<td class="num">55</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥4.40</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="">
+<td class="">原方案</td>
+<td class="">C900002</td>
+<td class="num">5</td>
+<td class="num">0</td>
+<td class="num">5</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥0.40</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="">
+<td class="">原方案</td>
+<td class="">C900003</td>
+<td class="num">5</td>
+<td class="num">0</td>
+<td class="num">5</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥0.40</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="pick">
+<td class="">可执行组合</td>
+<td class="">C900001</td>
+<td class="num">15</td>
+<td class="num">0</td>
+<td class="num">15</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥1.20</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="pick">
+<td class="">可执行组合</td>
+<td class="">C900002</td>
+<td class="num">5</td>
+<td class="num">0</td>
+<td class="num">5</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥0.40</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="pick">
+<td class="">可执行组合</td>
+<td class="">C900003</td>
+<td class="num">5</td>
+<td class="num">0</td>
+<td class="num">5</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥0.40</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+<tr class="pick">
+<td class="">可执行组合</td>
+<td class="">C900013</td>
+<td class="num">40</td>
+<td class="num">0</td>
+<td class="num">40</td>
+<td class="num cash">¥0.08</td>
+<td class="num cash">¥3.20</td>
+<td class="num cash">¥0.00</td>
+<td class="num">0</td>
+<td class="num cash">¥0.00</td>
+</tr>
+</tbody></table></div>
+</details>
+<details open><summary>逐位号判定与复核依据</summary>
+<h3>候选审查</h3>
+<div class="wrap" tabindex="0"><table><thead><tr>
+<th scope="col" class="">方案</th>
+<th scope="col" class="">位号</th>
+<th scope="col" class="">原料</th>
+<th scope="col" class="">候选</th>
+<th scope="col" class="">判定</th>
+<th scope="col" class="">规则</th>
+<th scope="col" class="">证据与行动</th>
+</tr></thead><tbody>
+<tr class="stop">
+<td class="">陷阱与对照</td>
+<td class="">C1</td>
+<td class="">C900001</td>
+<td class="">C900011</td>
+<td class=""><span class="badge">拒绝</span></td>
+<td class="">G01</td>
+<td class="long">G01 耐压与降额，voltage_rating_v 不兼容，原件 25，候选 10 / G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 5，损耗 0，需采购 5 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险 / 保持原料，另选满足硬约束的候选。</td>
+</tr>
+<tr class="stop">
+<td class="">陷阱与对照</td>
+<td class="">C2</td>
+<td class="">C900001</td>
+<td class="">C900012</td>
+<td class=""><span class="badge">拒绝</span></td>
+<td class="">G04</td>
+<td class="long">G04 介质与温度等级，介质从 X7R 降为 Y5V / G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 5，损耗 0，需采购 5 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险 / 保持原料，另选满足硬约束的候选。</td>
+</tr>
+<tr class="check">
+<td class="">陷阱与对照</td>
+<td class="">C3</td>
+<td class="">C900002</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">缺证</span></td>
+<td class="">G01, G21</td>
+<td class="long">G01 耐压与降额，缺少 voltage_rating_v / G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 5，损耗 0，需采购 5 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险 / G21 必查字段缺失，需补齐或核对 voltage_rating_v / 请依据原始 BOM、数据手册及有效快照核对 voltage_rating_v</td>
+</tr>
+<tr class="stop">
+<td class="">陷阱与对照</td>
+<td class="">C4</td>
+<td class="">C900001</td>
+<td class="">C900014</td>
+<td class=""><span class="badge">拒绝</span></td>
+<td class="">G15</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 5，损耗 0，需采购 5 / G15 生命周期，C900014 已进入 EOL / 保持原料，另选满足硬约束的候选。</td>
+</tr>
+<tr class="stop">
+<td class="">陷阱与对照</td>
+<td class="">F1</td>
+<td class="">C900003</td>
+<td class="">C900015</td>
+<td class=""><span class="badge">拒绝</span></td>
+<td class="">G18</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 5，损耗 0，需采购 5 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险 / G18 安全件与用户锁定，安全保险丝 / 保持原料，另选满足硬约束的候选。</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C10</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C11</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C12</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C5</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C6</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C7</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C8</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+<tr class="">
+<td class="">陷阱与对照</td>
+<td class="">C9</td>
+<td class="">C900001</td>
+<td class="">C900013</td>
+<td class=""><span class="badge">通过</span></td>
+<td class="">通过</td>
+<td class="long">G11 高度与净空，未声明净空，候选高度变化 0.0 mm / G14 库存覆盖需求与损耗，合计需求 40，损耗 0，需采购 40 / G15 生命周期，原件 NRND，候选 ACTIVE，降低停产风险</td>
+</tr>
+</tbody></table></div>
+</details>
+</section>
+<section id="audit">
+<h2>来源与 SHA-256</h2>
+<p>bom · 3ba6e42ca567355edce19af8babc6e698333632a62a171812c41ec4384adbf8c</p>
+<p>catalog · c4847e7951221144aeee14e196c58ed1b582baf43c4d19a9b2a150f77d8417b8</p>
+<p>constraints · 628f51ae3842192283de58bdd70057fb5898190c76a8594a9e51e827c50d502d</p>
+<p>plans · bb0d807f6dc9a7babf666e5e738d504dc065ec39f107397a324e91d55d127f6b</p>
+<p>gate_policies_20261222_v1 · 4ab7c06cf27c2a72e761efa5d1d195892be2d3dfa3642c6e4a245e208c80f0b4</p>
+<p>cat_case2_demo_20261222_v1 · 3fa9808456998002e5704efd211843b5a4d159956551f6d4acbf46e9e813c0ca</p>
+<p>jlc_smt_demo_202612_v1 · 314c73047dbe4afbb061b3c05b5ff2d81ec1293ed7b6dbfb26d72f54662966ab</p>
+</section></main></body></html>

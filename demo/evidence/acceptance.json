@@ -1,0 +1,106 @@
+{
+  "status": "PASSED",
+  "scope": "W7_OFFLINE",
+  "tests": 471,
+  "mutations": "100%",
+  "reports": {
+    "case1_passives_reversal": {
+      "decisions": 48,
+      "switches": [
+        581
+      ],
+      "batches": [
+        {
+          "boards": 5,
+          "selected": "基础库",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 12
+          }
+        },
+        {
+          "boards": 50,
+          "selected": "基础库",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 12
+          }
+        },
+        {
+          "boards": 500,
+          "selected": "基础库",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 12
+          }
+        },
+        {
+          "boards": 1000,
+          "selected": "原方案",
+          "verdicts": {
+            "INSUFFICIENT_EVIDENCE": 12
+          }
+        }
+      ]
+    },
+    "case2_trap_rejection": {
+      "decisions": 13,
+      "switches": [],
+      "batches": [
+        {
+          "boards": 5,
+          "selected": "可执行组合",
+          "verdicts": {
+            "REJECTED": 4,
+            "INSUFFICIENT_EVIDENCE": 1,
+            "APPROVED_CANDIDATE": 8
+          }
+        }
+      ]
+    },
+    "case3_cross_pkg_writeback": {
+      "decisions": 9,
+      "switches": [
+        808
+      ],
+      "batches": [
+        {
+          "boards": 50,
+          "selected": "同封装",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 1,
+            "CONDITIONAL_REVIEW": 2
+          }
+        },
+        {
+          "boards": 500,
+          "selected": "同封装",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 1,
+            "CONDITIONAL_REVIEW": 2
+          }
+        },
+        {
+          "boards": 1000,
+          "selected": "同封装",
+          "verdicts": {
+            "APPROVED_CANDIDATE": 1,
+            "CONDITIONAL_REVIEW": 2
+          }
+        }
+      ]
+    },
+    "field_board": {
+      "decisions": 9,
+      "switches": [],
+      "batches": [
+        {
+          "boards": 5,
+          "selected": "暂停比较",
+          "verdicts": {
+            "INSUFFICIENT_EVIDENCE": 9
+          }
+        }
+      ]
+    }
+  },
+  "model_replay": 3,
+  "live_client": "ARCHIVED_W7_RUN"
+}

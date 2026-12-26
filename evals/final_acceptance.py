@@ -13,7 +13,7 @@ from bomshift.report.analysis import Project, digest
 from bomshift.report.renderer import export
 from bomshift.schemas import DecisionEnvelope
 from bomshift.writeback import offline
-from llm_bench.benchmark import measure
+from llm_bench.benchmark import measure, measure_search
 from llm_bench.run import controls, replay_all, table
 
 
@@ -72,6 +72,7 @@ def build(out):
     save(out / "self-check.json", check)
     perf = measure()
     save(out / "benchmark.json", perf)
+    save(out / "search-benchmark.json", measure_search())
     require(perf["under_2s"], "百位号基准超过 2 秒")
     save(out / "DecisionEnvelope.schema.json", DecisionEnvelope.model_json_schema())
     reports = {}
