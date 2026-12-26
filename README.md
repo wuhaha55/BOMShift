@@ -13,25 +13,30 @@
 
 # BOMShift
 
+> - 镜像库存与价格信息仅供参考，国内实时结算价须自行导入。
+> - 自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。
+> - 健康分用于情景推演，不能预测行情。
+> - 故障注入仅覆盖 6 项手选缺陷。
+
 **对齐嘉立创 SMT 产线最优解：优先匹配基础库、拦截选型风险，算清打样与量产的真实总账。**
 
 BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛 · 09 降本换料**）的开源 BOM 体检与降本决策工具，基于 Python 3.11+、极简本地工作台与只读 MCP stdio 构建。它帮工程师优先选用常驻贴片机的基础库器件，提升贴片直通率与产线效率；**AI 仅负责意图路由与受限说明，所有匹配、金额计算、硬门禁与副本回滚均由确定性内核执行。**
 
-- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 条公开基础/优选库镜像（零爬虫、离线秒查），自动识别扩展料、匹配同封装高库存基础库平替并附官方手册链接
+- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 条公开基础/优选库镜像（零爬虫、离线秒查），查询库别、为单颗电阻和 MLCC 匹配同封装有库存候选并附官方手册链接
 - **直接粘贴立创报价即算反转点** —— 报价导入支持 `Ctrl+V` 粘贴商城/SMT 配单表格；覆盖 1–5000 片批量扫描、阶梯价反转 `N*`、整单加工费与 G10 改版费
 - **每次推荐都有硬门禁把关** —— G01–G22 逐行校验封装、耐压/功率不降级、库存与余料；缺证暂停推荐，跨封装仅生成 L3 改版提案，绝不自动改板
 - **供应链健康评级与市场情景预警** —— 在「基础库扫雷」按目标批量计算 `0–100 / A–D` 评级（库存覆盖倍数、库属性交期、单源集中度、数据时效），支持 `常规 / 备货季 / 紧缺期` 三档压力测试及外部 `market_notices.json` 公告导入（严禁假造实时行情）
 - **合规零爬虫、AI 只读不越权** —— 严禁爬取商城/绕验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.3.0](https://img.shields.io/badge/version-4.3.0-0969da?style=flat-square)
+![version 4.3.1](https://img.shields.io/badge/version-4.3.1-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
-![tests 471 passed](https://img.shields.io/badge/tests-471%20passed-2ea043?style=flat-square)
+![tests 479 passed](https://img.shields.io/badge/tests-479%20passed-2ea043?style=flat-square)
 ![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本 v4.3.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/)
+**当前版本 v4.3.1** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/)
 
 下载后双击体验 [demo/workbench.html](demo/workbench.html) · [demo/index.html](demo/index.html)
 
@@ -39,7 +44,26 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 
 ---
 
+## 数据来源与许可
+
+随包镜像来自 [CDFER/jlcpcb-parts-database](https://github.com/CDFER/jlcpcb-parts-database)，上游为 [yaqwsx/jlcparts](https://github.com/yaqwsx/jlcparts)。镜像日期 `as_of` 为 2026-12-26，见[来源与 SHA-256](src/bomshift/data/basic_ref_meta.json)。尚未核实上游独立许可证全文，仅标注归属与参考用途。项目 MIT 许可不覆盖第三方数据。
+
+核对随包 CSV 与元数据中的 SHA-256（PowerShell / Bash 通用）：
+
+```sh
+python -c "import hashlib,json,pathlib; p=pathlib.Path('src/bomshift/data'); assert hashlib.sha256((p/'basic_ref_parts.csv').read_bytes()).hexdigest()==json.loads((p/'basic_ref_meta.json').read_bytes())['sha256']"
+```
+
 ## 基础库自动扫雷
+
+扫雷 → 门禁复核 → 导出（PowerShell / Bash 通用，输出目录请用新目录）：
+
+```sh
+bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --eval-date 2026-12-26 --out out/first --json
+bomshift analyze --bom out/first/scan.csv --qty 5 --out out/review
+```
+
+查看 `out/review/report.json` 和 `out/review/optimized_bom.csv`。缺报价或原件证据时暂停比价，保留原件。可用 `--snapshot` 和 `--constraints` 提供快照与约束，多批量 CSV 取首个批量。扫雷默认按镜像日期评分。人工核对后才使用 `scan --apply-suggested`，回扫优先读 `Applied_LCSC`，门禁仍以原料号为对照。
 
 只需 **1 份嘉立创 EDA 导出的 `BOM.csv` / 单表 `.xlsx`**（无需准备报价或 JSON），在工作台「**基础库扫雷**」拖入即可离线体检（或点击「试用 STM32 示例」）。匹配引擎严格解析结构化 `attributes` 参数，跳过排阻，**禁止耐压/功率降级**，对 IC/连接器/缺证项诚实标注「人工核对」。
 
@@ -208,7 +232,7 @@ python evals/llm_bench/run.py --provider openai --base-url "$OPENAI_BASE_URL" --
 - **产线对齐而非绕收费**：基础库常驻贴片机无需人工换料，帮助工程师优先对齐基础库既能提升嘉立创 SMT 产线直通率，也能减少打样因缺货/错料造成的返工。
 - **数据口径**：`DEMO_SYNTHETIC` 为合成快照；`BASIC_REF_DB` 为国际站公开基础/优选库镜像，仅用于候选筛选与参考库存（国内 SMT 请核实优选库是否免换料费与实时人民币结算价）。
 - **单价 ≠ 可互换**：缺证时输出 `INSUFFICIENT_EVIDENCE` 与补证清单。`G16` 提醒复核损耗、包装与余料；`L3 ECO` 仅输出改版提案供工程师评审，不自动修改 PCB。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`471 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`479 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
 
 ---
 

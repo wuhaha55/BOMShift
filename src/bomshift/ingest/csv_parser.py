@@ -27,6 +27,8 @@ _COLUMNS = {
     "package": ("footprint", "package", "封装", "封装名称"),
     "lcsc": ("lcscpart#", "lcscpartnumber", "lcsc", "立创编号", "立创料号", "嘉立创料号", "立创商城编号", "商品编号"),
     "qty": ("quantity", "qty", "数量", "用量"),
+    "applied": ("appliedlcsc",),
+    "suggested": ("suggestedlcsc",),
     "candidate": ("candidatelcsc", "候选料号", "替代料号"),
     "mpn": ("mpn", "manufacturerpartnumber", "厂家型号", "制造商型号"),
     "dnp": ("dnp", "不贴装", "不装", "不焊接"),
@@ -137,8 +139,11 @@ def parse_stream(stream) -> ParsedBom:
                         values[key].add(cell.strip())
                 row = {key: next(iter(items)) for key, items in values.items() if len(items) == 1}
                 variant = row.get("variant")
+                candidate = row.get("applied") or row.get("suggested")
                 if row.get("candidate"):
                     candidates[line] = row["candidate"].upper()
+                elif candidate and candidate.upper() != row.get("lcsc", "").upper():
+                    candidates[line] = candidate.upper()
                 if row.get("mpn"):
                     mpns[line] = row["mpn"]
                 refs = re.split(r"[,;，、；\s]+", row.get("ref", "").upper())

@@ -5,7 +5,7 @@ import json
 import shutil
 from collections import Counter
 from copy import copy
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, localcontext
 from pathlib import Path
 
@@ -17,7 +17,7 @@ from bomshift.ingest.csv_parser import parse_csv
 from bomshift.pricing.optimizer import optimize, scan_frontier
 from bomshift.pricing.tco import MONEY_CONTEXT, CostLine, CostPlan, PricingError, TCOEngine
 from bomshift.schemas import (
-    CatalogSnapshot, Contract, Lcsc, PositiveCount, RevisionCostProfile, Text, Verdict,
+    CatalogSnapshot, Contract, Lcsc, PositiveCount, RevisionCostProfile, SourceType, Text, Verdict,
 )
 
 
@@ -74,7 +74,7 @@ def _supply_alerts(estimate, index, threshold):
 
 
 class Project:
-    def __init__(self, bom, *, snapshot=None, rules=None, constraints=None, spec=None):
+    def __init__(self, bom, *, snapshot=None, rules=None, constraints=None, spec=None, scan_boards=None):
         root = Path(bom).parent
         paths = {"bom": Path(bom), "catalog": Path(snapshot or root / "catalog_demo_v1.json"),
                  "constraints": Path(constraints or root / "constraints.json")}
@@ -82,16 +82,30 @@ class Project:
         paths["plans"] = scenario if scenario.exists() or spec else root / "replacements.json"
         if (root / "netlist.json").is_file():
             paths["netlist"] = root / "netlist.json"
+        # 仅 CLI 扫雷直通允许缺少工程附件。显式指定的文件始终必须存在。
+        inline = scan_boards is not None and not spec and not paths["plans"].exists()
+        if inline:
+            paths.pop("plans")
+            for key, supplied in (("catalog", snapshot), ("constraints", constraints)):
+                if not supplied and not paths[key].exists():
+                    paths.pop(key)
         self.paths = paths
         self.hashes = {k: digest(p) for k, p in paths.items()}
         self.bom = parse_csv(paths["bom"])
-        self.cfg = Constraints.model_validate_json(paths["constraints"].read_bytes())
-        if paths["plans"] == scenario:
+        self.cfg = (Constraints.model_validate_json(paths["constraints"].read_bytes())
+                    if "constraints" in paths else Constraints(boards=scan_boards, eval_clock=datetime.now(timezone.utc)))
+        if inline:
+            changes = {p.designator: self.bom.candidates[p.source_line] for p in self.bom.parts
+                       if p.source_line in self.bom.candidates and p.variant_id == self.cfg.variant_id}
+            self.spec = AnalysisSpec(title="扫雷候选复核", quantities=(self.cfg.boards,), plans={"用户候选": changes})
+        elif paths["plans"] == scenario:
             self.spec = AnalysisSpec.model_validate_json(scenario.read_bytes())
         else:
             self.spec = AnalysisSpec(title="换料评估", quantities=(self.cfg.boards,),
                                      plans={"候选": json.loads(paths["plans"].read_bytes())})
-        catalog = CatalogSnapshot.model_validate_json(paths["catalog"].read_bytes())
+        catalog = (CatalogSnapshot.model_validate_json(paths["catalog"].read_bytes()) if "catalog" in paths
+                   else CatalogSnapshot(snapshot_id="NO_QUOTE", parts=(), captured_at=self.cfg.eval_clock,
+                                        currency="CNY", source_type=SourceType.USER_EXPORT_CSV))
         rates = Path(rules) if rules else None
         folder = rates if rates and rates.is_dir() else None
         if rates and (rates.parent / "gate_policies.yaml").is_file() and rates.is_file():

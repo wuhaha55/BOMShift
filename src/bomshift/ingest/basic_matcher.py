@@ -1,6 +1,6 @@
 """Offline candidate search only. Never authorizes writeback or reads mirror prices."""
 import csv
-from collections import defaultdict
+from collections import Counter, defaultdict
 from decimal import Decimal
 from fractions import Fraction
 from functools import lru_cache
@@ -181,15 +181,18 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
     return dict(path=str(out), count=len(db.codes), sha256=digest)
 
 
-def candidates(db, row, ref):
-    kind = ref[:1]
-    pkg = package(row["package"])
+def covered(row, ref):
     allowed = {"R": ("resistor", "电阻"), "C": ("mlcc_cap", "capacitor", "电容", "mlcc")}
-    if (not pkg or not re.fullmatch("[RC][0-9]+", ref) or
-            re.search("4D03|阵列|排阻", row["mpn"], re.I) or
-            row["category"] and row["category"].lower() not in allowed[kind] or
-            row["package"].upper().startswith("C" if kind == "R" else "R")):
-        return
+    return (re.fullmatch("[RC][0-9]+", ref) and
+            not re.search("4D03|阵列|排阻|array|network", row["mpn"] + row["package"], re.I) and
+            (not row["category"] or row["category"].lower() in allowed[ref[0]]))
+
+
+def candidates(db, row, ref):
+    kind = ref[0]
+    pkg = package(row["package"])
+    if not pkg or row["package"].upper().startswith("C" if kind == "R" else "R"):
+        raise ValueError(f"封装不明确或不兼容：{row['package']}")
     text = re.sub(r"(?<=\d)\s+(?=(?:m?W|V|[pnuµμ]?F|[kK]?Ω|%)(?:\s|$))", "", row["value"])
     value, *options = re.split(r"[\s,，;]+", text)
     for key, suffix in (("volts", "V"), ("watts", "W"), ("tol", "%"), ("dielectric", "")):
@@ -206,31 +209,45 @@ def candidates(db, row, ref):
             yield item
 
 
-def match(db, row, ref, locked, dnp):
+def match(db, row, ref, locked, dnp, duplicate=False):
     result = dict(designator=ref, value=row["value"], footprint=row["package"], lcsc=row["lcsc"],
-                  locked=locked, status="MANUAL_REVIEW", warnings=[], suggested_lcsc="",
+                  locked=locked, reason_code="OK", status="MANUAL_REVIEW", warnings=[], suggested_lcsc="",
                   suggested_mfr="", suggested_tier="", stock=None, datasheet_url="", attrs_summary="")
     warnings = result["warnings"]
     if dnp:
-        result["status"] = "DNP"
+        result.update(status="DNP", reason_code="DNP")
+        warnings.append("不贴装")
         return result
+    if duplicate:
+        result["reason_code"] = "AMBIGUOUS"
+        warnings.append("重复位号，需人工核对")
+        return result
+    if not covered(row, ref):
+        result["reason_code"] = "CATEGORY_NOT_COVERED"
+        warnings.append("仅单颗电阻/MLCC 可自动匹配，此类器件请人工核对")
     if locked:
         warnings.append("锁定位号，不替换")
     model = row["mpn"] or row["value"]
     models = db.models.get(model.casefold(), [])
     item = db.codes.get(row["lcsc"].upper()) if row["lcsc"] else models[0] if len(models) == 1 else None
     if item and row["mpn"] and item["mfr"].casefold() != row["mpn"].casefold():
+        result["reason_code"] = "AMBIGUOUS"
         warnings.append("型号与料号不一致")
         return result
     if item:
         result.update(status="ALREADY_" + item["tier"].upper(), matched_lcsc=item["lcsc"],
                       matched_mfr=item["mfr"])
         warnings.append("仅确认库别，核对封装与引脚")
-    elif not locked and not models:
+    elif models:
+        result["reason_code"] = "AMBIGUOUS"
+        warnings.append("型号对应多个料号或与原编号冲突")
+    elif result["reason_code"] == "OK" and not locked:
         try:
             item = next(candidates(db, row, ref), None)
-        except (ValueError, ZeroDivisionError):
-            item = None
+        except (ValueError, ZeroDivisionError) as exc:
+            result["reason_code"] = "UNPARSED_VALUE"
+            warnings.append(str(exc))
+            return result
         if item:
             result.update(status="CANDIDATE_FOUND", suggested_lcsc=item["lcsc"],
                           suggested_mfr=item["mfr"], suggested_tier=item["tier"])
@@ -243,8 +260,10 @@ def match(db, row, ref, locked, dnp):
             result["stock"] = None
         if item["tier"] == "preferred":
             warnings.append("国内 SMT 请核实是否免换料费")
-    elif not locked:
-        warnings.append("未确认唯一匹配，请人工核对")
+    elif result["reason_code"] == "OK":
+        result["reason_code"] = "NO_BASIC_MATCH"
+        if not locked:
+            warnings.append("镜像无满足封装、规格及库存要求的候选")
     return result
 
 
@@ -263,7 +282,7 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
     aliases = {**_ALIASES, **EXTRA}
     keys = [aliases.get(re.sub(r"[\s_]+", "", name.casefold())) for name in header]
     if keys.count("ref") != 1:
-        raise ValueError("需要唯一位号列")
+        raise ValueError("第 1 行 Designator：需要唯一位号列")
     if meta is None:
         meta = META if db is None and not CACHE.exists() else {}
     db = db or index()
@@ -273,44 +292,73 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
     def emit(cells):
         writer.writerow("'" + x if x.lstrip().startswith(("=", "+", "-", "@")) else x for x in cells)
 
-    emit(header + ["Suggested_LCSC", "Suggested_MPN", "Suggested_Tier", "Match_Status", "Verify_Note"]
-         + (["Applied_LCSC"] if apply_suggested else []) + ["Supply_Risk", "Stock_Coverage", "Market_Notice"])
-    exports = []
-    rows, unique, retained, seen = [], set(), set(), set()
+    if keys.count("applied") > 1:
+        raise ValueError("第 1 行：需要唯一 Applied_LCSC 列")
+    applied = apply_suggested or "applied" in keys
+    extra = ["Suggested_LCSC", "Suggested_MPN", "Suggested_Tier", "Match_Status", "Verify_Note",
+             "Reason_Code"] + (["Applied_LCSC"] if applied else [])
+    extra += ["Supply_Risk", "Stock_Coverage", "Market_Notice", "Stock_Source", "As_Of"]
+    keep = [i for i, name in enumerate(header) if name not in extra and keys[i] not in ("applied", "suggested")]
+    emit([header[i] for i in keep] + extra)
+    exports, pending, seen = [], [], Counter()
+    rows, unique, retained = [], set(), set()
+    count = 0
     for cells in reader:
         if not any(c.strip() for c in cells):
             continue
         if len(cells) != len(keys):
-            raise ValueError("BOM 列数不符")
+            raise ValueError(f"第 {reader.line_num} 行：BOM 列数不符，应为 {len(keys)} 列")
         row = defaultdict(str)
         for k, v in zip(keys, cells):
             if k and v.strip() and row.setdefault(k, v.strip()) != v.strip():
-                raise ValueError("同义列冲突")
-        dnp = row["dnp"].upper() in {"DNP", "不贴装"} or _flag(row["dnp"] or "0")
-        if row["populate"]:
-            skip = row["populate"].upper() not in {"POPULATE", "贴装"} and not _flag(row["populate"])
-            if row["dnp"] and skip != dnp:
-                raise ValueError("装配标记冲突")
-            dnp = skip
-        if row["value"].upper() in {"DNP", "DNI", "不贴装", "不焊接"}:
-            dnp = True
-        locked = bool(row["reason"] or row["group"]) or _flag(row["lock"] or "0")
-        refs = re.split(r"[,;，、；\s]+", row["ref"].upper())
-        if len(refs) > 1 and row["qty"] and int(row["qty"]) != len(refs):
-            raise ValueError("数量与位号数不符")
+                raise ValueError(f"第 {reader.line_num} 行 {k}：同义列冲突")
+        if row["applied"]:
+            if row["applied"].upper() != row["lcsc"].upper():
+                row["mpn"] = row["manufacturer"] = ""
+            row["lcsc"] = row["applied"]
+        column = "DNP"
+        try:
+            dnp = row["dnp"].upper() in {"DNP", "不贴装"} or _flag(row["dnp"] or "0")
+            if row["populate"]:
+                column = "Populate"
+                skip = row["populate"].upper() not in {"POPULATE", "贴装"} and not _flag(row["populate"])
+                if row["dnp"] and skip != dnp:
+                    raise ValueError("装配标记冲突")
+                dnp = skip
+            if row["value"].upper() in {"DNP", "DNI", "不贴装", "不焊接"}:
+                dnp = True
+            column = "Protected_Lock"
+            locked = bool(row["reason"] or row["group"]) or _flag(row["lock"] or "0")
+            column = "Quantity"
+            qty = int(row["qty"] or 1)
+            if qty < 1 and not dnp:
+                raise ValueError("装配数量应为正整数")
+            refs = re.split(r"[,;，、；\s]+", row["ref"].upper())
+            if len(refs) > 1 and row["qty"] and qty != len(refs):
+                raise ValueError("数量与位号数不符")
+        except ValueError as exc:
+            raise ValueError(f"第 {reader.line_num} 行 {column}：{exc}") from exc
+        if not all(refs):
+            raise ValueError(f"第 {reader.line_num} 行 Designator：位号不能为空")
+        seen.update(refs)
+        pending.append((cells, row, refs, locked, dnp, qty))
+        count += len(refs)
+        if count > 20000:
+            raise ValueError("请分批扫描，每次最多 20000 个位号")
+    for cells, row, refs, locked, dnp, qty in pending:
         for ref in refs:
-            if not ref or ref in seen:
-                raise ValueError("空白或重复位号")
-            seen.add(ref)
-            r = match(db, row, ref, locked, dnp)
-            r.update(qty_per_board=1 if len(refs) > 1 or dnp else int(row["qty"] or 1),
+            r = match(db, row, ref, locked, dnp, seen[ref] > 1)
+            if not dnp and not (row["dnp"] or row["populate"]):
+                r["warnings"].append("缺少 DNP/Populate，需确认是否装配")
+                if r["reason_code"] == "OK":
+                    r["reason_code"] = "MISSING_DNP"
+            r["verify_note"] = "原值 " + row["value"] + "；" + "；".join(r["warnings"])
+            r.update(qty_per_board=1 if len(refs) > 1 or dnp else qty,
                      category=row["category"], mpn=row["mpn"], lifecycle=row["lifecycle"],
                      eol=row["eol"], nrnd=row["nrnd"],
                      second_source=row["second_source"].casefold() not in ("", "0", "no", "false", "否"),
                      manufacturer=row["manufacturer"] or r.get("manufacturer", ""))
             rows.append(r)
-            if len(rows) > 20000:
-                raise ValueError("请分批扫描，每次最多 20000 个位号")
             identity = row["lcsc"].upper() or row["mpn"].upper()
             if r["suggested_tier"] == "basic":
                 unique.add(identity or ("candidate", r["suggested_lcsc"]))
@@ -321,21 +369,23 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
             original[keys.index("ref")] = ref
             if len(refs) > 1 and row["qty"]:
                 original[keys.index("qty")] = "1"
-            exports.append(original + [r["suggested_lcsc"], r["suggested_mfr"], r["suggested_tier"],
-                             r["status"], "；".join(r["warnings"])]
-                 + ([r["suggested_lcsc"] or row["lcsc"]] if apply_suggested else []))
+            current = (r["suggested_lcsc"] or row["lcsc"]) if apply_suggested else row["applied"]
+            exports.append([original[i] for i in keep] + [r["suggested_lcsc"], r["suggested_mfr"],
+                           r["suggested_tier"], r["status"], r["verify_note"], r["reason_code"]]
+                           + ([current] if applied else []))
     if not rows:
         raise ValueError("空 BOM")
     health = supply_health(rows, boards, market, notices, meta, eval_date)
-    risks = {risk["designator"]: risk for risk in health["row_risks"]}
+    risks = iter(health["row_risks"])
+    provenance = [health["stock_source"], health["as_of"] or ""]
     for r, fields in zip(rows, exports):
-        risk = risks.get(r["designator"])
+        risk = None if r["status"] == "DNP" else next(risks)
         if not risk:
-            emit(fields + ["DNP", "", ""])
+            emit(fields + ["DNP", "", ""] + provenance)
         else:
             coverage = risk["coverage"]
             emit(fields + [risk["level"], "" if coverage is None else str(coverage),
-                           "；".join(risk["notices"])])
+                           "；".join(risk["notices"])] + provenance)
     unique -= retained
     counts = [r["status"] for r in rows]
     summary = dict(populated_lines=len(rows)-counts.count("DNP"),
@@ -344,4 +394,5 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
                    replaceable_unique_parts=len(unique), est_feeder_saving_cny=20*len(unique),
                    manual_review_lines=counts.count("MANUAL_REVIEW"))
     return dict(source="BASIC_REF_DB", supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
-                note="若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")
+                note="自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。"
+                     "若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")

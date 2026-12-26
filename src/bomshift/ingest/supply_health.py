@@ -70,7 +70,7 @@ def _life(record):
     return ""
 
 
-def _age(stamp, today):
+def _mirror_date(stamp):
     if not stamp:
         return None
     try:
@@ -79,7 +79,7 @@ def _age(stamp, today):
         start = parsedate_to_datetime(stamp)
     if start.tzinfo:
         start = start.astimezone(timezone.utc)
-    return max(0, (today - start.date()).days)
+    return start.date()
 
 
 def supply_health(rows, boards=5, market="normal", notices=None, meta=None, eval_date=None):
@@ -91,12 +91,13 @@ def supply_health(rows, boards=5, market="normal", notices=None, meta=None, eval
     if len({n.id for n in notices}) != len(notices):
         raise ValueError("公告编号重复")
     meta = meta or {}
-    today = eval_date or datetime.now(timezone.utc).date()
+    mirror = _mirror_date(meta.get("last_modified"))
+    today = mirror if eval_date is None else eval_date
     if isinstance(today, str):
         today = date.fromisoformat(today)
     if isinstance(today, datetime):
         today = today.date()
-    age = _age(meta.get("last_modified"), today)
+    age = max(0, (today - mirror).days) if mirror else None
     populated = [r for r in rows if r["status"] != "DNP"]
     count = len(populated)
     brands = Counter()
@@ -194,4 +195,6 @@ def supply_health(rows, boards=5, market="normal", notices=None, meta=None, eval
     return dict(score=score, grade=grade, scenario=market, scenario_label=label, boards=boards,
                 dimensions=dimensions, top_warnings=warnings[:3], matched_notices=list(hits.values()),
                 row_risks=risks, last_modified=meta.get("last_modified"), age_days=age,
-                eval_date=today.isoformat(), thresholds=thresholds)
+                eval_date=today.isoformat() if today else None, thresholds=thresholds,
+                stock_source="BASIC_REF_DB", as_of=mirror.isoformat() if mirror else None,
+                stock_note="镜像参考库存，非国内实时库存/价格，未导入真实报价前仅供情景推演")

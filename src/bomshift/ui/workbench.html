@@ -319,11 +319,12 @@ main.scanning>:not(#scanView){display:none}
   </div>
   <div id="scanMetrics" class="card metrics" hidden></div>
   <div id="scanTable" class="card audit" hidden>
-   <div class="title"><h2 id="scanName"></h2><span class="sub">若原为扩展料，不含单价差</span></div>
+   <div class="title"><h2 id="scanName"></h2><span class="sub">仅单颗电阻 / MLCC 自动匹配 · 其余人工核对</span></div>
    <div class="scroll"><table><thead><tr><th>位号</th><th>原值与封装</th><th>当前料号</th><th>状态</th><th>候选与参考库存</th></tr></thead><tbody id="scanRows"></tbody></table></div>
   </div>
   <details class="note-fold"><summary>数据来源与评分明细</summary>
    <div id="healthDetail"></div>
+   <p>自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。镜像参考库存，非国内实时库存/价格，未导入真实报价前仅供情景推演。默认按镜像日期评估。</p>
    <p>情景仅用于压力测试。库存覆盖倍数 = 参考库存 ÷（每板用量 × 批量），平替行用候选库存。常规分界 1 / 5 / 20 倍，备货季 2 / 10 / 30 倍，紧缺期 5 / 20 / 50 倍。依次计 0%、40%（紧缺期 35%）、75%、100%，未知按 50%。</p>
    <p>基础、优选、候选、人工核对分别计 100%、80%、60%、30%。已识别厂商最高占比超过 50% 的部分每 5 个百分点扣 1 分。关键位号未核实第二来源的比例乘 10 分扣除，紧缺期乘 14 分。</p>
    <p>镜像超过 30 天或日期未知扣 3 分。每个 EOL / NRND 位号扣 8 分。公告按编号一次扣 4 / 8 / 15 分，来源由导入者提供，未联网核验。各维度四舍五入后相加。</p>
@@ -943,20 +944,20 @@ function scanRow(r,risk){
  const part=r.suggested_lcsc?'<b>'+esc(r.suggested_lcsc)+'</b> '+(r.suggested_tier==='basic'?'基础':'优选'):'';
  const stock=r.stock==null?'—':'<span class="sub">库存 '+esc(r.stock)+'</span> '+link;
  return '<tr><td>'+esc(r.designator)+'</td><td>'+esc(r.value)+' <span class="sub">'+esc(r.footprint)+'</span></td>'+
-  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.warnings.join('；'))+'">'+badge(...scanLabels[r.status])+dot+'</td>'+
+  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.verify_note)+'">'+badge(...scanLabels[r.status])+dot+(r.reason_code==='CATEGORY_NOT_COVERED'&&r.status!=='MANUAL_REVIEW'?' · 人工核对':'')+'</td>'+
   '<td title="'+esc((r.suggested_mfr||r.matched_mfr||'')+' '+r.attrs_summary)+'">'+part+stock+'</td></tr>';
 }
 let lastBom,market='normal',notices=[],scanSeq=0,scanTimer,scanAbort;
 function renderHealth(h){
  const grade=$('#healthGrade');
- grade.textContent=h.grade+' · '+h.score;
+ grade.textContent='参考 · '+h.grade+' · '+h.score;
  grade.dataset.grade=h.grade;
  $('#healthAlerts').innerHTML=h.top_warnings.map(t=>badge(t,/EOL|NRND/.test(t)?'stop':'check')).join('');
  const dimensions=Object.values(h.dimensions).map(d=>'<p><b>'+esc(d.name)+'　'+d.score+' / '+d.max+'</b>　'+esc(d.reason)+'</p>');
  const matches=h.matched_notices.map(n=>'<p><b>'+esc(n.id)+' · '+esc(n.source_type)+' · '+esc(n.severity)+'</b>　'+esc(n.title)+
   '　'+esc(n.published_at)+'　'+esc(n.designators.join('、'))+'（'+esc([n.lcsc,n.keyword,n.category].filter(Boolean).join(' / '))+
   '） <a href="'+esc(n.source_url)+'" target="_blank" rel="noopener noreferrer">来源 ↗</a></p>');
- $('#healthDetail').innerHTML='<p>'+esc(h.scenario_label)+' · '+h.boards+' 片 · '+esc(h.eval_date)+'　镜像更新 '+esc(h.last_modified)+
+ $('#healthDetail').innerHTML='<p>'+esc(h.scenario_label)+' · '+h.boards+' 片 · '+esc(h.eval_date||'日期未知')+'　镜像更新 '+esc(h.last_modified)+
   '（'+(h.age_days==null?'账龄未知':h.age_days+' 天')+'）</p>'+dimensions.join('')+matches.join('');
 }
 function resetScore(){

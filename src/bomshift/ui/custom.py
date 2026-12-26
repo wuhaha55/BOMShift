@@ -52,9 +52,22 @@ def _bom(upload):
     return parse_stream(StringIO(text, newline=""))
 
 
-def _export(project, changes):
+def optimized_csv(project, changes):
     out = StringIO(newline="")
     writer = csv.writer(out)
+    def emit(cells):
+        writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v
+                        for v in cells)
+
+    # 未能解析的行不能从清单中消失。没有可执行方案时保留原始列和行。
+    source = project.paths.get("bom")
+    if source and project.bom.issues and not changes:
+        stream = (read_sheet(source) if source.suffix.lower() == ".xlsx"
+                  else source.open(encoding="utf-8-sig", newline=""))
+        with stream:
+            for row in csv.reader(stream, strict=True):
+                emit(row)
+        return out.getvalue()
     writer.writerow(["Designator", "Value", "Footprint", "LCSC Part #", "MPN", "Quantity", "DNP",
                      "Protected_Lock", "Lock_Reason", "Ref_Group", "Variant_ID", "Original_LCSC", "Source_Type"])
     for p in project.parts:
@@ -64,8 +77,7 @@ def _export(project, changes):
         cells = [p.designator, p.raw_value, p.source_footprint, code, mpn or (part and part.mpn),
                          p.quantity, int(p.dnp), int(p.protected_lock), p.lock_reason, p.ref_group,
                          p.variant_id, p.source_lcsc, project.cost.catalog.source_type]
-        writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v
-                        for v in cells)
+        emit(cells)
     return out.getvalue()
 
 
@@ -126,6 +138,6 @@ def custom_analyze(obj):
         if len(result["costs"]) < 2:
             result["savings_cny"] = None
     if result["selected"] in result["costs"]:
-        result["optimized_csv"] = _export(project, result["recommended_plan"])
+        result["optimized_csv"] = optimized_csv(project, result["recommended_plan"])
     result["warnings"].append(f"贴装费率 {gates.rules.snapshot_id} · {gates.rules.source_type}，仅供估算")
     return dict(selection=selection, result=result, meta=meta)

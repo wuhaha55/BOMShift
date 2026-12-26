@@ -1,5 +1,7 @@
 """BOMShift 工程、离线与只读 Agent 命令。"""
 import argparse
+import csv
+from datetime import date
 import json
 import subprocess
 import sys
@@ -63,8 +65,17 @@ def _approve(query, token):
         return False
 
 
+class CLIParser(argparse.ArgumentParser):
+    def error(self, message):
+        from bomshift.ingest.errors import diagnostic
+        self.exit(2, json.dumps(diagnostic(ValueError(message)), ensure_ascii=False) + "\n")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="bomshift")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    parser = CLIParser(prog="bomshift")
     sub = parser.add_subparsers(dest="command", required=True)
     ui = sub.add_parser("ui", help="启动仅监听 127.0.0.1 的本地工作台")
     ui.add_argument("--port", type=int, default=8765)
@@ -115,6 +126,8 @@ def main(argv=None):
     scan.add_argument("--bom", type=Path, required=True)
     scan.add_argument("--boards", type=int, default=5)
     scan.add_argument("--market", choices=["normal", "peak", "shortage"], default="normal")
+    scan.add_argument("--json", action="store_true", help="仅输出 UTF-8 JSON")
+    scan.add_argument("--eval-date", help="评估日期 YYYY-MM-DD，默认镜像日期")
     scan.add_argument("--notices", type=Path, help="外部公告 JSON 数组")
     scan.add_argument("--out", type=Path, default=Path("out/scan"))
     scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
@@ -123,6 +136,7 @@ def main(argv=None):
     sync.add_argument("--out", type=Path)
     sync.add_argument("--sha256", help="可选，核对发布方提供的摘要")
     args = parser.parse_args(argv)
+    source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
         if args.command == "sync-basic-db":
             from bomshift.ingest.basic_matcher import CACHE, META, sync
@@ -130,16 +144,24 @@ def main(argv=None):
             return 0
         if args.command == "scan":
             from bomshift.ingest.basic_matcher import scan_basic
+            if args.eval_date is not None:
+                try:
+                    if date.fromisoformat(args.eval_date).isoformat() != args.eval_date:
+                        raise ValueError
+                except ValueError as exc:
+                    raise ValueError("--eval-date 需要有效日期 YYYY-MM-DD") from exc
             notices = []
             if args.notices:
+                source = args.notices
                 if args.notices.stat().st_size > 262144:
                     raise ValueError("公告超过 256 KiB")
                 notices = json.loads(args.notices.read_text("utf-8-sig"))
                 if not isinstance(notices, list):
                     raise ValueError("公告须为 JSON 数组")
+            source = args.bom
             result = scan_basic(args.bom.read_bytes(), xlsx=args.bom.suffix.lower() == ".xlsx",
                                 apply_suggested=args.apply_suggested, boards=args.boards,
-                                market=args.market, notices=notices)
+                                market=args.market, notices=notices, eval_date=args.eval_date)
             args.out.mkdir(parents=True, exist_ok=True)
             csv_path = args.out / "scan.csv"
             json_path = args.out / "scan.json"
@@ -147,8 +169,11 @@ def main(argv=None):
                 raise ValueError("请另选输出目录，避免覆盖输入")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
             json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+                return 0
             health = result["supply_health"]
-            print("供应链健康", health["grade"], health["score"], health["scenario_label"], health["boards"], "片")
+            print("供应链健康 · 参考", health["grade"], health["score"], health["scenario_label"], health["boards"], "片")
             print(json.dumps(result["summary"]), result["note"])
             return 0
         if args.command == "ui":
@@ -186,7 +211,8 @@ def main(argv=None):
             if not args.bom.is_file():
                 raise ValueError("未安装演示样本，请用 --bom 显式绑定工程")
         project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
-                          constraints=args.constraints, spec=args.spec)
+                          constraints=args.constraints, spec=args.spec,
+                          scan_boards=(args.qty or [5])[0] if args.command == "analyze" else None)
         if args.command == "mcp":
             from bomshift.agent.mcp_server import serve
             from bomshift.ingest.price_provider import FileSnapshotProvider
@@ -209,13 +235,18 @@ def main(argv=None):
             print(json.dumps(result, ensure_ascii=False, indent=2))
             # 硬拒绝本身是有效分析结果，只有模型协议或证据校验失败才报错。
             return int(result["status"] == "MODEL_BLOCKED")
+        from bomshift.ui.custom import optimized_csv
         data = project.analyze(args.qty)
+        target = args.out / "optimized_bom.csv"
         export(data, args.out, split_curves=args.split_curves)
+        with target.open("x", encoding="utf-8", newline="") as stream:
+            stream.write(optimized_csv(project, data["batches"][0]["recommended_plan"]))
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",
                           "status": data["status"]}, ensure_ascii=False))
         return 0
-    except (ValueError, OSError, ArithmeticError) as exc:
-        parser.error(str(exc))
+    except (ValueError, OSError, ArithmeticError, csv.Error) as exc:
+        from bomshift.ingest.errors import diagnostic
+        parser.exit(2, json.dumps(diagnostic(exc, source), ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":

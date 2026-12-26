@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from bomshift.ingest.errors import diagnostic
 from bomshift.ingest.supply_health import Boards, Market, Notices
 from bomshift.agent.orchestrator import unique_json_pairs
 from bomshift.ingest.catalog_importer import parse_catalog, checklist
@@ -113,6 +114,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(413, {"error": "请求长度无效"})
         if not self.server.slots.acquire(blocking=False):
             return self._send(503, {"error": "工作台繁忙，请稍后重试"})
+        filename = self.headers.get("X-Filename")
         try:
             self.connection.settimeout(10)
             raw = self.rfile.read(int(length))
@@ -121,6 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             if scan_json:
                 from bomshift.ingest.basic_matcher import scan_basic
                 request = ScanUpload.model_validate(json.loads(raw.decode("utf8"), object_pairs_hook=unique_json_pairs))
+                filename = request.name
                 data = scan_basic(base64.b64decode(request.content_b64, validate=True),
                                   xlsx=request.format == "xlsx", boards=request.boards,
                                   market=request.market, notices=request.notices)
@@ -145,11 +148,17 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 obj = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_json_pairs)
                 data = custom_analyze(obj) if custom else analyze(Selection.model_validate(obj))
-        except Exception:
+        except Exception as exc:
             message = ("请核对 BOM 格式、批量、情景和公告 JSON。" if scan else
                        "请核对人民币报价、表头、带时区的采集时间及工作表静态值。" if quote
                        else "参数或样本无效。请检查批量、费率及改版权限。")
-            return self._send(400, {"error": message})
+            error = diagnostic(exc, filename, message)
+            if not isinstance(exc, (ValueError, csv.Error, ArithmeticError)):
+                error["error"] = message
+                error["file"] = filename
+            elif error["error"] != message:
+                error["error"] = message + " " + error["error"]
+            return self._send(400, error)
         finally:
             self.server.slots.release()
         self._send(200, data)
