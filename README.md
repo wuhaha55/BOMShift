@@ -20,16 +20,17 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 - **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 颗公开基础/优选库镜像（零爬虫、离线秒查），自动识别扩展料、匹配同封装高库存基础库平替并附官方手册链接
 - **直接粘贴立创报价即算反转点** —— 报价导入支持 `Ctrl+V` 粘贴商城/SMT 配单表格；覆盖 1–5000 片批量扫描、阶梯价反转 `N*`、整单加工费与 G10 改版费
 - **每次推荐都有硬门禁把关** —— G01–G22 逐行校验封装、耐压/功率不降级、库存与余料；缺证暂停推荐，跨封装仅生成 L3 改版提案，绝不自动改板
+- **供应链健康评级与市场情景预警** —— 在「基础库扫雷」按目标批量计算 `0–100 / A–D` 评级（库存覆盖倍数、库属性交期、单源集中度、数据时效），支持 `常规 / 备货季 / 紧缺期` 三档压力测试及外部 `market_notices.json` 公告导入（严禁假造实时行情）
 - **合规零爬虫、AI 只读不越权** —— 严禁爬取商城/绕验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.0.0](https://img.shields.io/badge/version-4.0.0-0969da?style=flat-square)
+![version 4.1.0](https://img.shields.io/badge/version-4.1.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
-![tests 459 passed](https://img.shields.io/badge/tests-459%20passed-2ea043?style=flat-square)
+![tests 467 passed](https://img.shields.io/badge/tests-467%20passed-2ea043?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本：`v4.0.0`**（新增 1 文件基础库扫雷、粘贴报价、官方 API 槽位、清爽 UI 与大白话故事演示）。详见[封版验收表](ACCEPTANCE.md)。
+**当前版本：`v4.1.0`**（新增 BOM 供应链健康评级、3 档市场情景预警与外部公告导入槽，以及 1 文件基础库扫雷、粘贴报价、官方 API 槽位）。详见[封版验收表](ACCEPTANCE.md)。
 
 [GitHub 仓库](https://github.com/wuhaha55/BOMShift) · [大白话演示脚本](docs/plain_demo_script.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [STM32 扫雷示例](examples/real_stm32_scan/bom.csv)
 
@@ -106,8 +107,8 @@ bomshift ui
 ### 3. CLI 扫雷、镜像更新与一键自检
 
 ```powershell
-# 命令行扫雷真实 BOM（不改原文件，导出带候选与核验提示的 CSV）
-bomshift scan --bom examples/real_stm32_scan/bom.csv --out out/scan-demo
+# 命令行扫雷真实 BOM（支持 --boards 与常规/备货季/紧缺期市场情景及外部公告 JSON）
+bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --market shortage --notices examples/real_stm32_scan/market_notices_demo.json --out out/scan-demo
 
 # 刷新离线基础/优选库镜像（仅下载公开静态 CSV，校验 SHA-256 后原子替换）
 bomshift sync-basic-db
@@ -161,7 +162,7 @@ python evals/llm_bench/run.py --provider openai --base-url $env:OPENAI_BASE_URL 
 - **产线对齐而非绕收费**：基础库常驻贴片机无需人工换料，帮助工程师优先对齐基础库既能提升嘉立创 SMT 产线直通率，也能减少打样因缺货/错料造成的返工。
 - **数据口径**：`DEMO_SYNTHETIC` 为合成快照；`BASIC_REF_DB` 为国际站公开基础/优选库镜像，仅用于候选筛选与参考库存（国内 SMT 请核实优选库是否免换料费与实时人民币结算价）。
 - **单价 ≠ 可互换**：缺证时输出 `INSUFFICIENT_EVIDENCE` 与补证清单。`G16` 提醒复核损耗、包装与余料；`L3 ECO` 仅输出改版提案供工程师评审，不自动修改 PCB。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`459 passed`**，变异测试 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [W7 摘要](docs/client-run.json)。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`467 passed`**，变异测试 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [W7 摘要](docs/client-run.json)。
 
 ---
 
