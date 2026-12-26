@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>BOMShift · 小林的第一笔订单</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#050e21;font:30px/1.35 "Microsoft YaHei",sans-serif;color:white}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;overflow:hidden;cursor:pointer;
+background:radial-gradient(ellipse at 72% 35%,#173d63,transparent 60%),#08182e;--accent:#54edcf;--soft:#b9d0e8}
+#stage.light{background:radial-gradient(ellipse at 45% 42%,white,#deebf8);color:#0b203e;--accent:#00695b;--soft:#455d76}
+#stage:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#78b6ee12 1px,transparent 1px),linear-gradient(#78b6ee12 1px,transparent 1px);background-size:68px 68px}
+header,footer,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:32px}
+header,nav,main,footer{position:absolute;left:104px;right:104px}
+header{top:30px;height:60px;font-size:28px;font-weight:bold;color:var(--soft)}
+header b{font:bold 40px Arial;letter-spacing:-1px;color:var(--accent)}
+header b:before{content:"";display:inline-block;width:32px;height:28px;transform:skewX(-20deg);background:linear-gradient(90deg,currentColor 38%,transparent 38% 54%,currentColor 54%);margin-right:16px}
+header span{margin-right:auto}
+nav{top:105px;gap:12px}
+nav i{background:#8cabc750;height:8px;flex:1;border-radius:8px;overflow:hidden}
+nav i:after{display:block;background:var(--accent);width:var(--progress);height:100%;content:""}
+main{top:134px;height:790px;display:flex;flex-direction:column;justify-content:space-evenly}
+footer{bottom:36px;height:105px;background:#031124;color:white;border:2px solid #426080;border-radius:24px;justify-content:center;font-size:43px;white-space:nowrap;font-weight:bold}
+h1,h2,p{margin:0}h1{font-size:68px;letter-spacing:1px}h2{font-size:52px}
+strong{font:bold 94px Arial;color:var(--accent)}
+em{font-style:normal;color:var(--accent)}
+.note{color:var(--soft);font-size:32px}
+.tag{background:#ffd485;color:#432700;border-radius:18px;padding:15px 28px;font-size:32px;font-weight:bold}
+.paper{background:white;color:#122844;border-radius:32px;padding:36px 46px;box-shadow:0 18px 50px #01122524}
+.paper strong{color:#00785f}
+.hero{font-size:82px}
+.total{font:bold 132px Arial;letter-spacing:-5px}
+.bar{width:1060px;display:flex;height:92px;background:#e6edf5;border-radius:14px;overflow:hidden}
+.bar b{width:33.333%;background:#ffa954;border-right:4px solid white;display:grid;place-items:center;font-size:38px}
+.bar b:last-child{border:0}
+.bar .tiny{width:3.75%;background:#008d7b;border:0}
+.charges{display:grid;grid-template-columns:220px auto 1fr;align-items:center;gap:42px 30px;font-size:42px;font-weight:bold}
+.charges span{text-align:right;font:bold 62px Arial}
+.shot{position:relative;margin:0 auto;width:max-content;background:white;border-radius:18px}
+.shot img{display:block;border-radius:inherit}
+.shot:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 50px #091c3722;pointer-events:none}
+.focus,.ring{position:absolute;z-index:1;box-shadow:0 0 0 var(--glow) #00b89633;border:6px solid #049b7c;border-radius:19px;inset:5px 25.4% 5px 50.4%}
+.ring{border-color:#e33144;box-shadow:0 0 0 var(--glow) #ff31442b;border-radius:100%;width:82px;height:82px;inset:auto;transform:translate(-50%,-50%)}
+.center{text-align:center}
+.tile{flex:1;border:5px solid transparent;position:relative}
+.tile.active{border-color:var(--color,#06b994);box-shadow:0 0 0 var(--glow) #9bb5ce50;transform:translateY(-10px)}
+.tile h2{margin:30px 0 18px}
+.tile p{font-size:34px;color:#405873}
+.signal{color:var(--color);font-size:38px;font-weight:bold}
+.signal:before{content:"";display:inline-block;width:30px;height:30px;border-radius:50%;margin-right:18px;background:currentColor;box-shadow:0 0 0 9px #1122400d}
+.pill{padding:20px 32px;border-radius:60px;background:#d9f7ef;color:#006852;font-size:33px;font-weight:bold}
+.cutout{display:flex;align-items:center;gap:30px;background:white;padding:20px 30px;border-radius:24px;color:#122844;font-weight:bold}
+.cutout img{display:block}
+.key{font-weight:bold;font-size:36px}
+.key:before{content:"";background:currentColor;display:inline-block;width:56px;height:8px;margin:0 18px 10px 0}
+.price{font-size:62px;font-weight:bold}
+.price strong{font-size:80px}
+.tile.active,.price{scale:var(--pop)}
+.tile .row img{border-radius:14px}
+.shot:has(.focus):after{background:radial-gradient(ellipse,#0000 54%,#12305b12)}
+#stage .gold{color:#ffcc73}
+</style>
+<div id="stage">
+<header><b>BOMShift</b><span></span><div>演示数据 · 非实时报价</div></header>
+<nav></nav><main></main><footer></footer>
+</div>
+<script>
+const {lines,images}=/*DATA*/null;
+const stage=document.querySelector('#stage'), main=document.querySelector('main');
+const starts=[0,22,55,85,115,150,180];
+const nav=document.querySelector('nav');
+nav.innerHTML='<i></i>'.repeat(6);
+const loaded=Promise.all(Object.values(images).map(src=>{const im=new Image();im.src=src;return im.decode()}));
+const img=name=>'<img src="'+images[name]+'">';
+const row=(a,b,c='')=>'<div class="row">'+a+b+c+'</div>';
+const tag=t=>'<div class="tag">'+t+'</div>';
+const title=t=>'<h1>'+t+'</h1>';
+const shot=(name,mark='')=>'<div class="shot">'+img(name)+mark+'</div>';
+const ring=(x,y)=>'<div class="ring" style="left:'+x+'px;top:'+y+'px"></div>';
+const tile=(active,body,color)=>'<div class="paper tile '+(active?'active':'')+'" style="--color:'+color+'">'+body+'</div>';
+const cut=name=>'<div class="cutout">'+img(name)+'</div>';
+
+function scene(i){
+ if(i<3)return row(title(['两块钱的零件，怎么要付六十二？','贵在哪儿？看这三笔开机费','换成常用现货，能省多少？'][i]),tag('小林的订单  /  5 片'))+
+ '<div class="paper"><div class="charges"><div>零件钱</div><div class="bar"><b class="tiny"></b></div><span>2.25 元</span>'+
+ '<div>开机换料</div><div class="bar">'+[1,2,3].map(n=>'<b>20 元</b>').join('')+'</div><span>60.00 元</span></div></div>'+
+ row('<div><h2>3 种冷门零件 × 每种 20 元</h2><p class="note">只算换料相关费用</p></div>','<h2>合计　<strong class="total">62.25</strong> 元</h2>');
+ if(i<8){
+  const n=[5,5,500,581,1000][i-3];
+  const label=['BOM 就是元件清单','换现货，省 60.43 元','只省 8.47 元','从这里起，保留原件','原来的冷门件更便宜'][i-3];
+  const mark=i===6?ring(936,210):'';
+  return row(title('做 '+n+' 片　<em>'+label+'</em>'),tag('CASE 01　线越低越省钱'))+
+   shot('bill'+n,'<div class="focus" style="'+(i===7?'left:25.4%;right:50.4%':i===6?'left:75.4%;right:5px':'')+'"></div>')+
+   shot('curve'+n,mark)+row('<span class="key" style="color:#526579">原方案 · 冷门零件</span>','<b>横轴看片数，纵轴看总价（元）</b>','<span class="key" style="color:#007960">基础库 · 常用现货</span>');
+ }
+ if(i<12){
+  const cards=[['耐压不够','原来能扛 25 伏','这颗只扛 10 伏'],['高温下不够稳','温度等级下降','别拿稳定性冒险'],['资料没写全','能扛多少伏？','查清楚再决定']];
+  return row(title('便宜，真的就能换吗？'),tag('CASE 02　替换前先检查'))+
+   row('<h2>先做防踩坑安检</h2>','<div class="cutout">工作台实测'+img('lights')+'</div>')+
+   '<div class="row">'+cards.map(([h,a,b],j)=>tile(i===j+9,row('<div class="signal">'+(j===2?'暂停':'拦下')+'</div>',img('C'+(j+1)))+'<h2>'+h+'</h2><p>'+a+'<br>'+b+'</p>',j===2?'#a65b00':'#cd2849')).join('')+'</div>'+
+   '<p class="note">从安检结果里挑三例　 /　红灯不能换，黄灯等证据</p>';
+ }
+ if(i<16){
+  const on=i>12;
+  return row(title(['尺寸一变，板子也要跟着改','重画板，先加 600 元','做到 808 片，改板才划算','算出分界线，决定权还在你'][i-12]),tag('只提建议，绝不偷偷改图'))+
+   row(cut(on?'on':'off'),'<b>CASE 03　'+(on?'允许改尺寸':'先看不改板')+'</b>','<div class="pill">'+(on?'两条线，越低越划算':'开关关着，不考虑重画')+'</div>')+
+   shot(on?'pair':'without',i>=14?ring(1264,235):'')+
+   row('<span class="key" style="color:#007960">不改板</span>','<b>横轴看片数，纵轴看总价（元）</b>',on?'<span class="key" style="color:#2355d6">重画板 +600 元</span>':'<b>先看同尺寸的方案</b>');
+ }
+ if(i<19){
+  const steps=[['你的元件清单','从设计软件导出'],['报价和数量','5 片 · 每片 24 个焊点'],['整单估算','把加工费也算上']];
+  return row(title('换你的板子，算一笔完整的账'),tag('我的 BOM　/　另一笔示例订单'))+
+   '<div class="row">'+steps.map(([a,b],j)=>tile(i===16+j,'<strong>0'+(j+1)+'</strong><h2>'+a+'</h2><p>'+b+'</p>','#009c85')).join('')+'</div>'+
+   (i===18?row('<h2>打开整单估算</h2>','<div class="pill">工程费 + 钢网费 + 焊点费</div>',cut('board')):'<p class="note">备好设计要求和零件资料，缺信息时先补齐再算。</p>');
+ }
+ if(i<21)return row(title(i===19?'同一笔加工费，两边都得付':'算上加工费，还能省多少？'),tag('整单估算　/　5 片'))+
+  shot('mix','<div class="focus" style="inset:-12px -16px"></div>')+row('<div class="pill" style="background:#ece5ff;color:#6138b5">紫色　工程费 50 元</div>','<b>两种方案都算了</b>','<div class="pill" style="background:#d1f6ff;color:#006688">青色　焊点费 12 元</div>')+
+  '<div class="paper price center">143.80 元　→　63.82 元　 <strong>立省 79.98 元</strong></div>';
+ if(i<24)return title(['这笔账，谁来把关？','规则靠不靠谱？故意试着出错','动手改之前，先留好原图'][i-21])+
+  row(tile(i===21,'<strong>AI</strong><h2>听懂你的话</h2><p>“做五百片，还值得换吗？”</p>','#16c8aa'),
+      tile(i===22,'<strong>硬规则</strong><h2>算钱，拦风险</h2><p>按报价逐项算，危险的换法直接拦下</p>','#16c8aa'))+
+  row('<h2><em>452</em> 项检查通过</h2>','<h2><em>6 / 6</em> 故障抓出</h2>',tag('实机只改副本，出错就还原'));
+ return '<div class="center"><h1 class="hero">先算一遍，再决定换不换。</h1><br><strong>BOMShift</strong></div>'+
+ '<div class="paper center"><h2>github.com/wuhaha55/BOMShift</h2></div><h2 class="center gold">#嘉立创EDA AI生态热身赛</h2>';
+}
+let time=0,last=-1,playing=false,origin;
+window.renderAt=t=>{
+ time=Math.max(0,Math.min(180,t));
+ const i=lines.findLastIndex(l=>l.at<=time),line=lines[i],chapter=starts.slice(0,6).findLastIndex(s=>s<=time);
+ if(i!==last){
+  stage.classList.toggle('light',chapter===1||chapter===3);
+  document.querySelector('header span').textContent=' /　0'+(chapter+1)+'　'+line.chapter;
+  main.innerHTML=scene(i);
+  document.querySelector('footer').textContent=line.text;
+  last=i;
+ }
+ const elapsed=time-line.at;
+ stage.style.setProperty('--pop',1-.035*Math.exp(-elapsed*5));
+ main.style.transform='translateY('+10*Math.exp(-elapsed*6)+'px)';
+ main.style.opacity=1-.07*Math.exp(-elapsed*6);
+ stage.style.setProperty('--glow',(7+4*Math.sin(time*3))+'px');
+ [...nav.children].forEach((el,k)=>el.style.setProperty('--progress',Math.max(0,Math.min(100,100*(time-starts[k])/(starts[k+1]-starts[k])))+'%'));
+ document.querySelectorAll('.bar b:not(.tiny)').forEach((el,k)=>el.style.background=time>=7+k*1.6?'#ffad51':'#fbd8ac');
+};
+function resize(){stage.style.transform='translate(-50%,-50%) scale('+Math.min(innerWidth/1920,innerHeight/1080)+')'}
+function tick(){
+ if(!playing)return;
+ renderAt((performance.now()-origin)/1000);
+ if(time<180)requestAnimationFrame(tick);else playing=false;
+}
+function toggle(){
+ playing=!playing;
+ if(playing){origin=performance.now()-(time===180?0:time)*1000;tick()}
+}
+stage.onclick=toggle;
+onkeydown=e=>{
+ if(e.code==='Space')toggle();
+ if(['ArrowLeft','ArrowRight'].includes(e.code)){playing=false;renderAt(time+(e.code==='ArrowLeft'?-5:5))}
+};
+onresize=resize;resize();renderAt(0);
+</script>
+</html>
