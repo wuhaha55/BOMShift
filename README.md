@@ -62,10 +62,20 @@ python -c "import hashlib,json,pathlib; p=pathlib.Path('src/bomshift/data'); ass
 | 扫雷范围 | 器件 | 输出 |
 |---|---|---|
 | Tier 1 自动匹配 `auto` | 单颗电阻/MLCC、电感、磁珠、肖特基/开关/快恢复/整流/桥式/齐纳二极管、ESD/TVS、LED、MOSFET、BJT | 同类同封装，按明确规格筛选参考候选；TVS 仍受 G18 保护，仅供人工参考 |
-| Tier 2 人工核对 `manual` | 连接器/端子、晶振、振荡器、光耦、按键/开关、IC（含 LDO、Buck、MCU）、保险丝、安规电容、医疗及车规件 | 仅查原料号或精确型号的库别、参考库存和手册 |
+| Tier 2 人工核对 `manual` | 连接器/端子、晶振、振荡器、光耦、按键/开关、IC（含 LDO、Buck、MCU）、保险丝、安规电容、医疗及车规件 | 按料号或精确型号查库别、库存和手册，有报价时也显示生命周期与来源，不自动推荐 |
 | Tier 3 未覆盖 `unsupported` | 未知分类及表外器件，如继电器、变压器、天线、电池、排阻阵列 | 不生成候选，返回 `UNSUPPORTED_CATEGORY` |
 
 扫雷范围不等于门禁可自动批准的范围。建议在值列写明单位、子类型和极性，例如 `3.9nH 300mA 200mΩ`、`600Ω@100MHz 200mA 450mΩ`、`N-CH 60V 115mA 225mW 5Ω@10V`。缺少关键规格时返回 `NO_BASIC_MATCH`；下单前仍需核对手册、测试条件和国内报价。
+
+## 数据源：镜像 + 用户报价
+
+`scan` 和 `run` 可加 `--quote` 读取 CSV、XLSX 或 `import-catalog` 生成的 `catalog.json`。表格缺采集时间时加 `--captured-at`（含时区）。报价补充原件信息，库存缺失留空；与镜像身份或规格冲突时停止。自动候选仍从镜像中按规格筛选。
+
+[满料号示例](tests/fixtures/full_lcsc_board/)按真实导出列头构造。除连接器 J1（示例占位 `C990001001`）外，装配料号均可在镜像核对。C1 的 `C5672` 在镜像属优选库，示例按扩展料报价，自动匹配基础料 `C12891`。报价、库存和装配证据均为 `DEMO_SYNTHETIC` 测试数据。
+
+```sh
+bomshift run --bom tests/fixtures/full_lcsc_board/bom.csv --quote tests/fixtures/full_lcsc_board/quotes.csv --boards 5 --out out/full-board --json
+```
 
 ## 基础库自动扫雷
 

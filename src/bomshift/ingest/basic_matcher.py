@@ -18,7 +18,7 @@ from shutil import copyfile
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
-from bomshift.normalize.categories import TIER1_AUTO, TIER2_MANUAL, classify_scan_category
+from bomshift.normalize.categories import TIER1_AUTO, TIER2_MANUAL, classify_scan_category, normalize_category
 from .scan_components import footprint, matches, parse_component, requirements
 from .csv_parser import _ALIASES, _flag
 from .xlsx import read_sheet
@@ -237,11 +237,60 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
     return dict(path=str(out), count=len(db.codes), sha256=digest)
 
 
-def candidates(db, row, ref):
+def merge_quote(db, quote_snapshot):
+    """按本次报价建立独立视图。只有镜像已解析的规格可参与自动发现。"""
+    from copy import copy
+    from .price_provider import overlay_prices
+
+    codes = {part.lcsc for part in quote_snapshot.parts}
+    validated = overlay_prices(mirror_catalog(db, codes, typed=True), quote_snapshot)
+    evidence = {part.lcsc: part for part in validated.parts}
+    view = copy(db)
+    view.quote_source = quote_snapshot.source_type
+    view.quote_time = quote_snapshot.captured_at.isoformat()
+    view.codes = db.codes.copy()
+    for part in quote_snapshot.parts:
+        original = db.codes.get(part.lcsc, {})
+        view.codes[part.lcsc] = original | dict(
+            lcsc=part.lcsc, mfr=part.mpn, manufacturer=part.manufacturer,
+            tier=part.library_tier or original.get("tier"), stock=part.stock,
+            stock_known=part.stock is not None, lifecycle=part.eol_status,
+            datasheet_url=part.datasheet_ref or original.get("datasheet_url", ""),
+            attrs_summary=original.get("attrs_summary", part.footprint or ""),
+            category=evidence[part.lcsc].category, evidence=evidence[part.lcsc],
+            data_source=view.quote_source, price_tiers=part.price_tiers)
+    view.models = defaultdict(list)
+    for item in view.codes.values():
+        if item["mfr"]:
+            view.models[item["mfr"].casefold()].append(item)
+
+    def refresh(buckets):
+        result = {}
+        for key, entries in buckets.items():
+            available = [(view.codes[item["lcsc"]], limits) for item, limits in entries]
+            result[key] = sorted(
+                ((item, limits) for item, limits in available
+                 if item["tier"] in ("basic", "preferred") and item["stock_known"]),
+                key=lambda pair: (pair[0]["tier"], -pair[0]["stock"]))
+        return result
+
+    view.passives = refresh(db.passives)
+    view.components = refresh(db.components)
+    return view
+
+
+def candidates(db, row, ref, original=None):
     category = classify_scan_category(row["category"], ref, row["value"])
     if category not in ("resistor", "mlcc_cap", "capacitor"):
         limits = requirements(category, row)
         pkg = footprint(row["package"])
+        if original:
+            if original.footprint and footprint(original.footprint) != pkg:
+                return
+            for key, rating in (("A", original.specs.current_rating_a), ("V", original.specs.voltage_rating_v),
+                                ("W", original.specs.power_rating_w)):
+                if rating is not None:
+                    limits[key] = max(limits.get(key, rating), rating)
         for item, attrs in db.components.get((category, pkg), []):
             if item["stock"] > 0 and matches(attrs, limits):
                 yield item
@@ -261,6 +310,21 @@ def candidates(db, row, ref):
         if field:
             options.append(field + suffix if re.fullmatch(r"\d*\.?\d+", field) else field)
     number, limits = specs(kind, value, options)
+    if original:
+        spec = original.specs
+        if original.footprint and package(original.footprint) != pkg:
+            return
+        if spec.value_base is not None and spec.value_base != number:
+            return
+        if spec.dielectric:
+            medium = dielectric(spec.dielectric)
+            if limits.setdefault("dielectric", medium) != medium:
+                return
+        for key, rating in (("volts", spec.voltage_rating_v), ("watts", spec.power_rating_w),
+                            ("tol", spec.tolerance_pct)):
+            if rating is not None:
+                stricter = min if key == "tol" else max
+                limits[key] = stricter(limits.get(key, rating), rating)
     for item, attrs in db.passives.get((kind, pkg, number), []):
         if item["stock"] <= 0:
             continue
@@ -288,7 +352,8 @@ def match(db, row, ref, locked, dnp, duplicate=False):
     if scope == "unsupported":
         result["reason_code"] = "UNSUPPORTED_CATEGORY"
         warnings.append("未识别类别，不提供自动候选")
-        return result
+        if not hasattr(db, "quote_source"):
+            return result
     if scope == "manual":
         result["reason_code"] = "MANUAL_REVIEW"
         warnings.append("仅查库别与手册，请人工核对")
@@ -299,10 +364,28 @@ def match(db, row, ref, locked, dnp, duplicate=False):
     model = row["mpn"] or row["value"]
     models = db.models.get(model.casefold(), [])
     item = db.codes.get(row["lcsc"].upper()) if row["lcsc"] else models[0] if len(models) == 1 else None
+    quoted = item if item and "data_source" in item else None
+    if scope == "unsupported" and not quoted:
+        return result
     if item and row["mpn"] and item["mfr"].casefold() != row["mpn"].casefold():
         result["reason_code"] = "AMBIGUOUS"
         warnings.append("型号与料号不一致")
         return result
+    if quoted:
+        result.update(library_tier=item["tier"], data_source=item["data_source"],
+                      lifecycle=item["lifecycle"], stock=item["stock"], datasheet_url=item["datasheet_url"],
+                      manufacturer=item["manufacturer"], matched_lcsc=item["lcsc"], matched_mfr=item["mfr"])
+        warnings.append("原料信息来自用户报价")
+        if scope == "unsupported" or (scope == "manual" and item["lcsc"] not in db.records):
+            return result
+        if item["tier"] not in ("basic", "preferred"):
+            if scope != "auto":
+                return result
+            if item["category"] not in ("unknown", category):
+                result["reason_code"] = "AMBIGUOUS"
+                warnings.append("报价与 BOM 类别不一致，请人工核对")
+                return result
+            item, models = None, []
     if item:
         result.update(status="ALREADY_" + item["tier"].upper(), matched_lcsc=item["lcsc"],
                       matched_mfr=item["mfr"])
@@ -312,7 +395,7 @@ def match(db, row, ref, locked, dnp, duplicate=False):
         warnings.append("型号对应多个料号或与原编号冲突")
     elif result["reason_code"] == "OK" and not locked:
         try:
-            item = next(candidates(db, row, ref), None)
+            item = next(candidates(db, row, ref, quoted["evidence"] if quoted else None), None)
         except (ValueError, ZeroDivisionError) as exc:
             result["reason_code"] = ("UNPARSED_VALUE" if category in ("resistor", "capacitor", "mlcc_cap")
                                      else "NO_BASIC_MATCH")
@@ -324,6 +407,11 @@ def match(db, row, ref, locked, dnp, duplicate=False):
             warnings.extend(item.get("parse_notes", []))
             warnings.append("仅供参考，核对规格、封装和国内报价")
     if item:
+        if quoted and item is not quoted:
+            result.update(suggested_stock=item["stock"], suggested_datasheet_url=item["datasheet_url"])
+            return result
+        if "data_source" in item:
+            result.update(data_source=item["data_source"], lifecycle=item["lifecycle"], library_tier=item["tier"])
         result["manufacturer"] = item["manufacturer"]
         for key in ("stock", "datasheet_url", "attrs_summary"):
             result[key] = item[key]
@@ -425,7 +513,7 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
                     r["reason_code"] = "MISSING_DNP"
             r["verify_note"] = "原值 " + row["value"] + "；" + "；".join(r["warnings"])
             r.update(qty_per_board=1 if len(refs) > 1 or dnp else qty,
-                     mpn=row["mpn"], lifecycle=row["lifecycle"],
+                     mpn=row["mpn"], lifecycle=r.get("lifecycle") or row["lifecycle"],
                      eol=row["eol"], nrnd=row["nrnd"],
                      second_source=row["second_source"].casefold() not in ("", "0", "no", "false", "否"),
                      manufacturer=row["manufacturer"] or r.get("manufacturer", ""))
@@ -450,6 +538,11 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
     if not rows:
         raise ValueError("空 BOM")
     health = supply_health(rows, boards, market, notices, meta, eval_date)
+    source = "BASIC_REF_DB"
+    if hasattr(db, "quote_source"):
+        source += "+" + db.quote_source
+        health.update(stock_source=source, quote_captured_at=db.quote_time,
+                      stock_note="报价命中项使用报价库存，缺失留空；其余为镜像参考库存，仅供情景推演。")
     risks = iter(health["row_risks"])
     provenance = [health["stock_source"], health["as_of"] or ""]
     for r, fields in zip(rows, exports):
@@ -467,12 +560,12 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
                    already_preferred_lines=counts.count("ALREADY_PREFERRED"),
                    replaceable_unique_parts=len(unique), est_feeder_saving_cny=20*len(unique),
                    manual_review_lines=counts.count("MANUAL_REVIEW"))
-    return dict(source="BASIC_REF_DB", supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
+    return dict(source=source, supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
                 note="自动匹配覆盖单颗电阻/MLCC 及有明确规格的常用器件，人工核对和未覆盖项不自动替换。"
                      "若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")
 
 
-def mirror_part(code, row):
+def mirror_part(code, row, *, typed=False):
     """只读取镜像身份与可解析的结构属性。库存仍仅在 scan.json 展示。"""
     from .catalog_importer import catalog_specs
 
@@ -506,6 +599,12 @@ def mirror_part(code, row):
         if row.get("joints") == "2":
             pins = dict(pin_count=2, pin_map={"1": "PASSIVE", "2": "PASSIVE"},
                         pin1_mark="NONPOLAR", exposed_pad="NONE", internal_shorts=[])
+    if typed and category == "unknown":
+        component = parse_component(row.get("subcategory"), attrs, {})
+        category = component[0] if component else {
+            "Crystals": "crystal",
+            "Voltage Regulators - Linear, Low Drop Out (LDO) Regulators": "ldo",
+        }.get(row.get("subcategory"), normalize_category(row.get("subcategory")))
     return CatalogPart(lcsc=code, mpn=row["mfr"], manufacturer=row["manufacturer"],
                        footprint=row["package"] or None, category=category, specs=Specs(**specs),
                        datasheet_ref=row["datasheet"] or None, param_confidence="BASIC_REF_DB_PENDING_VERIFY", **pins)
@@ -520,9 +619,13 @@ def scan_catalog(result):
         for name, value in row.items():
             if _ALIASES.get(re.sub(r"[\s_]+", "", name.casefold())) in ("lcsc", "candidate"):
                 codes.add(value.strip().upper())
+    return mirror_catalog(db, codes, typed="+" in result["source"])
+
+
+def mirror_catalog(db, codes, *, typed):
     if not db.last_modified:
         raise ValueError("缓存缺少可信 Last-Modified，请重新同步镜像")
-    parts = [mirror_part(code, db.records[code]) for code in sorted(codes & db.records.keys())
+    parts = [mirror_part(code, db.records[code], typed=typed) for code in sorted(codes & db.records.keys())
              if db.records[code]["mfr"] and db.records[code].get("manufacturer")]
     return CatalogSnapshot(snapshot_id="BASIC_REF_DB", source_type="BASIC_REF_DB", currency="CNY",
                            captured_at=parsedate_to_datetime(db.last_modified), parts=parts)

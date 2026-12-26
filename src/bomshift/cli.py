@@ -71,6 +71,19 @@ class CLIParser(argparse.ArgumentParser):
         self.exit(2, json.dumps(diagnostic(ValueError(message)), ensure_ascii=False) + "\n")
 
 
+def load_quote(path, captured_at):
+    from bomshift.ingest.price_provider import FileSnapshotProvider
+    from bomshift.schemas import CatalogSnapshot
+
+    if path.suffix.lower() == ".json":
+        if captured_at is not None:
+            raise ValueError("--captured-at 仅用于 CSV/XLSX 报价")
+        return CatalogSnapshot.model_validate_json(path.read_bytes())
+    if path.suffix.lower() not in (".csv", ".xlsx"):
+        raise ValueError("报价应为 CSV、XLSX 或 catalog.json")
+    return FileSnapshotProvider(path, captured_at).snapshot()
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -133,10 +146,12 @@ def main(argv=None):
         command.add_argument("--json", action="store_true", help="仅输出 UTF-8 JSON")
         command.add_argument("--eval-date", help="评估日期 YYYY-MM-DD，默认镜像日期")
         command.add_argument("--notices", type=Path, help="外部公告 JSON 数组")
-    run.add_argument("--quote", type=Path, help="含采集时间的人民币报价 CSV/XLSX")
+    for command in (scan, run):
+        command.add_argument("--quote", type=Path, help="人民币报价 CSV/XLSX 或 catalog.json")
+        command.add_argument("--captured-at", help="CSV/XLSX 报价采集时间，须含时区")
     run.add_argument("--rules", type=Path)
     run.add_argument("--out", type=Path, default=Path("out/run"))
-    run.set_defaults(apply_suggested=False, captured_at=None, split_curves=False)
+    run.set_defaults(apply_suggested=False, split_curves=False)
     scan.add_argument("--out", type=Path, default=Path("out/scan"))
     scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
     status = sub.add_parser("data-status", help="离线核对随包镜像日期和 SHA-256")
@@ -158,7 +173,7 @@ def main(argv=None):
             print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
             return 0
         if args.command in ("scan", "run"):
-            from bomshift.ingest.basic_matcher import scan_basic, scan_catalog
+            from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist
             if args.eval_date is not None:
                 try:
@@ -174,8 +189,13 @@ def main(argv=None):
                 notices = json.loads(args.notices.read_text("utf-8-sig"))
                 if not isinstance(notices, list):
                     raise ValueError("公告须为 JSON 数组")
+            if args.captured_at is not None and not args.quote:
+                raise ValueError("--captured-at 需要 --quote")
+            source = args.quote
+            quote = load_quote(args.quote, args.captured_at) if args.quote else None
+            db = merge_quote(index(), quote) if quote else None
             source = args.bom
-            result = scan_basic(args.bom.read_bytes(), xlsx=args.bom.suffix.lower() == ".xlsx",
+            result = scan_basic(args.bom.read_bytes(), db=db, xlsx=args.bom.suffix.lower() == ".xlsx",
                                 apply_suggested=args.apply_suggested, boards=args.boards,
                                 market=args.market, notices=notices, eval_date=args.eval_date)
             if args.command == "run" and args.out.exists() and any(args.out.iterdir()):
@@ -186,11 +206,15 @@ def main(argv=None):
             json_path = scan_dir / "scan.json"
             catalog_path = scan_dir / "catalog.json"
             missing_path = scan_dir / "missing_evidence_checklist.md"
-            if args.bom.resolve() in {p.resolve() for p in (csv_path, json_path, catalog_path, missing_path)}:
+            outputs = {p.resolve() for p in (csv_path, json_path, catalog_path, missing_path)}
+            if args.bom.resolve() in outputs or (args.quote and args.quote.resolve() in outputs):
                 raise ValueError("请另选输出目录，避免覆盖输入")
             if catalog_path.exists() and json.loads(catalog_path.read_bytes()).get("source_type") != "BASIC_REF_DB":
                 raise ValueError("目录中已有其他来源 catalog.json，请另选输出目录")
             catalog = scan_catalog(result)
+            if quote and args.command == "scan":
+                from bomshift.ingest.price_provider import overlay_prices
+                catalog = overlay_prices(catalog, quote)
             catalog_path.write_text(catalog.model_dump_json(indent=2), encoding="utf8")
             missing_path.write_text(checklist(catalog) + "\n国际站参考库存仅见 scan.json，不作国内 G14 库存。\n", encoding="utf8")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
@@ -270,9 +294,10 @@ def main(argv=None):
         from bomshift.ui.custom import export_selection
         from bomshift.ingest.catalog_importer import checklist
         if args.quote:
-            from bomshift.ingest.price_provider import FileSnapshotProvider, overlay_prices
+            from bomshift.ingest.price_provider import overlay_prices
             source = args.quote
-            quote = FileSnapshotProvider(args.quote, args.captured_at).snapshot()
+            if args.command != "run":
+                quote = load_quote(args.quote, args.captured_at)
             project = project.with_catalog(overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock))
         elif args.captured_at:
             raise ValueError("--captured-at 需要 --quote")

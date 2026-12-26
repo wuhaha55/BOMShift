@@ -1,0 +1,8 @@
+Designator,Value,Footprint,LCSC,MPN,DNP,Category,orientation_verified,bottom_copper_verified,high_capacitance
+R1,10K 1% 0.1W,0603,C25804,0603WAF1002T5E,0,resistor,1,1,0
+C1,22uF 10V X5R,1206,C5672,CL31A226KPHNNNE,0,mlcc_cap,1,1,0
+C2,100nF 50V X7R,0603,C14663,CC0603KRX7R9BB104,0,mlcc_cap,1,1,0
+U1,AMS1117-3.3,SOT-223,C6186,AMS1117-3.3,0,ldo,1,1,0
+Y1,8MHz,HC-49S-SMD,C12674,X49SM8MSD2SC,0,crystal,1,1,0
+J1,SWD-1x4,Header-1x4,C990001001,DEMO-SWD-1X4,0,connector,1,1,0
+R9,0R,0603,,,1,resistor,,,

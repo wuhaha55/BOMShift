@@ -1,0 +1,8 @@
+LCSC,MPN,Brand,Package,Category,Price,Currency,Stock,MOQ,MPQ,Library,Lifecycle,captured_at,source_type,pin_count,Datasheet,pad_length_mm,pad_width_mm,pad_pitch_mm,tape_length_mm,tape_rotation_deg,temp_min_c,temp_max_c,Voltage
+C25804,0603WAF1002T5E,UNI ROYAL Uniroyal Elec,0603,resistor,0.012,CNY,20000,1,1,basic,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,2,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8579706381320323072,,,,,,,,
+C5672,CL31A226KPHNNNE,Samsung Electro Mechanics,1206,mlcc_cap,0.60,CNY,20000,1,1,extended,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,2,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8586178234102239232,1.2,1.6,2.8,200,0,-55,85,10V
+C14663,CC0603KRX7R9BB104,YAGEO,0603,mlcc_cap,0.02,CNY,20000,1,1,basic,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,2,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8667086713681608704,,,,,,,,
+C6186,AMS1117-3.3,Advanced Monolithic Systems,SOT-223,ldo,0.50,CNY,20000,1,1,basic,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,3,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8550724073479806976,,,,,,,,
+C12674,X49SM8MSD2SC,YXC Crystal Oscillators,HC-49S-SMD,crystal,0.30,CNY,20000,1,1,basic,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,2,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8756947380208189440,,,,,,,,
+C990001001,DEMO-SWD-1X4,DEMO_SYNTHETIC,Header-1x4,connector,0.10,CNY,20000,1,1,extended,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,4,https://example.invalid/demo-header,,,,,,,,
+C12891,CL31A226KAHNNNE,Samsung Electro Mechanics,1206,mlcc_cap,0.40,CNY,20000,1,1,basic,ACTIVE,2026-12-26T10:00:00+08:00,DEMO_SYNTHETIC,2,https://jlcpcb.com/api/file/downloadByFileSystemAccessId/8586178554275246080,1.2,1.6,2.8,200,0,-55,85,25V

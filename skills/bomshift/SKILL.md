@@ -14,6 +14,7 @@ description: 用 BOMShift 给一块电路板做离线 BOM 体检：基础库扫�
    - 返回 2（镜像超过 7 天）→ 运行 `bomshift sync-basic-db` 刷新；刷新失败则继续，但回答里必须写明 as_of 与“数据可能过期”。
 2. 扫雷：
    `bomshift scan --bom <BOM路径> --boards <批量> --out out/<标签> --json`
+   有报价时 `scan` 也一并传 `--quote <报价>`（支持 CSV/XLSX 或 `import-catalog` 生成的 `catalog.json`）。
    读 `summary`（已用基础库 / 优选库 / 可参考平替 / 人工核对 / 换料费上限）、
    `rows[].status` 与 `reason_code`、`rows[].suggested_lcsc`、`supply_health`（参考 grade/score/as_of）。
 3. 用户给了报价（粘贴的表格或 CSV/XLSX）：
