@@ -12,7 +12,7 @@ from bomshift.ingest.price_provider import overlay_prices
 from bomshift.ingest.catalog_importer import parse_catalog
 from bomshift.ingest.csv_parser import parse_stream
 from bomshift.ingest.xlsx import read_sheet
-from bomshift.report.analysis import AnalysisSpec, Project
+from bomshift.report.analysis import AnalysisSpec, Project, with_bom_sites
 from bomshift.schemas import CatalogSnapshot, Contract, Count, PositiveCount, SourceType
 from bomshift.ui.presets import insufficient, metadata, missing_fees, sample
 
@@ -87,6 +87,8 @@ def custom_analyze(obj):
         bom = _bom(s.bom)
         cfg = Constraints.model_validate({"eval_clock": datetime.now(timezone.utc),
                                           **(s.constraints or {}), "boards": s.boards})
+        if s.constraints is None:
+            cfg = with_bom_sites(bom, cfg)
         if any(p.variant_id != cfg.variant_id for p in (*bom.parts, *bom.issues)):
             return insufficient(["variant_id"], "请按装配变体拆分 BOM，并在约束中指定 variant_id")
         changes = {p.designator: bom.candidates[p.source_line] for p in bom.parts if p.source_line in bom.candidates}

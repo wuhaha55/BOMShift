@@ -13,6 +13,8 @@
 
 # BOMShift
 
+PowerShell / Bash 一键扫雷与复核（无报价时暂停比价） · `bomshift run --bom examples/real_stm32_scan/bom.csv --boards 5 --out out/s3-stm32 --json`
+
 > - 镜像库存与价格信息仅供参考，国内实时结算价须自行导入。
 > - 自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。
 > - 健康分用于情景推演，不能预测行情。

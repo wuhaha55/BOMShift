@@ -395,7 +395,7 @@ def render(data):
     return md, html
 
 
-def export(data, out, *, split_curves=False):
+def export(data, out, *, split_curves=False, with_scan=False):
     md, html = render(data)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -411,7 +411,8 @@ def export(data, out, *, split_curves=False):
     if data["eco"]:
         files["ECO_PROPOSAL.json"] = json.dumps(
             {k: data[k] for k in ("sources", "source_sha256", "eco")}, ensure_ascii=False, indent=2)
-    if any(out.iterdir()):
+    # run 已在空目录中生成本次扫描，报告仍然只允许独占新建。
+    if any(not (with_scan and entry.name == "scan" and entry.is_dir()) for entry in out.iterdir()):
         raise ValueError("请提供新的空报告目录，避免覆盖已有文件")
     for name, text in files.items():
         with (out / name).open("x", encoding="utf-8", newline="\n") as f:

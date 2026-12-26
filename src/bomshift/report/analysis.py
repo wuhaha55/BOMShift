@@ -73,6 +73,13 @@ def _supply_alerts(estimate, index, threshold):
     return alerts
 
 
+def with_bom_sites(bom, cfg):
+    """没有独立约束文件时，只采用当前变体在 BOM 中显式声明的位号证据。"""
+    sites = {p.designator: bom.site_flags[p.source_line] for p in bom.parts
+             if p.source_line in bom.site_flags and p.variant_id == cfg.variant_id}
+    return Constraints.model_validate(cfg.model_dump() | {"sites": sites})
+
+
 class Project:
     def __init__(self, bom, *, snapshot=None, rules=None, constraints=None, spec=None, scan_boards=None):
         root = Path(bom).parent
@@ -97,9 +104,7 @@ class Project:
         self.cfg = (Constraints.model_validate_json(paths["constraints"].read_bytes())
                     if "constraints" in paths else Constraints(boards=scan_boards, eval_clock=datetime.now(timezone.utc)))
         if inline and "constraints" not in paths:
-            sites = {p.designator: self.bom.site_flags[p.source_line] for p in self.bom.parts
-                     if p.source_line in self.bom.site_flags and p.variant_id == self.cfg.variant_id}
-            self.cfg = Constraints.model_validate(self.cfg.model_dump() | {"sites": sites})
+            self.cfg = with_bom_sites(self.bom, self.cfg)
         if inline:
             changes = {p.designator: self.bom.candidates[p.source_line] for p in self.bom.parts
                        if p.source_line in self.bom.candidates and p.variant_id == self.cfg.variant_id}

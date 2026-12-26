@@ -125,12 +125,18 @@ def main(argv=None):
     consent.add_argument("--interactive", action="store_true", help="核对批量和位号，再用 y/n 确认")
     sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
     scan = sub.add_parser("scan", help="离线查基础库，导出待核验候选")
-    scan.add_argument("--bom", type=Path, required=True)
-    scan.add_argument("--boards", type=int, default=5)
-    scan.add_argument("--market", choices=["normal", "peak", "shortage"], default="normal")
-    scan.add_argument("--json", action="store_true", help="仅输出 UTF-8 JSON")
-    scan.add_argument("--eval-date", help="评估日期 YYYY-MM-DD，默认镜像日期")
-    scan.add_argument("--notices", type=Path, help="外部公告 JSON 数组")
+    run = sub.add_parser("run", help="扫雷、复核候选并生成离线报告")
+    for command in (scan, run):
+        command.add_argument("--bom", type=Path, required=True)
+        command.add_argument("--boards", type=int, default=5)
+        command.add_argument("--market", choices=["normal", "peak", "shortage"], default="normal")
+        command.add_argument("--json", action="store_true", help="仅输出 UTF-8 JSON")
+        command.add_argument("--eval-date", help="评估日期 YYYY-MM-DD，默认镜像日期")
+        command.add_argument("--notices", type=Path, help="外部公告 JSON 数组")
+    run.add_argument("--quote", type=Path, help="含采集时间的人民币报价 CSV/XLSX")
+    run.add_argument("--rules", type=Path)
+    run.add_argument("--out", type=Path, default=Path("out/run"))
+    run.set_defaults(apply_suggested=False, captured_at=None, split_curves=False)
     scan.add_argument("--out", type=Path, default=Path("out/scan"))
     scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
     sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
@@ -144,7 +150,7 @@ def main(argv=None):
             from bomshift.ingest.basic_matcher import CACHE, META, sync
             print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
             return 0
-        if args.command == "scan":
+        if args.command in ("scan", "run"):
             from bomshift.ingest.basic_matcher import scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist
             if args.eval_date is not None:
@@ -165,11 +171,14 @@ def main(argv=None):
             result = scan_basic(args.bom.read_bytes(), xlsx=args.bom.suffix.lower() == ".xlsx",
                                 apply_suggested=args.apply_suggested, boards=args.boards,
                                 market=args.market, notices=notices, eval_date=args.eval_date)
-            args.out.mkdir(parents=True, exist_ok=True)
-            csv_path = args.out / "scan.csv"
-            json_path = args.out / "scan.json"
-            catalog_path = args.out / "catalog.json"
-            missing_path = args.out / "missing_evidence_checklist.md"
+            if args.command == "run" and args.out.exists() and any(args.out.iterdir()):
+                raise ValueError("请提供新的空报告目录，避免覆盖已有文件")
+            scan_dir = args.out / "scan" if args.command == "run" else args.out
+            scan_dir.mkdir(parents=True, exist_ok=args.command == "scan")
+            csv_path = scan_dir / "scan.csv"
+            json_path = scan_dir / "scan.json"
+            catalog_path = scan_dir / "catalog.json"
+            missing_path = scan_dir / "missing_evidence_checklist.md"
             if args.bom.resolve() in {p.resolve() for p in (csv_path, json_path, catalog_path, missing_path)}:
                 raise ValueError("请另选输出目录，避免覆盖输入")
             if catalog_path.exists() and json.loads(catalog_path.read_bytes()).get("source_type") != "BASIC_REF_DB":
@@ -179,13 +188,14 @@ def main(argv=None):
             missing_path.write_text(checklist(catalog) + "\n国际站参考库存仅见 scan.json，不作国内 G14 库存。\n", encoding="utf8")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
             json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
-            if args.json:
-                print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+            if args.command == "scan":
+                if args.json:
+                    print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+                    return 0
+                health = result["supply_health"]
+                print("供应链健康 · 参考", health["grade"], health["score"], health["scenario_label"], health["boards"], "片")
+                print(json.dumps(result["summary"]), result["note"])
                 return 0
-            health = result["supply_health"]
-            print("供应链健康 · 参考", health["grade"], health["score"], health["scenario_label"], health["boards"], "片")
-            print(json.dumps(result["summary"]), result["note"])
-            return 0
         if args.command == "ui":
             from bomshift.ui.server import run
             return run(args.port, open_browser=not args.no_browser)
@@ -220,9 +230,14 @@ def main(argv=None):
             args.bom = EXAMPLES / "case1_passives_reversal/bom.csv"
             if not args.bom.is_file():
                 raise ValueError("未安装演示样本，请用 --bom 显式绑定工程")
-        project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
-                          constraints=args.constraints, spec=args.spec,
-                          scan_boards=(args.qty or [5])[0] if args.command == "analyze" else None)
+        if args.command == "run":
+            source = csv_path
+            args.qty = [args.boards]
+            project = Project(csv_path, snapshot=catalog_path, rules=args.rules, scan_boards=args.boards)
+        else:
+            project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
+                              constraints=args.constraints, spec=args.spec,
+                              scan_boards=(args.qty or [5])[0] if args.command == "analyze" else None)
         if args.command == "mcp":
             from bomshift.agent.mcp_server import serve
             from bomshift.ingest.price_provider import FileSnapshotProvider
@@ -256,7 +271,7 @@ def main(argv=None):
             raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
         target = args.out / "optimized_bom.csv"
-        export(data, args.out, split_curves=args.split_curves)
+        export(data, args.out, split_curves=args.split_curves, with_scan=args.command == "run")
         if args.quote or project.gates.catalog.source_type == "BASIC_REF_DB":
             notes = checklist(project.gates.catalog)
             for batch in data["batches"]:
@@ -272,6 +287,21 @@ def main(argv=None):
             (args.out / "missing_evidence_checklist.md").write_text(notes, encoding="utf8")
         with target.open("x", encoding="utf-8", newline="") as stream:
             stream.write(optimized_csv(project, data["batches"][0]["recommended_plan"]))
+        if args.command == "run":
+            batch = data["batches"][0]
+            summary = dict(scan_summary=result["summary"], recommended_plan=batch["recommended_plan"],
+                           savings_cny=batch["savings_cny"], report=str(args.out / "report.html"),
+                           optimized_bom=str(target), scan_csv=str(csv_path), catalog_json=str(catalog_path),
+                           status="INSUFFICIENT_EVIDENCE" if not batch["totals"] else batch["selected"])
+            if args.json:
+                print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
+            else:
+                print("扫雷候选位号", sum(r["status"] == "CANDIDATE_FOUND" for r in result["rows"]))
+                print("复核结果", summary["status"], "· 推荐", len(batch["recommended_plan"]), "项")
+                if batch["savings_cny"] is not None:
+                    print("节省", batch["savings_cny"], "元")
+                print("报告", summary["report"], "· BOM", target)
+            return 0
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",
                           "status": data["status"]}, ensure_ascii=False))
         return 0
