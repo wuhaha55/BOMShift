@@ -437,6 +437,20 @@ def test_ui_origin_and_transport(ui):
     for key, value in [("Host", "other.invalid"), ("Origin", "https://other.invalid"),
                        ("Origin", "null"), ("X-BOMShift-Token", "")]:
         assert ui_request(ui, path, {}, **{key: value})[0] == 403
+    # Send headers first, as browsers can do on loopback. The denial must
+    # arrive even before the untrusted body, and the socket must not reset.
+    conn = HTTPConnection(*ui.server_address, timeout=3)
+    try:
+        conn.putrequest("POST", path)
+        conn.putheader("Content-Length", "2")
+        conn.endheaders()
+        with conn.response_class(conn.sock) as reply:
+            reply.begin()
+            assert reply.status == 403
+            conn.send(b"{}")
+            assert json.loads(reply.read())["error"]
+    finally:
+        conn.close()
     assert ui_request(ui, path, b"x" * 2049)[0] == 413
     assert ui_request(ui, path, {}, **{"Content-Type": "text/plain"})[0] == 415
 

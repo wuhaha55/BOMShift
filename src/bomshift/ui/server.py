@@ -35,6 +35,20 @@ class Handler(BaseHTTPRequestHandler):
                          "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(body)
+        if self.command == "POST" and status in (403, 404, 413, 415, 503):
+            # Windows can reset the socket if a rejected POST is closed while
+            # the body is still in flight. Discard only a bounded, framed body
+            # after sending the verdict. Never parse it or reuse this connection.
+            self.close_connection = True
+            sizes = self.headers.get_all("Content-Length", [])
+            if (len(sizes) == 1 and "Transfer-Encoding" not in self.headers
+                    and sizes[0].isascii() and sizes[0].isdigit() and len(sizes[0]) <= 4
+                    and 0 < int(sizes[0]) <= 8192):
+                self.connection.settimeout(0.25)
+                try:
+                    self.rfile.read(int(sizes[0]))
+                except OSError:
+                    pass
 
     def _route(self, allowed):
         if self.headers.get_all("Host") != [self.server.address]:
