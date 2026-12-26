@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import Field
 
+from bomshift import __version__
 from bomshift.agent.orchestrator import _unique
 from bomshift.agent.tools import Query, invoke, render
 from bomshift.ingest.catalog_importer import checklist, parse_catalog
@@ -15,7 +16,11 @@ _LIMIT = 1024 * 1024
 Quantity = Annotated[PositiveCount, Field(le=10000)]
 
 
-class Analyze(Contract):
+class WithCatalog(Contract):
+    catalog_ref: str | None = Field(default=None, min_length=1, description="本会话 import_catalog 返回的报价引用")
+
+
+class Analyze(WithCatalog):
     boards: Quantity
 
 
@@ -23,7 +28,7 @@ class Inspect(Analyze):
     ref: str = Field(pattern=r"^[A-Z][A-Z0-9_]{0,31}$")
 
 
-class Compare(Contract):
+class Compare(WithCatalog):
     quantities: tuple[Quantity, ...] = Field(min_length=2, max_length=8)
 
 
@@ -37,7 +42,7 @@ _TOOLS = {
     "bomshift_inspect_ref": (Inspect, "查询单个位号的门禁依据，不能更改候选或解锁。"),
     "bomshift_compare_quantities": (Compare, "按严格递增的批量复算并返回成本切换点。"),
     "bomshift_import_catalog": (Import, "转换人民币报价 CSV 文本（需含时区的采集时间），或空参数读取宿主预绑定报价。"
-                               "仅返回待核快照及清单，不替换工程快照。"),
+                               "返回待核快照、清单及可在本会话分析时使用的 catalog_ref，不改工程。"),
 }
 
 
@@ -54,6 +59,7 @@ class Server:
     def __init__(self, project, catalog=None):
         self.project = project
         self.catalog = catalog
+        self.catalogs = {}
         self.state = "new"
 
     def _call(self, args):
@@ -64,14 +70,26 @@ class Server:
                 snapshot = self.catalog
             else:
                 snapshot = parse_catalog(args.csv_text.encode("utf-8"), captured_at=args.captured_at)
-            return {"snapshot": snapshot.model_dump(mode="json"), "missing_evidence_checklist": checklist(snapshot)}
+            ref = snapshot.snapshot_id
+            self.catalogs[ref] = snapshot
+            return {"catalog_ref": ref, "snapshot": snapshot.model_dump(mode="json"),
+                    "missing_evidence_checklist": checklist(snapshot)}
         if isinstance(args, Inspect):
             query = Query(tool="inspect", boards=(args.boards,), refs=(args.ref,))
         elif isinstance(args, Compare):
             query = Query(tool="compare", boards=args.quantities, refs=())
         else:
             query = Query(tool="quote", boards=(args.boards,), refs=())
-        data = invoke(self.project, query)
+        project = self.project
+        if args.catalog_ref:
+            snapshot = self.catalogs.get(args.catalog_ref)
+            if snapshot is None:
+                raise ValueError("报价引用不在当前会话")
+            project = project.with_prices(snapshot)
+        data = invoke(project, query)
+        if args.catalog_ref:
+            data["catalog_ref"] = args.catalog_ref
+            data["notes"].append(f"叠加待核报价 {snapshot.snapshot_id}，采集时间 {snapshot.captured_at.isoformat()}。")
         return {"tool_result": data, "report": render(data)}
 
     def handle(self, obj):
@@ -98,7 +116,7 @@ class Server:
                 return _error(rid, -32602, "缺少客户端信息或协议版本")
             self.state = "starting"
             result = {"protocolVersion": version if version in ("2025-06-18", _VERSION) else _VERSION,
-                      "serverInfo": {"name": "bomshift", "version": "2.0.0"},
+                      "serverInfo": {"name": "bomshift", "version": __version__},
                       "capabilities": {"tools": {"listChanged": False}}}
         elif method == "ping":
             result = {}

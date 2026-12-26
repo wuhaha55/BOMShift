@@ -51,7 +51,7 @@ def _price_literals(path, sheet, price_header):
     return values
 
 
-def read_sheet(path, *, price_header=None):
+def read_sheet(path, *, price_header=None, ignore_header=None):
     try:
         with ZipFile(path) as archive:
             if sum(f.file_size for f in archive.infolist()) > 32 * 1024 * 1024:
@@ -73,12 +73,18 @@ def read_sheet(path, *, price_header=None):
         if sheet.max_row * sheet.max_column > 1_000_000:
             raise ValueError("工作表范围过大，请精简或导出 CSV")
         prices = _price_literals(path, sheet, price_header) if price_header else {}
+        ignored = {c.column for c in sheet[1] if ignore_header and ignore_header(str(c.value))}
+        tiered = {c.column for c in sheet[1] if price_header and price_header(str(c.value))}
         stream = StringIO(newline="")
         writer = csv.writer(stream, lineterminator="\n")
         for row in sheet.iter_rows():
             fields = []
             for cell in row:
-                if cell.coordinate in prices and cell.data_type == "n" and not cell.is_date:
+                if cell.row > 1 and cell.column in ignored:
+                    fields.append("")
+                elif cell.row > 1 and cell.column in tiered and cell.data_type == "s":
+                    fields.append(cell.value or "")
+                elif cell.coordinate in prices and cell.data_type == "n" and not cell.is_date:
                     if "%" in cell.number_format or "$" in cell.number_format:
                         raise ValueError("报价请使用人民币单价")
                     fields.append(prices[cell.coordinate])

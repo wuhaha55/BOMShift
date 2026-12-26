@@ -9,7 +9,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import (
     AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool,
-    StrictInt, StringConstraints, model_validator,
+    StrictInt, StringConstraints, model_serializer, model_validator,
 )
 
 
@@ -164,6 +164,15 @@ class Snapshot(Contract):
 class PriceTier(Contract):
     min_qty: PositiveCount
     unit_price: Nonnegative
+    max_qty: PositiveCount | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        # 无上限的旧快照保留原序列化形式和证据指纹。
+        data = handler(self)
+        if self.max_qty is None:
+            data.pop("max_qty", None)
+        return data
 
 
 class PadGeometry(Contract):
@@ -203,6 +212,10 @@ class CatalogPart(Contract):
         starts = [tier.min_qty for tier in self.price_tiers or ()]
         if starts != sorted(set(starts)):
             raise ValueError("阶梯价起订量必须严格递增")
+        for i, tier in enumerate(self.price_tiers or ()):
+            if tier.max_qty is not None and (tier.max_qty < tier.min_qty or
+                    (i + 1 < len(starts) and tier.max_qty >= starts[i + 1])):
+                raise ValueError("阶梯价范围反向或重叠")
         return self
 
 

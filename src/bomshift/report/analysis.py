@@ -4,6 +4,7 @@ import hashlib
 import json
 import shutil
 from collections import Counter
+from copy import copy
 from datetime import timedelta
 from decimal import Decimal, localcontext
 from pathlib import Path
@@ -13,6 +14,7 @@ from pydantic_core import to_jsonable_python
 
 from bomshift.gates.engine import Constraints, GateEngine
 from bomshift.ingest.csv_parser import parse_csv
+from bomshift.ingest.price_provider import overlay_prices
 from bomshift.pricing.optimizer import optimize, scan_frontier
 from bomshift.pricing.tco import MONEY_CONTEXT, CostLine, CostPlan, PricingError, TCOEngine
 from bomshift.schemas import (
@@ -32,9 +34,10 @@ def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def plan_for(parts, changes, name, *, revision=None, eco=False):
+def plan_for(parts, changes, name, *, revision=None, eco=False, joints_per_board=None):
     return CostPlan(
-        name=name, scope="subset", original=not changes, cross_package=eco,
+        name=name, scope="subset" if joints_per_board is None else "board", joints_per_board=joints_per_board,
+        original=not changes, cross_package=eco,
         revision_profile=revision if eco else None,
         lines=tuple(CostLine(designator=p.designator, quantity=p.quantity,
                              lcsc=changes.get(p.designator, p.source_lcsc))
@@ -89,31 +92,52 @@ class Project:
         else:
             self.spec = AnalysisSpec(title="换料评估", quantities=(self.cfg.boards,),
                                      plans={"候选": json.loads(paths["plans"].read_bytes())})
-        if "原方案" in self.spec.plans or "可执行组合" in self.spec.plans:
-            raise ValueError("方案名称与系统保留名称冲突")
         catalog = CatalogSnapshot.model_validate_json(paths["catalog"].read_bytes())
         rates = Path(rules) if rules else None
         folder = rates if rates and rates.is_dir() else None
         if rates and (rates.parent / "gate_policies.yaml").is_file() and rates.is_file():
             folder = rates.parent
-        self.gates = GateEngine(catalog, folder, pricing_path=rates if rates and not rates.is_dir() else None)
-        self.cost = TCOEngine(catalog, self.gates.rules)
+        self._bind(GateEngine(catalog, folder, pricing_path=rates if rates and not rates.is_dir() else None))
+        self.check_inputs()
+
+    @classmethod
+    def from_inputs(cls, bom, cfg, spec, gates):
+        """工作台上传已在内存中解析，无须在磁盘上拼装工程目录。"""
+        project = cls.__new__(cls)
+        project.paths, project.hashes = {}, {}
+        project.bom, project.cfg, project.spec = bom, cfg, spec
+        project._bind(gates)
+        return project
+
+    def _bind(self, gates):
+        if {"原方案", "可执行组合"}.intersection(self.spec.plans):
+            raise ValueError("方案名称与系统保留名称冲突")
+        self.gates = gates
+        self.cost = TCOEngine(gates.catalog, gates.rules)
         self.parts = [p for p in self.bom.parts if p.variant_id == self.cfg.variant_id]
         self.rows = {p.designator: p for p in self.parts}
-        self.check_inputs()
+
+    def with_prices(self, quote):
+        if max(self.gates.catalog.captured_at, quote.captured_at) > self.cfg.eval_clock:
+            raise ValueError("报价晚于工程评估时间")
+        project = copy(self)
+        catalog = overlay_prices(self.gates.catalog, quote)
+        project._bind(self.gates.rebind(catalog, self.gates.rules))
+        return project
 
     def check_inputs(self):
         if any(digest(path) != self.hashes[key] for key, path in self.paths.items()):
             raise ValueError("输入文件已变化，必须重新分析")
 
-    def _scenario(self, name, changes, cfg, baseline):
+    def _scenario(self, name, changes, cfg, baseline, joints_per_board):
         ds = self.gates.evaluate(self.bom, changes, cfg)
         plan = estimate = None
         error = None
         if baseline and ds and all(_priceable(d) for d in ds):
             eco = any(d.eco_only for d in ds)
             try:
-                plan = plan_for(self.parts, changes, name, revision=self.spec.revision_profile, eco=eco)
+                plan = plan_for(self.parts, changes, name, revision=self.spec.revision_profile, eco=eco,
+                                joints_per_board=joints_per_board)
                 estimate = self.cost.quote(plan, cfg.boards)
                 if not eco and estimate.total_cny < baseline.total_cny:
                     ds = self.gates._evaluate(self.bom, changes, cfg,
@@ -122,29 +146,32 @@ class Project:
                     ds = tuple(d.model_copy(update={"revision_cost_profile": self.spec.revision_profile})
                                if d.eco_only else d for d in ds)
             except PricingError as exc:
-                error, plan = str(exc), None
+                error, plan = exc, None
         return ds, plan, estimate, error
 
-    def batch(self, n):
+    def batch(self, n, *, joints_per_board=None):
         cfg = Constraints.model_validate(self.cfg.model_dump() | {"boards": n})
         warnings, quotes, plans, decisions, eligible = [], {}, {}, {}, {}
+        missing_prices = set()
         base = None
         if (not any(p.variant_id == cfg.variant_id or p.designator is None for p in self.bom.issues)
                 and any(not p.dnp for p in self.parts)
                 and all(p.source_lcsc for p in self.parts if not p.dnp)):
             try:
-                original = plan_for(self.parts, {}, "原方案")
+                original = plan_for(self.parts, {}, "原方案", joints_per_board=joints_per_board)
                 base = self.cost.quote(original, n)
                 plans["原方案"], quotes["原方案"] = original, base
             except PricingError as exc:
+                missing_prices.update(exc.missing_fields)
                 warnings.append(str(exc))
         if not base:
             warnings.append("INSUFFICIENT_EVIDENCE · 原始 BOM 或快照不完整，暂停成本比较")
         risk_changes = {}
         for name, changes in self.spec.plans.items():
-            ds, plan, estimate, error = self._scenario(name, changes, cfg, base)
+            ds, plan, estimate, error = self._scenario(name, changes, cfg, base, joints_per_board)
             decisions[name] = ds
             if error:
+                missing_prices.update(error.missing_fields)
                 warnings.append(f"{name} {error}")
             if estimate:
                 plans[name], quotes[name] = plan, estimate
@@ -157,16 +184,18 @@ class Project:
         selected, evidence, best = {}, (), base
         if base and eligible:
             try:
-                opt = optimize(self.gates, self.bom, eligible, cfg)
+                opt = optimize(self.gates, self.bom, eligible, cfg, joints_per_board=joints_per_board)
                 selected, evidence, best = opt.replacements, opt.decisions, opt.optimum
                 # 平价且确实消除生命周期风险时，独立重验全部入选位号。
                 if not selected and risk_changes:
                     check = self.gates.evaluate(self.bom, risk_changes, cfg)
                     if all(d.verdict == Verdict.APPROVED_CANDIDATE for d in check):
-                        alt = self.cost.quote(plan_for(self.parts, risk_changes, "风险改善"), n)
+                        alt = self.cost.quote(plan_for(self.parts, risk_changes, "风险改善",
+                                                       joints_per_board=joints_per_board), n)
                         if alt.total_cny == base.total_cny:
                             selected, evidence, best = risk_changes, check, alt
             except PricingError as exc:
+                missing_prices.update(exc.missing_fields)
                 warnings.append(str(exc))
 
         chosen = "原方案" if base else "暂停比较"
@@ -175,7 +204,7 @@ class Project:
                            if changes == selected and name in quotes), "可执行组合")
             if chosen not in quotes:
                 quotes[chosen] = best
-                plans[chosen] = plan_for(self.parts, selected, chosen)
+                plans[chosen] = plan_for(self.parts, selected, chosen, joints_per_board=joints_per_board)
                 known = {(d.designator, d.candidate_lcsc) for ds in decisions.values() for d in ds
                          if d.verdict == Verdict.APPROVED_CANDIDATE}
                 extra = [d for d in evidence if (d.designator, d.candidate_lcsc) not in known]
@@ -197,6 +226,8 @@ class Project:
                      totals={k: _estimate_data(q, self.gates.index) for k, q in quotes.items()},
                      savings_cny=base.total_cny - best.total_cny if base else None,
                      decisions=decisions, verdict_counts=dict(counts), warnings=warnings, eco=eco)
+        if missing_prices:
+            batch["missing_prices"] = sorted(missing_prices)
         return to_jsonable_python(batch), plans
 
     def analyze(self, quantities=None):

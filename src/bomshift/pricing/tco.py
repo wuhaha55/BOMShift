@@ -86,6 +86,8 @@ class Purchase:
 def _tier(part, quantity):
     for tier in reversed(part.price_tiers):
         if tier.min_qty <= quantity:
+            if tier.max_qty is not None and quantity > tier.max_qty:
+                raise PricingError("price_tiers.max_qty")
             return tier
     raise PricingError("price_tiers.min_qty")
 

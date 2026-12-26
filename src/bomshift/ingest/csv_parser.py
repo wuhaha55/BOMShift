@@ -14,6 +14,8 @@ from bomshift.schemas import Contract, DecisionEnvelope, NormalizedPart, ParsedS
 class ParsedBom(Contract):
     parts: tuple[NormalizedPart, ...]
     issues: tuple[DecisionEnvelope, ...]
+    candidates: dict[int, str] = Field(default_factory=dict)
+    mpns: dict[int, str] = Field(default_factory=dict)
     # 坏行仍是配对组的成员，避免另一半被误放行。
     group_members: tuple[tuple[str | None, str, str], ...] = Field(default_factory=tuple)
 
@@ -22,8 +24,10 @@ _COLUMNS = {
     "ref": ("designator", "reference", "refdes", "位号", "元件位号"),
     "value": ("value", "comment", "值", "参数", "规格", "元件值", "注释"),
     "package": ("footprint", "package", "封装", "封装名称"),
-    "lcsc": ("lcscpart#", "lcscpartnumber", "lcsc", "立创编号", "立创料号", "嘉立创料号", "立创商城编号"),
+    "lcsc": ("lcscpart#", "lcscpartnumber", "lcsc", "立创编号", "立创料号", "嘉立创料号", "立创商城编号", "商品编号"),
     "qty": ("quantity", "qty", "数量", "用量"),
+    "candidate": ("candidatelcsc", "候选料号", "替代料号"),
+    "mpn": ("mpn", "manufacturerpartnumber", "厂家型号", "制造商型号"),
     "dnp": ("dnp", "不贴装", "不装", "不焊接"),
     "populate": ("populate", "贴装", "是否贴装", "装配"),
     "category": ("category", "类别", "分类"),
@@ -36,6 +40,7 @@ _ALIASES = {alias: key for key, names in _COLUMNS.items() for alias in names}
 _PREFIX = {"R": "resistor", "C": "capacitor", "L": "inductor", "F": "fuse",
            "U": "ic", "D": "diode", "TVS": "tvs"}
 _PASSIVES = {"resistor", "capacitor", "mlcc_cap", "inductor"}
+_AMBIGUOUS = re.compile(r"^(?:TBD|0R\s*/\s*NC|(?:\d+(?:\.\d+)?|\.\d+)\s*M)(?=$|[\s,，;；/])", re.I)
 
 
 def _flag(text: str) -> bool:
@@ -77,7 +82,7 @@ def _part(row, ref, count, line, variant):
         return _issue(line, ref, "G21", "缺少 Value/Comment", "raw_value", variant)
     prefix = re.match(r"[A-Z]+", ref)[0]
     category = row.get("category", "").lower() or _PREFIX.get(prefix, "unknown")
-    if raw.upper() in {"TBD", "0R/NC", "10M"}:
+    if _AMBIGUOUS.match(raw):
         raise UnitParseError(raw, "raw_value", line)
     specs = parse_specs(raw, category, line=line) if category in _PASSIVES else ParsedSpecs(category=category)
     package = normalize_footprint(row["package"], line=line) if row.get("package") else None
@@ -96,14 +101,19 @@ def _part(row, ref, count, line, variant):
 
 def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
     """缺省 UTF-8/BOM。旧版导出可显式传入 encoding='gb18030'。"""
-    parts, issues, groups = [], [], []
-    seen = defaultdict(list)
     source = Path(path)
     if source.suffix.lower() == ".xlsx":
         from bomshift.ingest.xlsx import read_sheet
         stream = read_sheet(source)
     else:
         stream = source.open(encoding=encoding, newline="")
+    return parse_stream(stream)
+
+
+def parse_stream(stream) -> ParsedBom:
+    parts, issues, groups = [], [], []
+    candidates, mpns = {}, {}
+    seen = defaultdict(list)
     with stream:
         reader = csv.reader(stream, strict=True)
         try:
@@ -126,6 +136,10 @@ def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
                         values[key].add(cell.strip())
                 row = {key: next(iter(items)) for key, items in values.items() if len(items) == 1}
                 variant = row.get("variant")
+                if row.get("candidate"):
+                    candidates[line] = row["candidate"].upper()
+                if row.get("mpn"):
+                    mpns[line] = row["mpn"]
                 refs = re.split(r"[,;，、；\s]+", row.get("ref", "").upper())
                 for ref in refs:
                     if ref:
@@ -154,4 +168,4 @@ def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
     valid = [p for p in parts if len(seen[p.variant_id, p.designator]) == 1]
     if not valid and not issues:
         issues.append(_issue(1, None, "G21", "无 BOM 记录", "row"))
-    return ParsedBom(parts=valid, issues=issues, group_members=groups)
+    return ParsedBom(parts=valid, issues=issues, group_members=groups, candidates=candidates, mpns=mpns)

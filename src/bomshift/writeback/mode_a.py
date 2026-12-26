@@ -1,7 +1,7 @@
 """模式 A 导出、受控写入与重开复验。"""
 
 from pathlib import Path
-from pydantic import Field
+from pydantic import Field, StrictBool
 
 from bomshift.gates.context import Constraints
 from bomshift.ingest.lceda_bridge import LcedaBridge
@@ -17,6 +17,7 @@ class Plan(Contract):
     constraints: Constraints
     catalog: CatalogSnapshot
     replacements: dict[Text, Lcsc] = Field(min_length=1)
+    allow_brand_change: StrictBool = False
     values: dict[Text, Text] = Field(default_factory=dict)
 
 
@@ -73,7 +74,8 @@ def _approve(state, plan, run):
         if any(component["props"].get(prop) != fields[key] for key, prop in PROPS.items()):
             raise ValueError(f"{ref} 工程网表前值不一致")
         if (not new.mpn or old.mpn != fields["MPN"] or not old.mpn or row["supplier"] != "LCSC"
-                or old.manufacturer != row["manufacturer"] or new.manufacturer != old.manufacturer):
+                or old.manufacturer != row["manufacturer"]
+                or (new.manufacturer != old.manufacturer and not plan.allow_brand_change)):
             raise ValueError(f"{ref} 供应商、制造商或原件 MPN 无法在白名单内保持一致")
         if normalize_footprint(row["footprint"]) != normalize_footprint(new.footprint):
             raise ValueError("L2 禁止改封装")
@@ -91,7 +93,10 @@ def _approve(state, plan, run):
             changes["Value"] = value
         for key, value in changes.items():
             if fields[key] != value:
-                patch.append(dict(designator=ref, field=key, before=fields[key], after=value))
+                edit = dict(designator=ref, field=key, before=fields[key], after=value)
+                if new.manufacturer != old.manufacturer:
+                    edit.update(brand_changed=True, old_brand=old.manufacturer, new_brand=new.manufacturer)
+                patch.append(edit)
     return patch
 
 
@@ -120,10 +125,14 @@ def execute(project: Path, copy_dir: Path, *, plan=None, apply=False, bridge=Non
                 nonlocal expected
                 capture(box.run / "before", state)
                 edits = _approve(state, plan, box.run)
+                brands = [e for e in edits if e.get("brand_changed") and e["field"] == "LCSC Part #"]
+                if brands:
+                    record.update(brand_changed=True, brand_changes=brands,
+                                  manual_review="请人工核对制造商字段，客户端仅写回料号、MPN 和等价 Value。")
                 expected = expected_state(state, edits)
                 save(box.run / "patch.json", edits)
                 box.check()
-                return edits
+                return [{k: e[k] for k in ("designator", "field", "before", "after")} for e in edits]
 
             before = bridge.visit(box.project, prepare)
             if expected is None:

@@ -1,0 +1,54 @@
+"""报价来源仅限用户文件或经授权的嘉立创/立创官方开放平台 API。
+
+后续 API 适配器需保留真实采集时间、来源与原始精度。禁止违规爬取或让模型生成价格。
+"""
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from pathlib import Path
+
+from bomshift.ingest.catalog_importer import import_catalog
+from bomshift.schemas import CatalogSnapshot, SourceType
+
+
+class PriceProvider(ABC):
+    @abstractmethod
+    def snapshot(self) -> CatalogSnapshot:
+        """取得一份有来源和采集时间的人民币报价快照，缺证字段留空。"""
+
+
+@dataclass(frozen=True)
+class FileSnapshotProvider(PriceProvider):
+    path: str | Path
+    captured_at: str | None = None
+
+    def snapshot(self) -> CatalogSnapshot:
+        return import_catalog(self.path, captured_at=self.captured_at)
+
+
+def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot) -> CatalogSnapshot:
+    """按料号叠加报价。保留工程规格，禁止用冲突身份的低价覆盖原件。"""
+    parts = {p.lcsc: p for p in base.parts}
+    for row in quote.parts:
+        old = parts.get(row.lcsc)
+        if old is None:
+            parts[row.lcsc] = row
+            continue
+        if (old.mpn != row.mpn or old.manufacturer != row.manufacturer
+                or row.category not in ("unknown", old.category)):
+            raise ValueError(f"{row.lcsc} 型号、品牌或类别与工程快照不符")
+        for key in ("footprint", "pin_map", "pin_count", "eol_status"):
+            if getattr(row, key) is not None and getattr(row, key) != getattr(old, key):
+                raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
+        for key, value in row.specs.model_dump(exclude_none=True).items():
+            if value != getattr(old.specs, key):
+                raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
+        fields = ("library_tier", "moq", "mpq", "stock", "reel_qty", "price_tiers")
+        updates = {k: getattr(row, k) for k in fields if getattr(row, k) is not None}
+        if not row.price_tiers:
+            raise ValueError(f"{row.lcsc} 缺少价格")
+        parts[row.lcsc] = old.model_copy(update=updates)
+    # 部分更新不延长其余工程证据的有效期，也不将演示数据升级为实价。
+    source = SourceType.DEMO_SYNTHETIC if base.source_type == SourceType.DEMO_SYNTHETIC else quote.source_type
+    return CatalogSnapshot(snapshot_id=f"{base.snapshot_id}+{quote.snapshot_id}", source_type=source,
+                           captured_at=min(base.captured_at, quote.captured_at), currency="CNY",
+                           parts=tuple(parts.values()))

@@ -33,9 +33,9 @@ _COLUMNS = {
     "captured_at": "采集时间|报价时间|快照时间",
     "currency": "币种|货币",
     "source_type": "来源类型|数据来源",
-    "voltage": "额定耐压|额定电压|耐压|Voltage Rating",
+    "voltage": "额定耐压|额定电压|耐压|电压|Voltage Rating",
     "dielectric": "介质|介质类型",
-    "datasheet_ref": "Datasheet|数据手册|规格书",
+    "datasheet_ref": "Datasheet|数据手册|规格书|手册链接|数据手册链接",
     "eol_status": "生命周期|Lifecycle|Life Cycle Status",
     "pin_count": "引脚数|引脚数量|Pins",
     "pin_map": "引脚图|引脚映射|Pin Mapping",
@@ -47,6 +47,25 @@ _LIBRARIES = {
     "扩展料": "extended", "私有库": "private_reel", "privatereel": "private_reel",
 }
 _LIMIT = 8 * 1024 * 1024
+_FOREIGN = re.compile(r"USD|EUR|美元|欧元|[$€]", re.I)
+
+
+def _column(header):
+    header = unicodedata.normalize("NFKC", header)
+    if _FOREIGN.search(header):
+        return None
+    key = _key(header)
+    if key in _ALIASES:
+        return _ALIASES[key]
+    key = re.sub(r"人民币|cny|rmb|元|¥", "", key)
+    if match := re.fullmatch(r"([1-9]\d*)\+(?:单价|价格|price|unitprice)?", key):
+        return int(match[1])
+    return _ALIASES.get(key)
+
+
+def _price_header(header):
+    key = _column(header)
+    return key in ("price", "price_tiers") or isinstance(key, int)
 
 
 def _count(value):
@@ -64,14 +83,16 @@ def _prices(tiers, unit):
         return None
     prices = []
     text = tiers or unit
-    if not tiers and not re.match(r"[1-9][0-9]*\s*\+\s*[:：]", text):
+    if not tiers and not re.search("[:：]", text):
         text = "1+:" + text
-    for token in re.split("[;；]", text):
-        match = re.fullmatch(r"\s*([1-9][0-9]*)\s*\+\s*[:：]\s*[¥￥]?\s*"
+    for token in re.split(r"[;；\r\n]+", text):
+        match = re.fullmatch(r"\s*(?:([1-9]\d*)\s*(?:\+|-\s*([1-9]\d*))|(?:>=|≥)\s*([1-9]\d*))"
+                             r"\s*[:：]\s*[¥￥]?\s*"
                              r"((?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,2})?)\s*", token)
         if not match:
-            raise ValueError("阶梯价格式应为 起量+:人民币单价，以分号分隔")
-        prices.append(PriceTier(min_qty=int(match[1]), unit_price=match[2]))
+            raise ValueError("阶梯价请用 1+:单价、1-99:单价 或 >=100:单价，分号或换行分档")
+        prices.append(PriceTier(min_qty=int(match[1] or match[3]), max_qty=int(match[2]) if match[2] else None,
+                                unit_price=match[4]))
     return tuple(prices)
 
 
@@ -101,6 +122,14 @@ def _part(fields):
     if get("currency", "CNY").upper() not in {"CNY", "RMB", "人民币", "元"}:
         raise ValueError("仅支持人民币报价")
     status = get("eol_status")
+    count = sum(bool(get(k)) for k in ("voltage", "dielectric", "pin_map", "eol_status", "datasheet_ref"))
+    confidence = ("FIELDS_PRESENT_PENDING_VERIFY" if count == 5 else
+                  "PARTIAL_PENDING_VERIFY" if count else "PENDING_VERIFY")
+    breaks = sorted(k for k in fields if isinstance(k, int))
+    if breaks:
+        if get("price_tiers") or get("price"):
+            raise ValueError("多列阶梯价与其他报价同时有值")
+        fields["price_tiers"] = ";".join(f"{qty}+:{fields[qty]}" for qty in breaks)
     return CatalogPart(
         lcsc=get("lcsc", "").upper(), mpn=get("mpn"), manufacturer=get("manufacturer"),
         category=get("category", "unknown"), footprint=get("footprint"),
@@ -108,7 +137,7 @@ def _part(fields):
         specs=Specs(voltage_rating_v=parse_voltage(fields["voltage"]) if get("voltage") else None,
                     dielectric=get("dielectric")),
         datasheet_ref=get("datasheet_ref"), eol_status=status.upper().replace(" ", "_") if status else None,
-        pin_map=_pins(get("pin_map")), param_confidence="PENDING_VERIFY",
+        pin_map=_pins(get("pin_map")), param_confidence=confidence,
         **{name: _count(get(name)) for name in ("stock", "moq", "mpq", "reel_qty", "pin_count")})
 
 
@@ -125,21 +154,20 @@ def _timestamp(value):
 def _parse(stream, raw, source, captured_at):
     reader = csv.reader(stream, strict=True)
     header = next(reader, [])
-    keys = [_ALIASES.get(_key(h)) for h in header]
+    keys = [_column(h) for h in header]
     recognized = [k for k in keys if k]
     if len(set(recognized)) != len(recognized):
         raise ValueError("表头重复或别名冲突")
-    if not {"lcsc", "mpn", "manufacturer"} <= set(keys) or not {"price", "price_tiers"}.intersection(keys):
-        raise ValueError("需要商品编号、型号、品牌及单价或阶梯价表头")
-    if any(re.search(r"USD|EUR|美元|欧元|[$€]", h, re.I) for h in header):
-        raise ValueError("仅支持人民币报价")
+    if not {"lcsc", "mpn", "manufacturer"} <= set(keys) or not any(map(_price_header, header)):
+        raise ValueError("需要商品编号、型号、品牌及人民币单价或阶梯价表头")
     stamp = _timestamp(captured_at) if captured_at else None
     parts = []
     demo = False
     for row in reader:
         if not any(c.strip() for c in row):
             continue
-        if len(row) != len(header) or any(any(c in v for c in "\r\n\0") for v in row):
+        if len(row) != len(header) or any("\0" in v or (k not in (None, "price", "price_tiers")
+                                         and re.search(r"[\r\n]", v)) for k, v in zip(keys, row)):
             raise ValueError(f"第 {reader.line_num} 行列数异常或包含换行、空字符")
         fields = {k: v.strip() for k, v in zip(keys, row, strict=True)
                   if k and v.strip().casefold() not in {"", "-", "—", "--", "n/a", "暂无"}}
@@ -153,7 +181,7 @@ def _parse(stream, raw, source, captured_at):
                 raise ValueError("采集时间冲突，请按同一时点拆分报价")
             stamp = actual
         elif not captured_at:
-            raise ValueError("缺少采集时间，请显式提供 --captured-at（含时区）")
+            raise ValueError("缺少采集时间，请提供含时区的报价采集时间（命令行参数 --captured-at）")
         try:
             parts.append(_part(fields))
         except ValueError as exc:
@@ -173,7 +201,7 @@ def parse_catalog(raw: bytes, *, xlsx=False, captured_at=None) -> CatalogSnapsho
     source = SourceType.USER_EXPORT_CSV
     if xlsx:
         source = SourceType.USER_EXPORT_XLSX
-        stream = read_sheet(BytesIO(raw), price_header=lambda h: _ALIASES.get(_key(h)) == "price")
+        stream = read_sheet(BytesIO(raw), price_header=_price_header, ignore_header=_FOREIGN.search)
     else:
         try:
             text = raw.decode("utf-8-sig")

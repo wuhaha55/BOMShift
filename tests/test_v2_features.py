@@ -111,14 +111,14 @@ def test_catalog_gb18030_explicit_evidence():
     assert p.specs.voltage_rating_v == Decimal("25") and p.specs.dielectric == "X7R"
     assert p.eol_status == "NRND" and p.datasheet_ref == "DS-A"
     assert p.stock is p.moq is p.mpq is p.reel_qty is p.pin_map is None
-    assert p.param_confidence == "PENDING_VERIFY"
+    assert p.param_confidence == "PARTIAL_PENDING_VERIFY"
 
 
 def test_combined_headers_and_declared_pin_map():
     text = ('商品编号/LCSC,型号/MPN,品牌,库存,Price,引脚图\n'
             'C123,A,Test,—,1+:0.2;10+:0.1,"{""1"":""IN"",""2"":""OUT""}"\n')
     p, = parse_catalog(text.encode(), captured_at=STAMP).parts
-    assert p.pin_map == {"1": "IN", "2": "OUT"} and p.param_confidence == "PENDING_VERIFY"
+    assert p.pin_map == {"1": "IN", "2": "OUT"} and p.param_confidence == "PARTIAL_PENDING_VERIFY"
     assert p.stock is None and p.price_tiers[1].unit_price == Decimal("0.1")
     with pytest.raises(ValueError, match="重复键"):
         parse_catalog(text.replace('""2""', '""1""').encode(), captured_at=STAMP)

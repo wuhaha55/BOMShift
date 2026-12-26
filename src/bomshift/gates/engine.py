@@ -3,6 +3,7 @@
 import hashlib
 import sys
 from collections import Counter, defaultdict
+from copy import copy
 from decimal import Context, ROUND_HALF_UP, localcontext
 from pathlib import Path
 
@@ -127,14 +128,28 @@ class GateEngine:
         self.policy = _policy(data)
         pricing = Path(pricing_path) if pricing_path else directory / "jlc_smt_rules_2026_12.yaml"
         self.rules = PricingRuleSnapshot.model_validate(yaml.safe_load(pricing.read_bytes()))
+        self._bind(catalog, hashlib.sha256(data).hexdigest())
+
+    def _bind(self, catalog, policy_hash):
         self.catalog = catalog
         self.index = {p.lcsc: p for p in catalog.parts}
         self.trace = dict(
             policy_id=self.policy["policy_id"],
             snapshot_ids=(catalog.snapshot_id, self.rules.snapshot_id),
-            snapshot_fingerprints=(catalog.fingerprint(), self.rules.fingerprint(), hashlib.sha256(data).hexdigest()),
+            snapshot_fingerprints=(catalog.fingerprint(), self.rules.fingerprint(), policy_hash),
             source_types=(catalog.source_type, self.rules.source_type, SourceType(self.policy["source_type"])),
         )
+
+    def rebind(self, catalog, rules):
+        engine = copy(self)
+        engine.rules = rules
+        engine._bind(catalog, self.trace["snapshot_fingerprints"][-1])
+        return engine
+
+    def audit_sources(self, bom, constraints):
+        """未声明候选时仍复核原件、保护锁、DNP 和输入问题。"""
+        refs = {p.designator: None for p in bom.parts if p.variant_id == constraints.variant_id}
+        return self._evaluate(bom, refs, constraints)
 
     def evaluate(self, bom: ParsedBom, replacements: dict[str, str],
                  constraints: Constraints) -> tuple[DecisionEnvelope, ...]:
@@ -187,7 +202,7 @@ class GateEngine:
             if not old:
                 c.lack("G21", "source_lcsc" if not p.source_lcsc else "source_snapshot")
             if not new:
-                c.lack("G21", "candidate_snapshot")
+                c.lack("G21", "candidate_snapshot" if plan[ref] else "candidate_lcsc")
                 continue
             if old and old.lcsc == new.lcsc:
                 c.ambiguous("原件与候选料号相同", "candidate_lcsc")

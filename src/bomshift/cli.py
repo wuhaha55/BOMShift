@@ -105,6 +105,7 @@ def main(argv=None):
     ask.add_argument("--port", type=int, help="仅 local 使用的回环端口")
     ask.add_argument("--base-url", help="兼容服务 API 根地址，含版本前缀。提示词在确认前即发送")
     ask.add_argument("--api-key-env", help="API 密钥环境变量名，默认 OPENAI_API_KEY")
+    ask.add_argument("--allow-lan-http", action="store_true", help="允许向指定的局域网兼容服务明文发送请求及密钥")
     ask.add_argument("--prompt", required=True)
     consent = ask.add_mutually_exclusive_group()
     consent.add_argument("--confirm")
@@ -118,11 +119,13 @@ def main(argv=None):
         if args.command == "self-check":
             return self_check()
         if args.command == "import-catalog":
-            from bomshift.ingest.catalog_importer import export_catalog, import_catalog
-            snapshot = import_catalog(args.input, captured_at=args.captured_at)
+            from bomshift.ingest.catalog_importer import export_catalog
+            from bomshift.ingest.price_provider import FileSnapshotProvider
+            snapshot = FileSnapshotProvider(args.input, args.captured_at).snapshot()
             export_catalog(snapshot, args.out)
+            levels = {p.param_confidence for p in snapshot.parts}
             print(json.dumps(dict(snapshot=str(args.out / "catalog.json"), source_type=snapshot.source_type,
-                                  parts=len(snapshot.parts), param_confidence="PENDING_VERIFY",
+                                  parts=len(snapshot.parts), param_confidence=levels.pop() if len(levels) == 1 else "MIXED",
                                   checklist=str(args.out / "missing_evidence_checklist.md")), ensure_ascii=False))
             return 0
         if args.command == "export-project" or (args.command == "verify-writeback" and args.plan):
@@ -148,21 +151,22 @@ def main(argv=None):
                           constraints=args.constraints, spec=args.spec)
         if args.command == "mcp":
             from bomshift.agent.mcp_server import serve
-            from bomshift.ingest.catalog_importer import import_catalog
+            from bomshift.ingest.price_provider import FileSnapshotProvider
             if args.captured_at and not args.catalog:
                 raise ValueError("--captured-at 仅用于 --catalog")
-            bound = import_catalog(args.catalog, captured_at=args.captured_at) if args.catalog else None
+            bound = FileSnapshotProvider(args.catalog, args.captured_at).snapshot() if args.catalog else None
             return serve(project, bound)
         if args.command == "agent":
             from bomshift.agent.orchestrator import LocalModel, OpenAICompatModel, agent
             if args.provider == "local":
-                if args.port is None or args.base_url is not None or args.api_key_env is not None:
+                if args.port is None or args.base_url is not None or args.api_key_env is not None or args.allow_lan_http:
                     raise ValueError("local 需要 --port，且不接受远程服务配置")
                 model = LocalModel(args.model, args.port)
             else:
                 if args.port is not None or not args.base_url:
                     raise ValueError("openai 需要 --base-url，且不接受 --port")
-                model = OpenAICompatModel(args.model, args.base_url, args.api_key_env or "OPENAI_API_KEY")
+                model = OpenAICompatModel(args.model, args.base_url, args.api_key_env or "OPENAI_API_KEY",
+                                          allow_lan_http=args.allow_lan_http)
             result = agent(project, args.prompt, model, args.confirm, approval=_approve if args.interactive else None)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 1 if result["status"] == "MODEL_BLOCKED" else 0

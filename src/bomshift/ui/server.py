@@ -9,6 +9,7 @@ import webbrowser
 from bomshift.agent.orchestrator import _unique
 from bomshift.ingest.catalog_importer import parse_catalog, checklist
 from bomshift.report.renderer import DESIGN_TOKENS, _BRAND
+from bomshift.ui.custom import custom_analyze
 from bomshift.ui.presets import Selection, analyze, CASES, MODES, LIMIT
 
 
@@ -70,19 +71,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, self.server.html)
 
     def do_POST(self):
-        if not self._route(("/api/analyze", "/api/import")):
+        if not self._route(("/api/analyze", "/api/custom-analyze", "/api/import")):
             return
         if (self.headers.get("Origin") not in (None, "http://" + self.server.address)
                 or self.headers.get_all("X-BOMShift-Token") != [self.server.token]):
             return self._send(403, {"error": "请重新打开本机工作台"})
         quote = self.path == "/api/import"
+        custom = self.path == "/api/custom-analyze"
+        limit = 32 * 1024 * 1024 if custom else 8 * 1024 * 1024 if quote else 2048
         media = self.headers.get_content_type()
         if media != ("application/octet-stream" if quote else "application/json"):
             return self._send(415, {"error": "请求类型无效"})
         length = self.headers.get("Content-Length", "")
         if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
                 or not length.isascii() or not length.isdigit() or len(length) > 9
-                or not 0 < int(length) <= (8 * 1024 * 1024 if quote else 2048)):
+                or not 0 < int(length) <= limit):
             return self._send(413, {"error": "请求长度无效"})
         if not self.server.slots.acquire(blocking=False):
             return self._send(503, {"error": "工作台繁忙，请稍后重试"})
@@ -99,7 +102,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = dict(catalog=snap.model_dump(mode="json"), checklist=checklist(snap))
             else:
                 obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
-                data = analyze(Selection.model_validate(obj))
+                data = custom_analyze(obj) if custom else analyze(Selection.model_validate(obj))
         except Exception:
             message = ("请核对人民币报价、表头、带时区的采集时间及工作表静态值。" if quote
                        else "参数或样本无效。请检查批量、费率及改版权限。")

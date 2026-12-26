@@ -107,6 +107,15 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
 #preview{max-height:42vh;margin-top:14px}
 #error,.alert{padding:10px 14px;background:var(--warn-bg);border-left:2px solid var(--warn);color:var(--secondary);overflow-wrap:anywhere}
 #error{margin-bottom:16px}
+#custom input[type=file]{padding:6px;height:auto;background:var(--head)}
+#custom label{display:block;color:var(--secondary);margin-top:12px}
+#custom summary{color:var(--blue)}
+#customTab{margin-left:auto}
+#joints{width:80px;text-align:right;font-family:var(--mono)}
+#jointRow{margin-top:10px}
+#jointRow label{white-space:nowrap}
+#customOpen{width:100%;margin-top:14px}
+#heading{overflow-wrap:anywhere}
 [hidden]{display:none!important}
 @media(max-width:1050px){
  .workspace{grid-template-columns:212px minmax(0,1fr);gap:12px}
@@ -116,6 +125,9 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  .tabs{gap:18px}.mix-row{grid-template-columns:80px minmax(0,1fr) 82px}
 }
 @media(max-width:850px){
+ #customOpen{grid-column:1/-1;margin:0}
+ #joints{width:64px}
+ .tabs:has(#customTab:not([hidden])){grid-template-columns:repeat(5,1fr)}
  main,.bar,.tabs{padding:0 16px}.bar{height:auto;padding-block:10px;flex-wrap:wrap}
  #state{margin-left:auto}.bar .actions{order:4;width:100%;justify-content:space-between;gap:2px}
  .workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:16px 0}
@@ -157,6 +169,7 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  <button data-case="case2"><span class="num">CASE 02</span>陷阱拦截</button>
  <button data-case="case3"><span class="num">CASE 03</span>电源板</button>
  <button data-case="field"><span class="num">FIELD</span>实板脱敏</button>
+ <button id="customTab" data-dialog="custom" hidden>我的 BOM</button>
 </div></nav>
 <main>
  <div class="heading">
@@ -176,11 +189,17 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
     <div class="group" id="modes"><button data-mode="economic">经济</button><button data-mode="standard">标准</button><button data-mode="private">私有库</button></div>
     <p id="rateNote"></p>
    </div>
-   <div class="split"><div class="flex"><h3>G10 跨封装</h3><button class="switch" id="g10" role="switch" aria-label="G10 跨封装"></button></div>
+   <div class="split" id="scopePanel" hidden>
+    <div class="flex"><h3>整单估算</h3><button class="switch" role="switch" aria-label="含工程与焊点整单估算" id="board"></button></div>
+    <p id="scopeNote"></p>
+    <div class="flex" id="jointRow" hidden><label for="joints">每板焊点数</label><input type="number" min="0" id="joints" placeholder="必填"></div>
+   </div>
+   <div class="split" id="ecoPanel"><div class="flex"><h3>G10 跨封装</h3><button class="switch" id="g10" role="switch" aria-label="G10 跨封装"></button></div>
     <p>Case 3 · 仅评估 L3 提案</p></div>
-   <div><div class="flex"><h3>陷阱注入</h3><button class="switch" id="traps" role="switch" aria-label="陷阱注入"></button></div>
+   <div id="trapsPanel"><div class="flex"><h3>陷阱注入</h3><button class="switch" id="traps" role="switch" aria-label="陷阱注入"></button></div>
     <p>Case 2 · 复核五类陷阱</p></div>
    <div class="drop" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg><b>拖入 BOM CSV</b><span class="sub">仅在浏览器内预览</span></div>
+   <button id="customOpen" data-dialog="custom" class="primary" hidden>分析我的 BOM</button>
   </aside>
   <div id="results" class="stack" aria-live="polite">
    <div class="card metrics" id="metrics"></div>
@@ -203,11 +222,26 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  </div>
 </main>
 <input hidden type="file" accept=".csv" id="bomFile">
+<dialog id="custom">
+ <div class="title"><h2>我的 BOM</h2><button data-close>关闭</button></div>
+ <label>物料清单 · CSV / XLSX<input type="file" id="customBom" accept=".csv,.xlsx"></label>
+ <label>人民币报价 · 可选 CSV / XLSX<input type="file" id="customQuote" accept=".csv,.xlsx"></label>
+ <input id="customStamp" aria-label="报价采集时间" placeholder="表内无采集时间时填写，如 2026-12-22T10:00:00+08:00">
+ <details><summary>换料证据 · 可选</summary>
+  <p>用 BOM 的「候选料号」列或 analysis.json 指定替代件。器件参数和工艺确认不全时展示可核算的成本及缺项。</p>
+  <label>完整器件快照<input type="file" id="catalog" accept=".json"></label>
+  <label>工程约束 constraints.json<input type="file" id="constraints" accept=".json"></label>
+  <label>候选方案 analysis.json<input type="file" id="analysis" accept=".json"></label>
+ </details>
+ <p id="customStatus" role="status"></p>
+ <div class="actions"><button class="primary" id="runCustom">本机分析</button></div>
+</dialog>
 <dialog id="bom">
  <div class="title"><h2>BOM 预览</h2><button data-close>关闭</button></div>
  <p>检查位号、标称值、封装与立创料号。预览不会上传文件或替换样本，正式计算还需要匹配的快照、约束和候选方案。</p>
  <div class="drop" data-drop tabindex="0" role="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>选择或拖入 CSV 文件</div>
  <p id="csvStatus"></p><div class="scroll" id="preview"></div>
+ <button id="usePreview" hidden>用此 BOM 分析</button>
 </dialog>
 <dialog id="import">
  <div class="title"><h2>报价导入</h2><button data-close>关闭</button></div>
@@ -244,8 +278,11 @@ const title={case1:'传感器板阻容换料',case2:'五类换料陷阱',case3:'
 const statuses={APPROVED_CANDIDATE:['通过','ok'],REJECTED:['拒绝','stop'],INSUFFICIENT_EVIDENCE:['缺证','check'],CONDITIONAL_REVIEW:['复核','check']};
 const components=[['元件买断','buy_cny','var(--blue)'],['换料','setup_cny','var(--warn)'],['残值抵扣','salvage_cny','var(--ok)'],['改版','revision_cny','var(--revision)'],['附加','extra_cny','var(--gray)']];
 const online=Boolean(config.token);
+const boardFees=[['工程','engineering_cny','#8B5CF6'],['钢网','stencil_cny','#DB7093'],['焊点','solder_cny','#0891B2']];
+let customFiles=null;
 let current=null,cache=null,end=1000,seq=0,timer,lastCase='case1';
-const s={case:'case1',mode:'economic',boards:5,g10:false};
+const s={case:'case1',mode:'economic',boards:5,g10:false,scope:'subset',joints_per_board:null};
+$('#scopePanel').hidden=$('#customTab').hidden=$('#customOpen').hidden=!online;
 async function post(url,body,headers){
  const response=await fetch(url,{method:'POST',body,headers:{'X-BOMShift-Token':config.token,...headers}});
  const data=await response.json();
@@ -318,6 +355,12 @@ function offlineCurve(pack){
  return {views,...curve};
 }
 async function load(selection){
+ if(selection.case==='custom'){
+  const {boards,mode,scope,joints_per_board}=selection;
+  const body=JSON.stringify({...customFiles,boards,mode,scope,joints_per_board});
+  const data=await post('/api/custom-analyze',body,{'Content-Type':'application/json'});
+  return {...data,selection};
+ }
  if(online)return post('/api/analyze',JSON.stringify(selection),{'Content-Type':'application/json'});
  const key=[selection.case,selection.mode,Number(selection.g10)].join('-');
  const pack=config.packed[key];
@@ -332,17 +375,27 @@ function update(wait=0){
  $('#json').disabled=$('#csv').disabled=true;
  if(online)$('#results').style.opacity='.45';
  $('#heading').textContent=title[s.case];
+ const custom=s.case==='custom',board=s.scope==='board';
+ $('#ecoPanel').hidden=$('#trapsPanel').hidden=custom;
+ $('.settings [data-drop]').hidden=custom;
+ $('.demo').textContent=custom?'本机分析':'DEMO_SYNTHETIC';
+ $('#customTab').setAttribute('aria-pressed',String(custom));
+ $('#customOpen').textContent=custom?'更换 BOM 或报价':'分析我的 BOM';
+ $('#board').setAttribute('aria-checked',String(board));
+ $('#jointRow').hidden=!board;
+ $('#scopeNote').textContent=board?'含工程、钢网与焊点费':'仅看换料相关';
  for(const key of ['case','mode','n','end'])for(const b of all('[data-'+key+']')){
   const value=key==='end'?end:key==='n'?s.boards:s[key];
   b.setAttribute('aria-pressed',String(b.dataset[key]===String(value)));
-  if(key==='mode')b.disabled=s.case==='field';
+  if(key==='mode')b.disabled=s.case==='field'||(custom&&b.dataset.mode==='private');
  }
  $('#qty').value=$('#slider').value=s.boards;
  $('#slider').style.setProperty('--pct',((s.boards-1)/4999*100)+'%');
  $('#g10').disabled=s.case!=='case3';
  $('#g10').setAttribute('aria-checked',String(s.g10));
  $('#traps').setAttribute('aria-checked',String(s.case==='case2'));
- $('#rateNote').textContent=s.case==='field'?'原始证据不完整，暂停估价。':{
+ $('#rateNote').textContent=s.case==='field'?'原始证据不完整，暂停估价。':board?
+  (s.mode==='standard'?'标准模式缺少整单费率。':'使用演示贴装费率，金额仅供估算。'):{
   economic:'不含共同工程、钢网及焊点费。',
   standard:'标准换料费已计入。整板工程、钢网与焊点费待核。',
   private:'演示整盘采购与包装跳变。私有库入库须人工复核。'
@@ -358,6 +411,7 @@ function update(wait=0){
    draw();
    $('#json').disabled=false;
    $('#csv').disabled=!data.result.costs[data.result.selected];
+   $('#csv').lastChild.textContent=custom&&!Object.keys(data.result.recommended_plan).length?'导出原方案 BOM':'导出优化 BOM';
   }catch(err){
    if(request!==seq)return;
    current=null;
@@ -365,7 +419,7 @@ function update(wait=0){
    $('#state').className='badge check';
    $('#state').textContent=online?'请求未完成':'离线数据不可用';
    $('#error').hidden=false;
-   $('#error').textContent=online?'请确认 bomshift ui 正在运行。'+err.message:'离线样本无法核算，请检查文件完整性或使用 bomshift ui。';
+   $('#error').textContent=online?err.message:'离线样本无法核算，请检查文件完整性或使用 bomshift ui。';
   }finally{
    if(request===seq)$('#results').style.opacity='1';
   }
@@ -374,7 +428,7 @@ function update(wait=0){
 function choose(id){
  if(id==='case2'&&s.case!=='case2')lastCase=s.case;
  s.case=id;s.g10=id==='case3';
- if(id==='field')s.mode='economic';
+ if(id==='field'||(id==='custom'&&s.mode==='private'))s.mode='economic';
  update();
 }
 function quantity(n,wait=0){
@@ -392,6 +446,16 @@ all('[data-end]').forEach(b=>b.onclick=()=>{
  if(s.boards>end)quantity(end);else update();
 });
 $('#g10').onclick=()=>{s.g10=!s.g10;update()};
+function readJoints(){
+ const input=$('#joints');
+ s.joints_per_board=s.scope==='board'&&input.value&&input.validity.valid?input.valueAsNumber:null;
+}
+$('#board').onclick=()=>{
+ s.scope=s.scope==='board'?'subset':'board';
+ readJoints();update();
+ if(s.scope==='board')$('#joints').focus();
+};
+$('#joints').oninput=()=>{readJoints();update(300)};
 $('#traps').onclick=()=>choose(s.case==='case2'?lastCase:'case2');
 $('#qty').onchange=e=>quantity(e.target.valueAsNumber);
 $('#qty').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
@@ -405,12 +469,14 @@ function draw(){
    esc(value)+(value==null?'':' <small>'+esc(unit)+'</small>')+'</output></div>';
  $('#metrics').innerHTML=metric('原方案',r.costs['原方案']?.total_cny,'元')+
    metric('决策 · '+r.selected,r.costs[r.selected]?.total_cny,'元')+
-   metric('净节省',r.savings_cny,'元','gain')+metric('首个成本切换点 N*',switches[0],'片');
+   metric('净节省',r.savings_cny,'元','gain')+(s.case==='custom'?
+    metric('入选替代',Object.keys(r.recommended_plan).length,'个位号'):metric('首个成本切换点 N*',switches[0],'片'));
  $('#breakdown').hidden=!Object.keys(r.costs).length;
- $('#legend').innerHTML=components.slice(0,4).map(([name,,color])=>swatch(name,color)).join('');
+ const keys=s.scope==='board'?[...components,...boardFees]:components;
+ $('#legend').innerHTML=keys.filter(([,k])=>k!=='extra_cny').map(([name,,color])=>swatch(name,color)).join('');
  $('#mix').innerHTML=Object.entries(r.costs).map(([name,row])=>{
-   const segs=row.segments.map(([x,w],i)=>'<rect x="'+x+'" width="'+w+'" height="18" fill="'+components[i][2]+'"/>').join('');
-   const info=components.filter(([,key],i)=>i<2||row[key]!=='0.00').map(([label,key])=>label+' '+esc(row[key])).join('　');
+   const segs=row.segments.map(([x,w],i)=>'<rect x="'+x+'" width="'+w+'" height="18" fill="'+keys[i][2]+'"/>').join('');
+   const info=keys.filter(([,key],i)=>i<2||i>=5||row[key]!=='0.00').map(([label,key])=>label+' '+esc(row[key])).join('　');
    return '<div class="mix-row"><b>'+esc(name)+'</b><svg class="track" aria-hidden="true" viewBox="0 0 10000 18" preserveAspectRatio="none">'+segs+
      '</svg><output>'+esc(row.total_cny)+'</output><small>'+info+'</small></div>';
  }).join('');
@@ -419,13 +485,15 @@ function draw(){
   const n=r.checks.filter(item=>item[3]===k).length;
   return n?badge(label+' '+n,cls):'';
  }).join('');
- $('#gates').innerHTML=r.checks.map(([name,ref,code,status,rules,missing])=>{
+ $('#gates').innerHTML=r.checks.map(([name,ref,code,status,rules,missing],i)=>{
   let reason=esc(rules.join(' · ')||'通过');
   if(missing.length)reason+='<details><summary>缺 '+missing.length+' 项</summary>'+esc(missing.join(' / '))+'</details>';
+  if(r.reasons?.[i]?.length)reason+='<details><summary>判定依据</summary>'+r.reasons[i].map(esc).join('<br>')+'</details>';
   return '<tr><td>'+esc(ref)+'</td><td>'+esc(source.get(ref))+'</td><td>'+esc(code)+'<div class="sub">'+esc(name)+'</div></td><td>'+
     badge(...statuses[status])+'</td><td>'+reason+'</td></tr>';
  }).join('');
- $('#notes').textContent=[...r.warnings,'样本时钟 '+meta.clock,'DEMO_SYNTHETIC · 仅供演练，禁止据此投产。'].join('　');
+ const origin=s.case==='custom'?[meta.source_type,meta.clock]:['样本时钟 '+meta.clock,'DEMO_SYNTHETIC · 仅供演练，禁止据此投产。'];
+ $('#notes').textContent=[...r.warnings,...(meta.clock?origin:[])].join('　');
  const moq=r.checks.find(([name])=>name==='高起订量');
  $('#eligibility').hidden=!moq;
  if(moq){
@@ -438,7 +506,10 @@ function draw(){
  const notice=s.case==='field'?'缺少立创料号或标称值。保留全部 9 个位号的待核结论，暂停报价和 BOM 导出。':
   s.case==='case3'?(s.g10?'G10 · 跨封装仅供 L3 ECO 评估，已计入改版费。导出仅含通过门禁的同封装决策。':'G10 · 跨封装方案已拒绝，不进入报价或导出。'):
   s.case==='case2'?'陷阱演练 · C1 至 C4 和 F1 均不得换料。库存不足时正常对照也可能被拒绝。':'';
- $('#error').hidden=!notice;$('#error').textContent=notice;
+ $('#error').hidden=!notice&&!r.status;
+ const labels={candidate_lcsc:'候选料号',quote:'人民币报价',source_snapshot:'原件快照',dnp:'是否装配（DNP）',
+  raw_value:'标称值',moq:'最小起订量',mpq:'包装倍数',library_tier:'基础库或扩展库',pin_count:'引脚数'};
+ $('#error').textContent=r.status?(meta.clock?r.status+' · 缺少 '+r.missing_fields.map(k=>labels[k]||k).join('、'):r.warnings[0]):notice;
  chart();
 }
 
@@ -514,11 +585,13 @@ $('#json').onclick=()=>{
  const {selection,result,meta}=current;
  const {curve,mpn,rows,...source}=meta;
  const summary={selection,...source,...result,switches:curve?.switches||[],segments:curve?.segments||[],
-   scope:'可控子集 · 仅演示',automatic_writeback:false};
+   scope:selection.scope,automatic_writeback:false};
+ delete summary.optimized_csv;
  download(s.case+'-'+s.boards+'.json',JSON.stringify(summary,null,2),'application/json');
 };
 $('#csv').onclick=()=>{
  const {meta,result}=current;
+ if(result.optimized_csv)return download('custom-'+s.boards+'-optimized.csv','\ufeff'+result.optimized_csv,'text/csv');
  const rows=[['Designator','Value','Footprint','LCSC Part #','MPN','Quantity','DNP','Protected_Lock','Lock_Reason','Ref_Group','Original_LCSC','Source_Type']];
  for(const p of meta.rows){
   const code=(!p.dnp&&!p.locked&&result.recommended_plan[p.ref])||p.code;
@@ -608,6 +681,7 @@ function parseCsv(text){
 }
 async function preview(file){
  openDialog('bom');
+ $('#usePreview').hidden=true;
  const status=$('#csvStatus'),view=$('#preview');
  view.replaceChildren();status.textContent='解析中…';
  try{
@@ -645,6 +719,12 @@ async function preview(file){
   status.textContent=[file.name,rows.length+' 行 · '+seen.size+' 个位号 · '+missing+' 行缺项',
      ...[...warnings].slice(-10),rows.length>100?'仅展示前 100 行':''].join('　');
   view.innerHTML='<table><thead><tr>'+labels.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+table.join('')+'</tbody></table>';
+  $('#usePreview').hidden=!online;
+  $('#usePreview').onclick=()=>{
+   const transfer=new DataTransfer();transfer.items.add(file);
+   $('#customBom').files=transfer.files;
+   $('#bom').close();openDialog('custom');
+  };
  }catch(err){status.className='alert';status.textContent=err.message}
 }
 $('#bomFile').onchange=e=>{preview(e.target.files[0]);e.target.value=''};
@@ -657,5 +737,38 @@ all('[data-drop]').forEach(box=>{
 });
 window.ondragover=e=>e.preventDefault();
 window.ondrop=e=>e.preventDefault();
+async function upload(file){
+ if(!file)return null;
+ if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608)throw Error('请选择不超过 8 MiB 的 CSV 或 XLSX。');
+ const data=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(reader.error);
+  reader.readAsDataURL(file);
+ });
+ return {format:file.name.split('.').pop().toLowerCase(),base64:data.split(',')[1]};
+}
+$('#custom').addEventListener('beforetoggle',e=>{
+ if(e.newState!=='open')return;
+ $('#customStatus').textContent=s.boards+' 片 · '+(s.mode==='standard'?'标准':'经济')+' · '+
+  (s.scope==='board'?'整单估算':'仅看换料相关')+' · 可在分析条件中调整';
+});
+$('#runCustom').onclick=async()=>{
+ const button=$('#runCustom');
+ button.disabled=true;
+ try{
+  const bom=$('#customBom').files[0];
+  if(!bom)throw Error('请选择 BOM。');
+  const payload={bom:await upload(bom),quote:await upload($('#customQuote').files[0]),captured_at:$('#customStamp').value.trim()||null};
+  for(const key of ['catalog','constraints','analysis']){
+   const file=$('#'+key).files[0];
+   if(file)payload[key]=JSON.parse(await file.text());
+  }
+  title.custom=bom.name;
+  customFiles=payload;
+  $('#custom').close();choose('custom');
+ }catch(err){$('#customStatus').textContent=err.message}
+ finally{button.disabled=false}
+};
 update();
 </script></body></html>

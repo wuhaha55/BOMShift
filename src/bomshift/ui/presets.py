@@ -14,7 +14,7 @@ from pydantic_core import to_jsonable_python
 from bomshift.pricing.optimizer import scan_frontier
 from bomshift.pricing.tco import MONEY_CONTEXT
 from bomshift.report.analysis import Project
-from bomshift.schemas import Contract, PositiveCount
+from bomshift.schemas import Contract, Count, PositiveCount
 
 EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
 if not (EXAMPLES / "case1_passives_reversal/bom.csv").is_file():
@@ -24,6 +24,7 @@ CASES = {"case1": "case1_passives_reversal", "case2": "case2_trap_rejection",
 MODES = ("economic", "standard", "private")
 LIMIT = 5000
 COMPONENTS = ("buy_cny", "setup_cny", "salvage_cny", "revision_cny", "extra_cny")
+BOARD_FEES = ("engineering_cny", "stencil_cny", "solder_cny")
 
 
 class Selection(Contract):
@@ -31,6 +32,8 @@ class Selection(Contract):
     mode: Literal["economic", "standard", "private"] = "economic"
     boards: PositiveCount = Field(le=LIMIT)
     g10: StrictBool = False
+    scope: Literal["subset", "board"] = "subset"
+    joints_per_board: Count | None = None
 
     def key(self):
         if self.g10 and self.case != "case3":
@@ -84,8 +87,9 @@ def preset(s):
         base.check_inputs()
 
 
-def _bars(totals):
-    rows = {name: [Decimal(q[k]) for k in COMPONENTS] for name, q in totals.items()}
+def _bars(totals, board):
+    components = COMPONENTS + BOARD_FEES if board else COMPONENTS
+    rows = {name: [Decimal(q[k]) for k in components] for name, q in totals.items()}
     if not rows:
         return {}
     left = max(row[2] for row in rows.values())
@@ -95,19 +99,21 @@ def _bars(totals):
     for name, row in rows.items():
         x = left
         segments = []
-        for key, value in zip(COMPONENTS, row, strict=True):
+        for key, value in zip(components, row, strict=True):
             start = left - value if key == "salvage_cny" else x
             segments.append([f"{start*scale:.3f}", f"{value*scale:.3f}"])
             if key != "salvage_cny":
                 x += value
         bars[name] = {"total_cny": totals[name]["total_cny"], "segments": segments,
-                      **{key: totals[name][key] for key in COMPONENTS}}
+                      **{key: totals[name][key] for key in components}}
     return bars
 
 
-def sample(project, n):
+def sample(project, n, joints=None, *, details=False):
     with localcontext(MONEY_CONTEXT):
-        batch, _ = project.batch(n)
+        batch, _ = project.batch(n, joints_per_board=joints)
+        if not project.spec.plans:
+            batch["decisions"]["原件核查"] = to_jsonable_python(project.gates.audit_sources(project.bom, project.cfg))
         changes = batch["recommended_plan"]
         approved = {d["designator"]: d["candidate_lcsc"] for d in batch["evidence"]
                     if d["verdict"] == "APPROVED_CANDIDATE" and not d["eco_only"]}
@@ -122,16 +128,22 @@ def sample(project, n):
                                d["missing_fields"]])
         if approved != changes:
             raise ValueError("缺少同封装推荐证据")
-        return dict(selected=batch["selected"], recommended_plan=changes, savings_cny=batch["savings_cny"],
-                    costs=_bars(batch["totals"]), checks=checks, warnings=batch["warnings"],
-                    eco=[e["plan"] for e in batch["eco"]])
+        result = dict(selected=batch["selected"], recommended_plan=changes, savings_cny=batch["savings_cny"],
+                      costs=_bars(batch["totals"], joints is not None), checks=checks, warnings=batch["warnings"],
+                      eco=[e["plan"] for e in batch["eco"]])
+        if details:
+            result["reasons"] = [d["reasons"] for group in batch["decisions"].values() for d in group]
+            result["missing_prices"] = batch.get("missing_prices", [])
+            for name, total in batch["totals"].items():
+                result["warnings"].extend(f"{name} {w}" for w in total["warnings"])
+        return result
 
 
-def _curve(project):
+def _curve(project, joints):
     with localcontext(MONEY_CONTEXT):
         # 仅绘制两端均可报价的固定方案，经济性曲线不决定任一批量的门禁结论。
-        _, plans = project.batch(5)
-        _, last = project.batch(LIMIT)
+        _, plans = project.batch(5, joints_per_board=joints)
+        _, last = project.batch(LIMIT, joints_per_board=joints)
         common = tuple(plan for name, plan in plans.items() if last.get(name) == plan)
         if not common:
             return None
@@ -147,31 +159,52 @@ def _curve(project):
         return dict(views=views, switches=front.strict_switches, segments=to_jsonable_python(front.segments))
 
 
-def metadata(project):
+def metadata(project, joints=None, *, curve=True):
     rows = [dict(ref=p.designator, value=p.raw_value, footprint=p.source_footprint, code=p.source_lcsc,
                  quantity=p.quantity, dnp=p.dnp, group=p.ref_group, locked=p.protected_lock, reason=p.lock_reason)
             for p in project.parts]
     return dict(rows=rows, issues=[i.designator for i in project.bom.issues],
                 mpn={k: v.mpn for k, v in project.gates.index.items()},
-                source_type="DEMO_SYNTHETIC", clock=project.cfg.eval_clock.isoformat(),
+                source_type=project.cost.catalog.source_type, clock=project.cfg.eval_clock.isoformat(),
                 snapshots=project.gates.trace["snapshot_ids"], fingerprints=project.gates.trace["snapshot_fingerprints"],
-                input_sha256=project.hashes, curve=_curve(project))
+                input_sha256=project.hashes, curve=_curve(project, joints) if curve else None)
 
 
 @lru_cache(maxsize=16)
-def _cached_meta(key, identity):
+def _cached_meta(key, identity, joints):
     case, mode, g10 = key.split("-")
     with preset(Selection(case=case, mode=mode, boards=5, g10=g10 == "1")) as project:
         if _identity(project) != identity:
             raise ValueError("样本已变化")
-        return metadata(project)
+        return metadata(project, joints)
 
 
 def _identity(project):
     return tuple(sorted(project.hashes.items())), tuple(project.gates.trace["snapshot_fingerprints"])
 
 
+def insufficient(fields, message=None):
+    fields = sorted(set(fields))
+    warning = "INSUFFICIENT_EVIDENCE · " + (message or "请补齐 " + "、".join(fields))
+    result = dict(status="INSUFFICIENT_EVIDENCE", missing_fields=fields, warnings=[warning],
+                  selected="暂停比较", costs={}, recommended_plan={}, savings_cny=None, checks=[], eco=[])
+    return dict(result=result, meta=dict(rows=[], curve=None, issues=[]))
+
+
+def missing_fees(s, mode):
+    if s.scope != "board":
+        return []
+    missing = [] if s.joints_per_board is not None else ["joints_per_board"]
+    missing.extend(key for key in ("engineering_fee_cny", "stencil_fee_cny") if getattr(mode, key) is None)
+    if s.joints_per_board and not mode.solder_joint_fee_table:
+        missing.append("solder_joint_fee_table")
+    return missing
+
+
 def analyze(s):
     with preset(s) as project:
-        return dict(selection=s.model_dump(), result=sample(project, s.boards),
-                    meta=_cached_meta(s.key(), _identity(project)))
+        if missing := missing_fees(s, project.cost.mode):
+            return dict(selection=s.model_dump(), **insufficient(missing))
+        joints = s.joints_per_board if s.scope == "board" else None
+        return dict(selection=s.model_dump(), result=sample(project, s.boards, joints),
+                    meta=_cached_meta(s.key(), _identity(project), joints))
