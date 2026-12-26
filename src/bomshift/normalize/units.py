@@ -1,7 +1,7 @@
 """严格解析单个规格或带明确类别的阻容感规格串。无法唯一解释时给出 G22。"""
 
 import re
-from decimal import Decimal
+from decimal import Decimal, Inexact, localcontext
 from typing import NoReturn
 
 from bomshift.schemas import DecisionEnvelope, ParsedSpecs, Verdict
@@ -16,7 +16,7 @@ _DIELECTRICS = {"C0G", "NP0", "X7R", "X5R", "Y5V", "Z5U"}
 _EXPONENT = {"": 0, "R": 0, "r": 0, "k": 3, "K": 3, "M": 6, "m": -3,
              "u": -6, "µ": -6, "μ": -6, "n": -9, "p": -12}
 _PASSIVE = re.compile(r"(?:[RCL]-?)?((?!0000)[0-9]{4}|01005)")
-_IC = re.compile(r"(SOT|SOP|SSOP|TSSOP|SOIC|QFN|DFN|DIP|BGA)[ -]?([1-9][0-9]*(?:-[1-9][0-9]*)?)")
+_IC = re.compile(r"(LQFP|TQFP|QFP|MSOP|SOT|SOP|SSOP|TSSOP|SOIC|QFN|DFN|DIP|BGA)[ -]?([1-9][0-9]*(?:-[1-9][0-9]*)?)")
 
 
 class UnitParseError(ValueError):
@@ -100,11 +100,25 @@ def parse_voltage(raw: str, *, line: int | None = None) -> Decimal:
     _fail(raw, "voltage_rating_v", line)
 
 
+_METRIC = {"0201": "0603", "0402": "1005", "0603": "1608", "0805": "2012",
+           "1206": "3216", "1210": "3225", "2010": "5025", "2512": "6332"}
+
+
+def passive_package(text: str) -> str | None:
+    name, sep, suffix = text.strip().upper().partition("_")
+    match = _PASSIVE.fullmatch(name)
+    if not match or (sep and (_METRIC.get(match[1]) is None or suffix != _METRIC[match[1]] + "METRIC")):
+        return None
+    return match[1]
+
+
 def normalize_footprint(raw: str, *, line: int | None = None) -> str:
     """只归一化名称，绝不据此判断焊盘、宽度或引脚兼容。"""
     text = _text(raw, "footprint", line).upper()
-    if match := _PASSIVE.fullmatch(text):
-        return match[1]
+    if package := passive_package(text):
+        return package
+    if re.fullmatch(r"SMD[1-9][0-9]*-[1-9][0-9]*P|HEADER-[12]X[1-9][0-9]*", text):
+        return text
     if match := _IC.fullmatch(text):
         return f"{match[1]}-{match[2]}"
     _fail(raw, "footprint", line)
@@ -118,20 +132,42 @@ _PARSERS = {
 }
 
 
+def spec_tokens(raw: str, *, line: int | None = None) -> list[str]:
+    text = _text(raw, "raw_value", line)
+    # 分数功率与 +/- 公差内的斜杠属于单位表达式，不能拆分。
+    text = text.replace("+/-", "±")
+    text = re.sub(r"(?<!\d)/|/(?!\d+\s*[Ww]\b)", ",", text)
+    fields = re.split(r"[,，;；]", text)
+    if not all(field.strip() for field in fields):
+        _fail(raw, "raw_value", line)
+    text = " ".join(fields)
+    text = re.sub(r"(?<=\d)\s+(?=(?:[pnuµμm]?[FfHh]|[mkK]?[Vv]|[KkMm]?Ω|m?[Ww]|%)(?:\s|$))", "", text)
+    return text.split()
+
+
 def parse_specs(raw: str, category: str, *, line: int | None = None) -> ParsedSpecs:
     """解析如 100nF 16V X7R ±10% 的完整字段。缺项保留 None，供 G21 检查。"""
-    text = _text(raw, "raw_value", line)
     if category not in _PARSERS:
         _fail(raw, "category", line)
     parse_value, unit = _PARSERS[category]
-    # 仅合并数字与独立单位间的空白，禁止拼合相邻的两个数字。
-    text = re.sub(r"(?<=[0-9])\s+(?=(?:[pnuµμm]?[FfHh]|[mkK]?[Vv]|[KkMm]?Ω|%)(?:\s|$))", "", text)
-    first, *rest = text.split()
+    first, *rest = spec_tokens(raw, line=line)
     nominal = parse_value(first, line=line)
     extra = {}
     for token in rest:
         if _VOLTAGE.fullmatch(token):
             key, value = "voltage_rating_v", parse_voltage(token, line=line)
+        elif unit == "Ω" and (match := re.fullmatch(rf"({_NUMBER})(m?)[Ww]", token)):
+            key, value = "power_rating_w", _scaled(*match.groups())
+            if value <= 0:
+                _fail(raw, key, line)
+        elif unit == "Ω" and (match := re.fullmatch(r"([1-9]\d*)/([1-9]\d*)[Ww]", token)):
+            key = "power_rating_w"
+            with localcontext() as ctx:
+                ctx.traps[Inexact] = True
+                try:
+                    value = Decimal(match[1]) / Decimal(match[2])
+                except Inexact:
+                    _fail(raw, key, line)
         elif unit == "F" and token.upper() in _DIELECTRICS:
             key, value = "dielectric", token.upper()
         elif match := _TOLERANCE.fullmatch(token):

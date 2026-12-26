@@ -36,8 +36,11 @@ def test_messy(tmp_path, capsys):
     assert "单颗电阻/MLCC" in result["note"]
     rows = result["rows"]
     assert Counter(r["reason_code"] for r in rows) == dict(CATEGORY_NOT_COVERED=4, AMBIGUOUS=2,
-                                                         UNPARSED_VALUE=3, MISSING_DNP=1)
-    assert all(not r["suggested_lcsc"] and r["value"] in r["verify_note"] for r in rows)
+                                                         UNPARSED_VALUE=2, MISSING_DNP=2)
+    assert all(r["value"] in r["verify_note"] for r in rows)
+    # 斜杠是合法参数分隔符，只有这颗明确标称的电容能给出参考，仍缺装配声明。
+    assert [(r["value"], r["reason_code"]) for r in rows if r["suggested_lcsc"]] == [
+        ("100nF/25V", "MISSING_DNP")]
     assert "G22" in rows[7]["verify_note"]
     extra = scan_basic(b"Designator,Value,Footprint,DNP\nR1,10K,0603,0\nR2,10K,0603,1\nC1,1uF 500V,0603,0")
     assert [r["reason_code"] for r in extra["rows"]] == ["OK", "DNP", "NO_BASIC_MATCH"]
@@ -100,10 +103,22 @@ def test_gate_handoff(tmp_path):
     batch = json.loads((tmp_path/"report.json").read_bytes())["batches"][0]
     assert any(d["candidate_lcsc"] == "C14663" for d in batch["decisions"]["用户候选"])
     assert not batch["recommended_plan"] and not batch["totals"]
-    assert (tmp_path/"optimized_bom.csv").read_bytes() == path.read_bytes()
-    for column in ("候选料号", "Suggested_LCSC", "Applied_LCSC"):
+    original = list(csv.DictReader(StringIO(path.read_text("utf8"))))
+    exported = list(csv.DictReader(StringIO((tmp_path/"optimized_bom.csv").read_text("utf8"))))
+    assert len(exported) == len(original) == 11
+    assert [(r["Designator"], r["LCSC Part #"], r["Value"]) for r in exported] == [
+        (r["Designator"], r["LCSC"], r["Value"]) for r in original]
+    # 真正的坏行仍须完整保留原始清单。
+    bad = path.with_name("bad.csv")
+    bad.write_bytes(path.read_bytes().replace(b"LQFP-48", b"TBD"))
+    fallback = path.parent/"fallback"
+    assert main(["analyze", "--bom", str(bad), "--out", str(fallback)]) == 0
+    assert (fallback/"optimized_bom.csv").read_bytes() == bad.read_bytes()
+    for column in ("候选料号", "Suggested_LCSC"):
         bom = parse_stream(StringIO(f"位号,值,封装,DNP,{column}\nR1,10K,0603,0,C25804"))
         assert bom.candidates == {2: "C25804"}
+    applied = parse_stream(StringIO("位号,值,封装,DNP,Applied_LCSC\nR1,10K,0603,0,C25804"))
+    assert applied.parts[0].source_lcsc == "C25804" and not applied.candidates
 
 
 def test_release_contract():

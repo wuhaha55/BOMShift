@@ -16,7 +16,7 @@ from urllib.request import HTTPRedirectHandler, build_opener
 from .csv_parser import _ALIASES, _flag
 from .xlsx import read_sheet
 from .supply_health import supply_health
-from bomshift.normalize.units import parse_capacitance, parse_resistance, parse_voltage
+from bomshift.normalize.units import parse_capacitance, parse_resistance, parse_voltage, passive_package, parse_specs, spec_tokens
 
 DATA = Path(__file__).parents[1] / "data"
 META = json.loads((DATA / "basic_ref_meta.json").read_text("utf8"))
@@ -32,14 +32,7 @@ EXTRA = {"manufacturer": "manufacturer", "brand": "manufacturer", "品牌": "man
 
 
 def package(text):
-    match = re.fullmatch(r"[RC]?-?(\d{4}|01005)(?:_(\d{4})Metric)?", text.strip(), re.I)
-    if not match:
-        return None
-    metric = {"0201": "0603", "0402": "1005", "0603": "1608", "0805": "2012",
-              "1206": "3216", "1210": "3225", "2010": "5025", "2512": "6332"}
-    if match[2] and metric.get(match[1]) != match[2]:
-        return None
-    return match[1]
+    return passive_package(text) if not text.upper().startswith("L") else None
 
 
 def power(text):
@@ -193,8 +186,9 @@ def candidates(db, row, ref):
     pkg = package(row["package"])
     if not pkg or row["package"].upper().startswith("C" if kind == "R" else "R"):
         raise ValueError(f"封装不明确或不兼容：{row['package']}")
-    text = re.sub(r"(?<=\d)\s+(?=(?:m?W|V|[pnuµμ]?F|[kK]?Ω|%)(?:\s|$))", "", row["value"])
-    value, *options = re.split(r"[\s,，;]+", text)
+    # 自动建议必须先通过分析端的完整规格解析，包括重复参数与精确功率检查。
+    parse_specs(row["value"], "resistor" if kind == "R" else "mlcc_cap")
+    value, *options = spec_tokens(row["value"])
     for key, suffix in (("volts", "V"), ("watts", "W"), ("tol", "%"), ("dielectric", "")):
         field = row[key]
         if field:

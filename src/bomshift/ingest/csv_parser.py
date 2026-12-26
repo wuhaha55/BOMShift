@@ -90,13 +90,17 @@ def _part(row, ref, count, line, variant):
     specs = parse_specs(raw, category, line=line) if category in _PASSIVES else ParsedSpecs(category=category)
     package = normalize_footprint(row["package"], line=line) if row.get("package") else None
     origins = {k: "SOURCE_FILE" if v is not None else "UNKNOWN" for k, v in specs.model_dump().items()}
+    if row.get("applied"):
+        origins["source_lcsc:Applied_LCSC"] = "SOURCE_FILE"
+        if row.get("lcsc") and row["lcsc"].upper() != row["applied"].upper():
+            origins["original_lcsc:" + row["lcsc"]] = "SOURCE_FILE"
     lock = _flag(row["lock"]) if row.get("lock") else False
     if row.get("reason") and not lock:
         raise ValueError("有锁定原因但未声明锁定")
     return NormalizedPart(
         designator=ref, source_line=line, variant_id=variant, ref_group=row.get("group"),
         quantity=int(qty) if qty and count == 1 else 1, raw_value=raw,
-        source_lcsc=row.get("lcsc", "").upper() or None, source_footprint=package,
+        source_lcsc=(row.get("applied") or row.get("lcsc", "")).upper() or None, source_footprint=package,
         dnp=states[0], protected_lock=lock, lock_reason=row.get("reason"),
         parsed_specs=specs, field_provenance=origins,
     )
@@ -139,12 +143,11 @@ def parse_stream(stream) -> ParsedBom:
                         values[key].add(cell.strip())
                 row = {key: next(iter(items)) for key, items in values.items() if len(items) == 1}
                 variant = row.get("variant")
-                candidate = row.get("applied") or row.get("suggested")
-                if row.get("candidate"):
-                    candidates[line] = row["candidate"].upper()
-                elif candidate and candidate.upper() != row.get("lcsc", "").upper():
+                source = (row.get("applied") or row.get("lcsc", "")).upper()
+                candidate = row.get("candidate") or row.get("suggested")
+                if candidate and candidate.upper() != source:
                     candidates[line] = candidate.upper()
-                if row.get("mpn"):
+                if row.get("mpn") and source == row.get("lcsc", "").upper():
                     mpns[line] = row["mpn"]
                 refs = re.split(r"[,;，、；\s]+", row.get("ref", "").upper())
                 for ref in refs:
