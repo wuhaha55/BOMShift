@@ -3,6 +3,9 @@ import csv
 from collections import Counter, defaultdict
 from decimal import Decimal
 from fractions import Fraction
+from email.utils import parsedate_to_datetime
+
+from bomshift.schemas import CatalogPart, CatalogSnapshot, Specs
 from functools import lru_cache
 import hashlib
 from io import BytesIO, StringIO
@@ -97,6 +100,7 @@ class Index:
         reader = csv.DictReader(StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
         if not FIELDS.issubset(reader.fieldnames or []):
             raise ValueError("基础库表头不完整")
+        self.records = {}
         self.codes = {}
         self.models = defaultdict(list)
         self.passives = defaultdict(list)
@@ -114,6 +118,7 @@ class Index:
                         tier="basic" if row["basic"] == "1" else "preferred",
                         datasheet_url=row["datasheet"] if row["datasheet"].startswith("https://") else "",
                         attrs_summary=row["package"])
+            self.records[code] = row
             self.codes[code] = item
             if row["mfr"]:
                 self.models[row["mfr"].casefold()].append(item)
@@ -134,7 +139,15 @@ class Index:
 
 @lru_cache(maxsize=1)
 def _load(path, mtime):
-    return Index(path.read_bytes())
+    raw = path.read_bytes()
+    db = Index(raw)
+    if path != CACHE or hashlib.sha256(raw).hexdigest() == META["sha256"]:
+        db.last_modified = META["last_modified"]
+    else:
+        stamp = path.with_suffix(".meta.json")
+        info = json.loads(stamp.read_bytes()) if stamp.exists() else {}
+        db.last_modified = info.get("last_modified") if info.get("sha256") == hashlib.sha256(raw).hexdigest() else None
+    return db
 
 
 def index():
@@ -153,6 +166,7 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
             not link.path.endswith(".csv") or link.query or link.fragment):
         raise ValueError("仅支持 GitHub Pages 静态 HTTPS CSV")
     with build_opener(StaticOnly).open(url, timeout=30) as response:
+        modified = getattr(response, "headers", {}).get("Last-Modified")
         raw = response.read(16 * 1024 * 1024 + 1)
     digest = hashlib.sha256(raw).hexdigest()
     if len(raw) > 16 * 1024 * 1024 or (sha256 and digest != sha256.lower()):
@@ -169,6 +183,8 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
         if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError("缓存 SHA-256 校验失败")
         path.replace(out)
+        if out == CACHE and modified:
+            out.with_suffix(".meta.json").write_text(json.dumps(dict(sha256=digest, last_modified=modified)), "utf8")
     finally:
         path.unlink(missing_ok=True)
     return dict(path=str(out), count=len(db.codes), sha256=digest)
@@ -277,9 +293,9 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
     keys = [aliases.get(re.sub(r"[\s_]+", "", name.casefold())) for name in header]
     if keys.count("ref") != 1:
         raise ValueError("第 1 行 Designator：需要唯一位号列")
-    if meta is None:
-        meta = META if db is None and not CACHE.exists() else {}
     db = db or index()
+    if meta is None:
+        meta = {"last_modified": getattr(db, "last_modified", None)}
     output = StringIO(newline="")
     writer = csv.writer(output)
 
@@ -390,3 +406,58 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
     return dict(source="BASIC_REF_DB", supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
                 note="自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。"
                      "若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")
+
+
+def mirror_part(code, row):
+    """只读取镜像身份与可解析的结构属性。库存仍仅在 scan.json 展示。"""
+    from .catalog_importer import catalog_specs
+
+    attrs = json.loads(row["attributes"])
+    passive = attributes(row)
+    category = "unknown"
+    if passive and passive[0] == "R" and row.get("subcategory") == "Chip Resistor - Surface Mount":
+        category = "resistor"
+    elif passive and passive[0] == "C" and row.get("subcategory") == "Multilayer Ceramic Capacitors MLCC - SMD/SMT":
+        category = "mlcc_cap"
+    specs, pins = {}, {}
+    if category != "unknown":
+        fields = {"tolerance": "Tolerance"}
+        if category == "resistor":
+            fields.update(value="Resistance", power="Power(Watts)", tempco="Temperature Coefficient",
+                          voltage="Voltage" if attrs.get("Voltage") else "Voltage-Supply(Max)")
+        else:
+            fields.update(value="Capacitance", voltage="Voltage Rating", tempco="Temperature Coefficient")
+        for key, name in fields.items():
+            if isinstance(attrs.get(name), str):
+                try:
+                    parsed = catalog_specs({key: attrs[name]}, category)
+                except ValueError:
+                    continue  # 不支持的范围或单位留空，其余独立字段仍可使用。
+                specs.update(parsed.model_dump(exclude_none=True))
+        temp = re.fullmatch(r"([+-]?\d+)(?:℃|°C)\s*~\s*([+-]?\d+)(?:℃|°C)",
+                            attrs.get("Operating Temperature") or "")
+        if temp and int(temp[1]) < int(temp[2]):
+            specs.update(temp_min_c=int(temp[1]), temp_max_c=int(temp[2]))
+        if row.get("joints") == "2":
+            pins = dict(pin_count=2, pin_map={"1": "PASSIVE", "2": "PASSIVE"},
+                        pin1_mark="NONPOLAR", exposed_pad="NONE", internal_shorts=[])
+    return CatalogPart(lcsc=code, mpn=row["mfr"], manufacturer=row["manufacturer"],
+                       footprint=row["package"] or None, category=category, specs=Specs(**specs),
+                       datasheet_ref=row["datasheet"] or None, param_confidence="BASIC_REF_DB_PENDING_VERIFY", **pins)
+
+
+def scan_catalog(result):
+    db = index()
+    codes = {row[key].upper() for row in result["rows"]
+             for key in ("lcsc", "matched_lcsc", "suggested_lcsc") if row.get(key)}
+    # 用户指定的候选与 Applied 覆盖前的原料号也应可追溯。
+    for row in csv.DictReader(StringIO(result["csv"])):
+        for name, value in row.items():
+            if _ALIASES.get(re.sub(r"[\s_]+", "", name.casefold())) in ("lcsc", "candidate"):
+                codes.add(value.strip().upper())
+    if not db.last_modified:
+        raise ValueError("缓存缺少可信 Last-Modified，请重新同步镜像")
+    parts = [mirror_part(code, db.records[code]) for code in sorted(codes & db.records.keys())
+             if db.records[code]["mfr"] and db.records[code].get("manufacturer")]
+    return CatalogSnapshot(snapshot_id="BASIC_REF_DB", source_type="BASIC_REF_DB", currency="CNY",
+                           captured_at=parsedate_to_datetime(db.last_modified), parts=parts)

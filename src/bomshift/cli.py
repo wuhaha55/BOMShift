@@ -82,6 +82,8 @@ def main(argv=None):
     ui.add_argument("--no-browser", action="store_true", help="仅显示本地地址")
     analyze = sub.add_parser("analyze", help="生成离线报告")
     analyze.add_argument("--bom", type=Path, required=True)
+    analyze.add_argument("--quote", type=Path, help="叠加人民币报价 CSV/XLSX")
+    analyze.add_argument("--captured-at", help="报价采集时间，表中已提供时可省略")
     analyze.add_argument("--snapshot", type=Path)
     analyze.add_argument("--constraints", type=Path)
     analyze.add_argument("--spec", type=Path)
@@ -143,7 +145,8 @@ def main(argv=None):
             print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
             return 0
         if args.command == "scan":
-            from bomshift.ingest.basic_matcher import scan_basic
+            from bomshift.ingest.basic_matcher import scan_basic, scan_catalog
+            from bomshift.ingest.catalog_importer import checklist
             if args.eval_date is not None:
                 try:
                     if date.fromisoformat(args.eval_date).isoformat() != args.eval_date:
@@ -165,8 +168,15 @@ def main(argv=None):
             args.out.mkdir(parents=True, exist_ok=True)
             csv_path = args.out / "scan.csv"
             json_path = args.out / "scan.json"
-            if args.bom.resolve() in (csv_path.resolve(), json_path.resolve()):
+            catalog_path = args.out / "catalog.json"
+            missing_path = args.out / "missing_evidence_checklist.md"
+            if args.bom.resolve() in {p.resolve() for p in (csv_path, json_path, catalog_path, missing_path)}:
                 raise ValueError("请另选输出目录，避免覆盖输入")
+            if catalog_path.exists() and json.loads(catalog_path.read_bytes()).get("source_type") != "BASIC_REF_DB":
+                raise ValueError("目录中已有其他来源 catalog.json，请另选输出目录")
+            catalog = scan_catalog(result)
+            catalog_path.write_text(catalog.model_dump_json(indent=2), encoding="utf8")
+            missing_path.write_text(checklist(catalog) + "\n国际站参考库存仅见 scan.json，不作国内 G14 库存。\n", encoding="utf8")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
             json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             if args.json:
@@ -236,9 +246,30 @@ def main(argv=None):
             # 硬拒绝本身是有效分析结果，只有模型协议或证据校验失败才报错。
             return int(result["status"] == "MODEL_BLOCKED")
         from bomshift.ui.custom import optimized_csv
+        from bomshift.ingest.catalog_importer import checklist
+        if args.quote:
+            from bomshift.ingest.price_provider import FileSnapshotProvider, overlay_prices
+            source = args.quote
+            quote = FileSnapshotProvider(args.quote, args.captured_at).snapshot()
+            project = project.with_catalog(overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock))
+        elif args.captured_at:
+            raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
         target = args.out / "optimized_bom.csv"
         export(data, args.out, split_curves=args.split_curves)
+        if args.quote or project.gates.catalog.source_type == "BASIC_REF_DB":
+            notes = checklist(project.gates.catalog)
+            for batch in data["batches"]:
+                # 混合方案初审可能尚缺收益。仅扣除优化器已用相同位号和料号复核通过的项。
+                approved = {(d["designator"], d["candidate_lcsc"]) for d in batch["evidence"]
+                            if d["verdict"] == "APPROVED_CANDIDATE"}
+                for decisions in batch["decisions"].values():
+                    for decision in decisions:
+                        if (decision["designator"], decision["candidate_lcsc"]) in approved:
+                            continue
+                        if decision["missing_fields"]:
+                            notes += f"\n- {decision['designator']}：{'、'.join(decision['missing_fields'])}\n"
+            (args.out / "missing_evidence_checklist.md").write_text(notes, encoding="utf8")
         with target.open("x", encoding="utf-8", newline="") as stream:
             stream.write(optimized_csv(project, data["batches"][0]["recommended_plan"]))
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",

@@ -49,6 +49,9 @@ _COLUMNS = {
     "pin_count": "引脚数|引脚数量|Pins",
     "pin_map": "引脚图|引脚映射|Pin Mapping",
 }
+for field in ("pad_length_mm", "pad_width_mm", "pad_pitch_mm", "tape_length_mm", "tape_rotation_deg",
+              "temp_min_c", "temp_max_c"):
+    _COLUMNS[field] = field
 _ALIASES = {_key(alias): field for field, text in _COLUMNS.items() for alias in [field, *text.split("|")]}
 _LIBRARIES = {
     "basic": "basic", "basicpart": "basic", "基础": "basic", "基础库": "basic", "基础料": "basic",
@@ -163,7 +166,7 @@ def _extract(fields, key, description, pattern, parse):
     return values.pop() if len(values) == 1 else None
 
 
-def _specs(fields, category):
+def catalog_specs(fields, category):
     text = " ".join(fields.get(k, "") for k in ("description", "规格", "参数"))
     text = re.sub(r"\s*([~～–—−-])\s*", r"\1", text)
     if category in CAPS and "tempco" in fields and re.fullmatch(
@@ -185,6 +188,9 @@ def _specs(fields, category):
     data["dielectric"] = _extract(
         fields, "dielectric", text if category in CAPS else "", r"(?i:X7R|X5R|C0G|NP0|Y5V|Z5U)", str.upper
     ) if not fields.get("dielectric") else fields["dielectric"].upper()
+    for key in ("temp_min_c", "temp_max_c"):
+        if fields.get(key):
+            data[key] = fields[key]
     return Specs(**data)
 
 
@@ -208,11 +214,14 @@ def _part(fields):
         if get("price_tiers") or get("price"):
             raise ValueError("多列阶梯价与其他报价同时有值")
         fields["price_tiers"] = ";".join(f"{qty}+:{fields[qty]}" for qty in breaks)
+    pads = {k: get("pad_" + k) for k in ("length_mm", "width_mm", "pitch_mm")}
     return CatalogPart(
+        pads=pads if any(pads.values()) else None, tape_length_mm=get("tape_length_mm"),
+        tape_rotation_deg=get("tape_rotation_deg"),
         lcsc=get("lcsc", "").upper(), mpn=get("mpn"), manufacturer=get("manufacturer"),
         category=category, footprint=get("footprint"),
         library_tier=_LIBRARIES.get(lib), price_tiers=_prices(get("price_tiers"), get("price")),
-        specs=_specs(fields, category),
+        specs=catalog_specs(fields, category),
         datasheet_ref=get("datasheet_ref"), eol_status=status.upper().replace(" ", "_") if status else None,
         pin_map=_pins(get("pin_map")), param_confidence=confidence,
         **{name: _count(get(name)) for name in ("stock", "moq", "mpq", "reel_qty", "pin_count")})
@@ -304,13 +313,13 @@ def checklist(snapshot):
              "", "PENDING_VERIFY · 仅供补证，未经核验不得用于生产。请按类别核对原厂数据手册和引脚图。", ""]
     for p in snapshot.parts:
         missing = [k for k in ("footprint", "stock", "moq", "mpq", "reel_qty", "library_tier",
-                                "price_tiers", "pin_count", "pin_map", "datasheet_ref", "tape_length_mm")
+                                "price_tiers", "pin_count", "pin_map", "datasheet_ref", "pads", "tape_rotation_deg", "tape_length_mm")
                    if getattr(p, k) is None]
         if p.category == "unknown":
             missing.append("category")
         if p.eol_status in (None, "UNKNOWN"):
             missing.append("eol_status")
-        missing.extend(f"specs.{k}" for k in ("value_base", "voltage_rating_v", "dielectric")
+        missing.extend(f"specs.{k}" for k in ("value_base", "voltage_rating_v", "dielectric", "temp_min_c", "temp_max_c")
                        if getattr(p.specs, k) is None)
         lines.append(f"- [ ] {p.lcsc}  核实适用项 " + "、".join(f"`{k}`" for k in missing))
     return "\n".join(lines) + "\n"

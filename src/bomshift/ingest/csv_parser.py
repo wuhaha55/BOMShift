@@ -15,6 +15,7 @@ from bomshift.schemas import Contract, DecisionEnvelope, NormalizedPart, ParsedS
 class ParsedBom(Contract):
     parts: tuple[NormalizedPart, ...]
     issues: tuple[DecisionEnvelope, ...]
+    site_flags: dict[int, dict[str, bool]] = Field(default_factory=dict, exclude=True)
     candidates: dict[int, str] = Field(default_factory=dict)
     mpns: dict[int, str] = Field(default_factory=dict)
     # 坏行仍是配对组的成员，避免另一半被误放行。
@@ -39,6 +40,9 @@ _COLUMNS = {
     "group": ("refgroup", "配对组", "分组"),
     "variant": ("variantid", "变体", "装配变体"),
 }
+_SITE_FLAGS = ("orientation_verified", "bottom_copper_verified", "high_capacitance")
+for flag in _SITE_FLAGS:
+    _COLUMNS[flag] = (flag.replace("_", ""),)
 _ALIASES = {alias: key for key, names in _COLUMNS.items() for alias in names}
 _PREFIX = {"R": "resistor", "C": "capacitor", "L": "inductor", "F": "fuse",
            "U": "ic", "D": "diode", "TVS": "tvs"}
@@ -119,7 +123,7 @@ def parse_csv(path: str | Path, *, encoding: str = "utf-8-sig") -> ParsedBom:
 
 def parse_stream(stream) -> ParsedBom:
     parts, issues, groups = [], [], []
-    candidates, mpns = {}, {}
+    candidates, mpns, site_flags = {}, {}, {}
     seen = defaultdict(list)
     with stream:
         reader = csv.reader(stream, strict=True)
@@ -143,6 +147,8 @@ def parse_stream(stream) -> ParsedBom:
                         values[key].add(cell.strip())
                 row = {key: next(iter(items)) for key, items in values.items() if len(items) == 1}
                 variant = row.get("variant")
+                if any(key in row for key in _SITE_FLAGS):
+                    site_flags[line] = {key: _flag(row[key]) for key in _SITE_FLAGS if key in row}
                 source = (row.get("applied") or row.get("lcsc", "")).upper()
                 candidate = row.get("candidate") or row.get("suggested")
                 if candidate and candidate.upper() != source:
@@ -177,4 +183,4 @@ def parse_stream(stream) -> ParsedBom:
     valid = [p for p in parts if len(seen[p.variant_id, p.designator]) == 1]
     if not valid and not issues:
         issues.append(_issue(1, None, "G21", "无 BOM 记录", "row"))
-    return ParsedBom(parts=valid, issues=issues, group_members=groups, candidates=candidates, mpns=mpns)
+    return ParsedBom(site_flags=site_flags, parts=valid, issues=issues, group_members=groups, candidates=candidates, mpns=mpns)

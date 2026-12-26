@@ -39,19 +39,26 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
         if (old.mpn != row.mpn or old.manufacturer != row.manufacturer
                 or row.category not in ("unknown", old.category)):
             raise ValueError(f"{row.lcsc} 型号、品牌或类别与工程快照不符")
+        evidence = {}
         for key in ("footprint", "pin_map", "pin_count", "eol_status", "pads", "default_mux",
-                    "exposed_pad", "internal_shorts", "pin1_mark", "tape_rotation_deg"):
-            if getattr(row, key) is not None and getattr(row, key) != getattr(old, key):
+                    "exposed_pad", "internal_shorts", "pin1_mark", "tape_rotation_deg", "tape_length_mm"):
+            value = getattr(row, key)
+            if value is None:
+                continue
+            if getattr(old, key) is not None and value != getattr(old, key):
                 raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
+            evidence[key] = value
+        specs = old.specs.model_dump()
         for key, value in row.specs.model_dump(exclude_none=True).items():
-            if value != getattr(old.specs, key):
+            if specs[key] is not None and value != specs[key]:
                 raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
+            specs[key] = value
         fields = ("library_tier", "reel_qty", "price_tiers")
         updates = {k: getattr(row, k) for k in fields if getattr(row, k) is not None}
-        updates.update(moq=row.moq, mpq=row.mpq, stock=row.stock)
+        updates.update(evidence, specs=specs, moq=row.moq, mpq=row.mpq, stock=row.stock)
         if not row.price_tiers:
             raise ValueError(f"{row.lcsc} 缺少价格")
-        parts[row.lcsc] = old.model_copy(update=updates)
+        parts[row.lcsc] = type(old).model_validate(old.model_dump() | updates)
     # 部分更新不延长其余工程证据的有效期，也不将演示数据升级为实价。
     source = SourceType.DEMO_SYNTHETIC if base.source_type == SourceType.DEMO_SYNTHETIC else quote.source_type
     return CatalogSnapshot(snapshot_id=f"{base.snapshot_id}+{quote.snapshot_id}", source_type=source,

@@ -62,6 +62,7 @@ class FieldProvenance(StrEnum):
 
 
 class SourceType(StrEnum):
+    BASIC_REF_DB = "BASIC_REF_DB"
     OFFICIAL_API = "OFFICIAL_API"
     USER_EXPORT_CSV = "USER_EXPORT_CSV"
     USER_EXPORT_XLSX = "USER_EXPORT_XLSX"

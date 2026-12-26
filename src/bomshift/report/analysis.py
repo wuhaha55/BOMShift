@@ -86,6 +86,8 @@ class Project:
         inline = scan_boards is not None and not spec and not paths["plans"].exists()
         if inline:
             paths.pop("plans")
+            if not snapshot and (root / "catalog.json").is_file():
+                paths["catalog"] = root / "catalog.json"
             for key, supplied in (("catalog", snapshot), ("constraints", constraints)):
                 if not supplied and not paths[key].exists():
                     paths.pop(key)
@@ -94,6 +96,10 @@ class Project:
         self.bom = parse_csv(paths["bom"])
         self.cfg = (Constraints.model_validate_json(paths["constraints"].read_bytes())
                     if "constraints" in paths else Constraints(boards=scan_boards, eval_clock=datetime.now(timezone.utc)))
+        if inline and "constraints" not in paths:
+            sites = {p.designator: self.bom.site_flags[p.source_line] for p in self.bom.parts
+                     if p.source_line in self.bom.site_flags and p.variant_id == self.cfg.variant_id}
+            self.cfg = Constraints.model_validate(self.cfg.model_dump() | {"sites": sites})
         if inline:
             changes = {p.designator: self.bom.candidates[p.source_line] for p in self.bom.parts
                        if p.source_line in self.bom.candidates and p.variant_id == self.cfg.variant_id}
