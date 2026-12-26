@@ -12,12 +12,10 @@ import sys
 from tempfile import TemporaryDirectory
 import wave
 
-import imageio_ffmpeg
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FPS = 24
-FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 TOPIC = "#嘉立创EDA AI生态热身赛"
 
 
@@ -25,6 +23,8 @@ def cues():
     script = (ROOT / "docs/demo_script.md").read_text("utf8")
     items = [(int(m) * 60 + int(s), text) for m, s, text in re.findall(
         r"^\| (\d\d):(\d\d) \| [^|]+ \| ([^|]+) \|$", script, re.M)]
+    if len(set(text for _, text in items)) != len(items) or any(a[0] >= b[0] for a, b in zip(items, items[1:])):
+        raise ValueError("字幕重复或时间轴未递增")
     if TOPIC not in script or not items or items[0][0] != 0 or items[-1][0] >= 180:
         raise ValueError("分镜或话题缺失")
     return items
@@ -32,6 +32,7 @@ def cues():
 
 # Keep the screen copy numeric. Spell out decimals and designators for SAPI.
 PRONOUNCE = {
+    "143.80": "一百四十三块八毛", "63.82": "六十三块八毛二", "1626": "一千六百二十六",
     "60.43": "六十块四毛三", "2.25": "两块二毛五", "1.82": "一块八毛二",
     "8.47": "八块四毛七", "G10": "基十", "G16": "基十六", "U1": "优一", "R99": "阿尔九十九",
     "581": "五百八十一", "440": "四百四十", "36": "三十六", "10 千欧": "十千欧",
@@ -87,7 +88,8 @@ def narrate(folder, lines, clips=None):
         wav.writeframes(track)
 
 # Time codes here are for the film. The interactive deck keeps its own chapter times.
-SCENES = {0: 0, 10: 1, 75: 7, 94: 10, 108: 11, 120: 12, 140: 13, 160: 14}
+SCENES = {0: 0, 165: 14}
+PARTS = [(0, 10), (10, 165), (165, 180)]
 DECK = """([scene,t,age,subtitle])=>{
  show(slides[scene].at);
  const section=document.querySelector('section'),caption=document.querySelector('.caption');
@@ -121,22 +123,22 @@ OVERLAY = """([x,y,down,text,t])=>{
   layer.id='record-overlay';
   layer.popover='manual';
   layer.style.cssText='pointer-events:none;position:fixed;inset:0;width:100%;height:100%;margin:0;padding:0;background:none;border:0;overflow:hidden';
-  layer.innerHTML='<div style="position:absolute;bottom:0;left:0;right:0;height:64px;background:#0B1220;color:#F1F5F9;display:flex;align-items:center;padding:0 52px;gap:20px;font:500 19px var(--sans)"><span style="height:24px;border-left:3px solid #3B82F6"></span><span></span><time style="margin-left:auto;font:15px var(--mono)"></time><i style="position:absolute;bottom:0;left:0;height:3px;background:#3B82F6"></i></div><svg style="position:absolute;filter:drop-shadow(0 2px 3px #0B12204D)" width="64" height="64"><circle cx="30" cy="30" r="22" fill="#2563eb26" stroke="#2563eb80"/><path d="M30 30l2 26 6-7 6 10 5-3-6-10 10-1z" fill="#0F172A" stroke="white" stroke-width="2"/></svg>';
+  layer.innerHTML='<div style="position:absolute;bottom:0;left:0;right:0;height:64px;background:#0B1220;color:#F1F5F9;display:flex;align-items:center;padding:0 52px;gap:20px;font:500 19px var(--sans)"><span style="height:24px;border-left:3px solid #3B82F6"></span><span></span><time style="margin-left:auto;font:15px var(--mono)"></time><i style="position:absolute;bottom:0;left:0;height:3px;background:#3B82F6"></i></div><svg style="position:absolute;filter:drop-shadow(0 2px 3px #0B12204D)" width="64" height="64"><circle cx="37" cy="36" r="9" fill="none" stroke="#2563EB" stroke-width="1.6"/></svg>';
   document.body.append(layer);
  }
- const modal=Boolean(document.querySelector('dialog[open]'));
+ const modal=document.querySelector('dialog[open]')?.id||'';
  if(modal!==layer.modal){
   if(layer.matches(':popover-open'))layer.hidePopover();
   layer.showPopover();layer.modal=modal;
  }
  const svg=layer.querySelector('svg');
  svg.style.left=x-30+'px';svg.style.top=y-30+'px';
- layer.querySelector('circle').setAttribute('r',down?16:22);
- layer.querySelector('circle').setAttribute('fill',down?'#2563eb66':'#2563eb22');
+ layer.querySelector('circle').setAttribute('r',down?6:9);
+
  layer.querySelector('span+span').textContent=text;
  layer.querySelector('time').textContent='0'+Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')+' / 03:00';
  layer.querySelector('i').style.width=t/1.8+'%';
- if(document.querySelector('#error').textContent.includes('不可用'))throw Error('workbench');
+ if(document.querySelector('#results').hidden)throw Error('workbench');
 }"""
 
 
@@ -165,21 +167,28 @@ class Operator:
         self.last = None
         self.scroll = 0
         self.down = False
+        case = ROOT / "examples/case1_passives_reversal"
+        quote = dict(name="demo-quote.csv", mimeType="text/csv", buffer=(
+            b"LCSC,MPN,Brand,Price,MOQ,MPQ,Stock,source_type,captured_at\n"
+            b"C95001,DEMO-001,DemoSemi,1.00,10,10,50000,DEMO_SYNTHETIC,2026-12-22T10:00:00+08:00\n"))
+        self.files = {"#customBom": case / "bom.csv", "#customQuote": quote, "#quoteFile": quote,
+                      "#catalog": case / "catalog_demo_v1.json", "#constraints": case / "constraints.json",
+                      "#analysis": case / "analysis.json"}
         self.actions = {
-            20: ("#slider", 0), 21: ("drag", 50), 25: ("drag", 500),
-            30: ("drag", 581), 35: ("drag", 1000), 38: ("#metrics>div:nth-child(3)", 0),
-            40: ('[data-case="case3"]', 1), 42: ("#g10", 1), 46: ("#g10", 1),
-            51: ('[data-end="5000"]', 1), 53: (".crossing:nth-last-of-type(2)", 0),
-            56: ("#eligibility", 0), 57: ('[data-n="5"]', 1), 59: ("#traps", 1), 61: ("scroll", ".audit"),
-            63: ("#gates tr:nth-child(3)", 0), 65: ("scroll", "top"),
-            66: ('[data-dialog="import"]', 1), 68: ("#quoteFile", 2),
-            69: ("#convert", 1), 71: ("#importStatus", 0), 73: ("#getList", 0),
-            82: ('[data-case="field"]', 1), 84: ("#verdicts", 0),
-            86: ("#gates tr:nth-child(2)", 0), 88: ("#error", 0), 91: ("#csv", 0),
+            10: (".start", 0), 13: ("#stepQty", 1), 17: ("#slider", 0),
+            19: ("drag", 50), 25: ("drag", 500), 31: ("drag", 581), 38: ("drag", 1000),
+            44: ('[data-case="case3"]', 1), 48: ("#g10", 1), 52: ('[data-end="5000"]', 1),
+            57: ("#g10", 1), 62: ("#plot", 0), 66: ('[data-n="5"]', 1),
+            69: ("#stepBom", 1), 73: ("#customBom", 2), 77: ("#customQuote", 2),
+            81: ("#custom summary", 1), 84: ("#catalog", 2), 87: ("#constraints", 2),
+            90: ("#analysis", 2), 94: ("#runCustom", 1), 99: ("#board", 1),
+            103: ("#joints", 3), 108: ("#metrics", 0), 113: ("#mix", 0),
+            118: ("#stepAudit", 1), 121: ("#gates tr:first-child", 0), 124: ("scroll", "top"),
+            127: ("#board", 1), 130: ('[data-case="case2"]', 1), 134: ("scroll", ".audit"),
+            137: ("#gates tr:nth-child(3)", 0), 141: ("scroll", "top"),
+            144: ('[data-dialog="import"]', 1), 148: ("#quoteFile", 2), 152: ("#convert", 1),
+            156: ("#useQuote", 1), 160: ("#customQuote", 0),
         }
-        if start == 66:
-            page.locator('[data-case="case2"]').click()
-            wait(page)
 
     def frame(self, t, caption):
         p = self.page
@@ -198,6 +207,8 @@ class Operator:
                 p.mouse.down()
                 self.down = True
             else:
+                if p.locator("dialog[open]").count():
+                    p.locator(sel).first.scroll_into_view_if_needed()
                 self.target = point(p, sel, .034 if sel == "#slider" else .5)
         speed = 1.8 if sel == "drag" else .75
         u = ease(dt / speed)
@@ -225,21 +236,24 @@ class Operator:
                     p.mouse.click(*self.xy)
                     if sel == "#convert":
                         p.locator("#getList:enabled").wait_for()
-                    elif start == 66:
-                        p.locator("#import[open]").wait_for()
-                    else:
-                        wait(p)
+                    elif sel == "#runCustom":
+                        p.locator("#custom").wait_for(state="hidden")
+                    elif sel == "#stepAudit":
+                        expect(p.locator("#gates tr").first).to_be_in_viewport()
+                    wait(p)
                 elif value == 2:
-                    p.locator(sel).set_input_files(ROOT / "examples/real_import_demo/quotes.csv")
+                    p.locator(sel).set_input_files(self.files[sel])
+                elif value == 3:
+                    p.locator(sel).fill("24")
+                    wait(p)
                 self.done = True
-                if start in (40, 42, 46, 51, 59, 82):
-                    ok = {40: "s.case==='case3'", 42: "!s.g10", 46: "s.g10", 51: "end===5000",
-                          59: "s.case==='case2' && s.boards===5 && document.querySelectorAll('#gates .stop').length===4",
-                          82: "s.case==='field' && document.querySelector('#csv').disabled"}
-                    if not p.evaluate(ok[start]):
-                        raise ValueError(f"操作未生效 {start}")
-        if self.down:
-            wait(p)
+                checks = {48: "!s.g10", 57: "s.g10", 69: "document.querySelector('#custom').open",
+                          94: "s.case==='custom' && s.boards===5",
+                          103: "['143.80','63.82'].every(v=>document.querySelector('#mix').innerText.includes(v))",
+                          130: "document.querySelectorAll('#gates .stop').length===4",
+                          156: "document.querySelector('#custom').open && document.querySelector('#customQuote').files[0]===document.querySelector('#quoteFile').files[0]"}
+                if start in checks and not p.evaluate(checks[start]):
+                    raise ValueError(f"操作未生效 {start}: {p.locator('#error').inner_text()}")
         p.evaluate(OVERLAY, [*self.xy, self.down or (value == 1 and .75 <= dt < 1), caption, t])
 
 @contextmanager
@@ -256,8 +270,7 @@ def service(python):
 
 
 def render(args, folder, lines, url, start, end):
-    ui = start in (20, 66, 82)
-    live = start == 66
+    ui = live = start == 10
     target = folder / f"part-{start}.mp4"
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=str(args.browser), headless=True,
@@ -277,6 +290,18 @@ def render(args, folder, lines, url, start, end):
             operator = Operator(page, start)
         else:
             page.evaluate("document.body.classList.add('record')")
+        if args.dry_run:
+            for second in range(start, end):
+                caption = next(text for at, text in reversed(lines) if at <= second)
+                if ui:
+                    operator.frame(second, caption)
+                else:
+                    page.evaluate(DECK, [SCENES[start], second, second-start, caption])
+                if errors:
+                    raise RuntimeError(errors)
+            print("dry-run", start, end, "PASS")
+            browser.close()
+            return
         session = page.context.new_cdp_session(page)
         command = [FFMPEG, "-v", "error", "-n", "-f", "image2pipe", "-framerate", str(FPS), "-vcodec", "mjpeg",
                    "-i", "-", "-vf", "scale=in_range=full:out_range=tv,format=yuv420p", "-c:v", "libx264", "-threads", "3",
@@ -313,15 +338,22 @@ def render(args, folder, lines, url, start, end):
 
 
 def record(args):
+    lines = cues()
+    if args.dry_run:
+        with service(args.python) as url:
+            for start, end in PARTS:
+                render(args, args.page.parent, lines, url, start, end)
+        return
     if args.out.exists():
         raise FileExistsError(args.out)
-    lines = cues()
-    parts = [(20, 66), (0, 20), (66, 75), (75, 82), (82, 94), (94, 120), (120, 140), (140, 160), (160, 180)]
+    global FFMPEG
+    import imageio_ffmpeg
+    FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
     with TemporaryDirectory(prefix="bomshift-film-") as tmp, service(args.python) as url:
         folder = Path(tmp)
         narrate(folder, lines, args.clips)
         with ThreadPoolExecutor(max_workers=3) as pool:
-            tasks = {a: pool.submit(render, args, folder, lines, url, a, b) for a, b in parts}
+            tasks = {a: pool.submit(render, args, folder, lines, url, a, b) for a, b in PARTS}
             files = [tasks[a].result() for a in sorted(tasks)]
         (folder / "clips.txt").write_text("".join(f"file '{f.name}'\n" for f in files), "utf8")
         subprocess.run([FFMPEG, "-v", "error", "-n", "-f", "concat", "-i", "clips.txt",
@@ -335,6 +367,7 @@ def record(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--prepare-voice", type=Path, help="仅导出 Windows 中文语音分句表")
+    parser.add_argument("--dry-run", action="store_true", help="用 Edge 逐秒走查，不合成音视频")
     parser.add_argument("--page", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--browser", type=Path)
@@ -344,7 +377,7 @@ if __name__ == "__main__":
     if options.prepare_voice:
         options.prepare_voice.mkdir(parents=True, exist_ok=False)
         voice_plan(options.prepare_voice, cues())
-    elif options.page and options.browser and options.out:
+    elif options.page and options.browser and (options.out or options.dry_run):
         record(options)
     else:
         parser.error("录制需要 --page、--browser 和 --out")

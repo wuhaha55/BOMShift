@@ -15,7 +15,7 @@ import sys
 import time
 
 from bomshift.agent.orchestrator import (
-    EXPLAIN, ROUTE, Call, Decision, LocalModel, Reply, context, finish, parse,
+    EXPLAIN, ROUTE, Call, Decision, LocalModel, OpenAICompatModel, Reply, context, finish, parse,
     request_context, response_schema,
 )
 from bomshift.agent.tools import Query, fingerprint, invoke, verify_amounts
@@ -161,6 +161,11 @@ def server(executable, weights, model, log):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--provider", choices=("local", "openai"), default="local")
+    parser.add_argument("--base-url")
+    parser.add_argument("--api-key-env", default="OPENAI_API_KEY")
+    parser.add_argument("--model")
+    parser.add_argument("--allow-lan-http", action="store_true")
     parser.add_argument("--server", type=Path)
     parser.add_argument("--weights", type=Path)
     parser.add_argument("--out", type=Path)
@@ -170,6 +175,22 @@ def main():
     data = controls()
     if args.replay:
         print(table(replay_all(args.replay, data)))
+        return
+    if args.provider == "openai":
+        if not (args.base_url and args.model and args.out):
+            parser.error("兼容服务需要 --base-url、--model 和 --out")
+        dest = args.out if args.out.suffix.lower() == ".json" else args.out / "openai.json"
+        if dest.exists() or (HERE / "records").resolve() in dest.resolve().parents:
+            parser.error("请指定归档目录以外的新结果文件")
+        backend = OpenAICompatModel(args.model, args.base_url, args.api_key_env,
+                                    allow_lan_http=args.allow_lan_http)
+        model = dict(id=args.model, name=args.model, vendor="OpenAI-compatible")
+        result = run_one(model, backend, data)
+        result.update(engine="openai", utc=datetime.now(timezone.utc).isoformat())
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("x", encoding="utf-8") as stream:
+            json.dump(result, stream, ensure_ascii=False, indent=2)
+        print(table([result]).splitlines()[-1])
         return
     if not (args.server and args.weights and args.out):
         parser.error("实测须指定 --server、--weights 和新的 --out 目录")

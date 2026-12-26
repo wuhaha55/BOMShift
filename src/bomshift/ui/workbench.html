@@ -7,6 +7,7 @@
 :root.dark{color-scheme:dark;--canvas:#0B1220;--card:#121D2E;--ink:#F1F5F9;--secondary:#CBD5E1;--muted:#A4B4C9;
  --revision:#FF9966;--head:#192639;--rail:#26364B;--rule:#203047;--border:#2A3B53;--blue:#78ACFF;--hover:#93C5FD;--wash:#1B3153;
  --ok:#34D399;--ok-bg:#11342F;--warn:#FBBF24;--warn-bg:#392A16;--bad:#FCA5A5;--bad-bg:#422027}
+.dark .demo{color:#BFDBFE;background:#1B3153;border-color:#4775AC}
 .dark .badge.check{color:var(--warn)}
 body{font-size:14px}
 main,.bar,.tabs{margin:auto;max-width:1440px;padding:0 clamp(20px,3.7vw,56px)}
@@ -81,10 +82,12 @@ input{height:34px;padding:0 9px}
 #ranges>span:not(.sub){padding:4px 9px;background:var(--head);border-radius:5px;overflow-wrap:anywhere}
 #ranges .sub{flex-basis:100%}
 .start{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;background:var(--wash);padding:9px 14px;margin-top:14px;border-radius:8px;color:var(--secondary);font-size:13px}
+.start>button{border:0;background:transparent;padding:0 4px;color:var(--secondary)}
+.start>button:hover{background:var(--card);color:var(--blue)}
 .start b{color:var(--blue)}
 .start button{height:29px;font-size:12px}
 .start .templates{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
-@media(max-width:700px){.start .templates{margin-left:0}.start span{flex-basis:100%}}
+@media(max-width:700px){.start .templates{margin-left:0}.start>button{flex-basis:100%;justify-content:flex-start}}
 .mix-row{display:grid;grid-template-columns:96px minmax(0,1fr) 112px;align-items:center;gap:4px 12px;margin-top:15px;font-size:13px}
 .track{display:block;width:100%;height:18px;border-radius:4px;background:var(--rail)}
 .mix-row output{text-align:right;font-weight:600;font-size:15px}
@@ -153,6 +156,17 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  th,td{padding:9px 10px}.scroll table{min-width:580px}
 }
 @media(max-width:540px){
+ .tabs{display:flex;overflow-x:auto;scroll-behavior:smooth;gap:16px;scrollbar-width:thin}
+ .tabs button{flex:none;white-space:nowrap}
+ .mix-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}
+ .mix-row output{grid-area:1/2}
+ .mix-row .track,.mix-row small{grid-column:1/-1}
+ .mix-row .track{height:13px}
+ .metrics{padding:12px 0;row-gap:10px}
+ .metrics>div{padding:0 10px;overflow-wrap:anywhere}
+ .metrics h3,.metrics small{font-size:12px}
+ .metrics output{font-size:clamp(17px,5vw,22px);margin-top:2px}
+ #onlineImport .actions{flex-wrap:wrap;gap:5px}
  .settings>div:first-of-type,.settings>div:nth-of-type(2){grid-column:1/-1}
  .settings>div:nth-of-type(2) h3{display:none}#modes{margin:0}
  #slider{margin:15px 0}.group button{padding:0 8px}.settings{gap:10px}
@@ -179,7 +193,7 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  <button id="customTab" data-dialog="custom" hidden>我的 BOM</button>
 </div></nav>
 <main>
- <div class="start"><b>3 步上手</b><span>① 选样本或导入 BOM</span><span>② 调批量，比较整单成本</span><span>③ 查门禁，导出清单</span>
+ <div class="start"><b>3 步上手</b><button id="stepBom">① 选样本或导入 BOM</button><button id="stepQty">② 调批量，比较整单成本</button><button id="stepAudit">③ 查门禁，导出清单</button>
   <div class="templates"><button data-template="bom.csv">下载示例 BOM</button><button data-template="quotes_template.csv">下载报价模板</button></div>
  </div>
  <div class="heading">
@@ -262,6 +276,7 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
   <input id="stamp" aria-label="采集时间" placeholder="采集时间，如 2026-12-22T10:00:00+08:00">
   <div class="actions"><button class="primary" id="convert">转换快照</button><button id="getCatalog" disabled>快照 JSON</button><button id="getList" disabled>补证清单</button></div>
   <p id="importStatus" role="status"></p>
+  <button id="useQuote" class="primary" hidden>用于我的 BOM 分析</button>
  </div>
  <p id="offlineImport">双击版仅提供命令向导。运行 <code>bomshift ui</code> 后可在本地网页转换文件。</p>
  <h3>在源码目录试跑演示报价</h3>
@@ -624,6 +639,15 @@ function openDialog(id){
  if(target instanceof HTMLDialogElement&&!target.open)target.showModal();
 }
 all('[data-dialog]').forEach(b=>b.onclick=()=>openDialog(b.dataset.dialog));
+$('#stepBom').onclick=()=>openDialog(online?'custom':'bom');
+$('#stepQty').onclick=()=>{$('#qty').focus();$('#qty').select()};
+$('#stepAudit').onclick=()=>($('#gates').rows.length?$('.audit'):$('#csv')).scrollIntoView({behavior:'smooth',block:'start'});
+$('#useQuote').onclick=()=>{
+ $('#customQuote').files=$('#quoteFile').files;
+ $('#customStamp').value=$('#stamp').value.trim();
+ $('#import').close();
+ openDialog('custom');
+};
 $('#customTab').onclick=()=>customFiles?choose('custom'):openDialog('custom');
 all('[data-template]').forEach(b=>b.onclick=()=>download(b.dataset.template,'\ufeff'+config.templates[b.dataset.template],'text/csv'));
 all('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
@@ -654,6 +678,7 @@ $('#offlineImport').hidden=online;
 let converted;
 function clearQuote(){
  converted=null;
+ $('#useQuote').hidden=true;
  $('#getCatalog').disabled=$('#getList').disabled=true;
  $('#importStatus').textContent='';
 }
@@ -671,6 +696,7 @@ $('#convert').onclick=async()=>{
   if(stamp)headers['X-Captured-At']=stamp;
   converted=await post('/api/import',file,headers);
   status.textContent=converted.catalog.source_type+' · '+converted.catalog.parts.length+' 个料号，均待核验。';
+  $('#useQuote').hidden=false;
   $('#getCatalog').disabled=$('#getList').disabled=false;
  }catch(err){status.textContent=err.message}
  finally{$('#convert').disabled=$('#quoteFile').disabled=$('#stamp').disabled=false}

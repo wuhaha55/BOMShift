@@ -230,3 +230,20 @@ def test_custom_csv_formula_escape(ui):
     exported = ui_request(ui, "/api/custom-analyze", args)[1]["result"]["optimized_csv"]
     row, = csv.DictReader(StringIO(exported))
     assert row["Value"] == "'=1+1" and row["Lock_Reason"] == "'@memo"
+
+
+def test_compat_benchmark_cli(tmp_path, monkeypatch, capsys):
+    from evals.llm_bench import run
+    out = tmp_path / "result.json"
+    model = Mock(return_value="{}")
+    factory = Mock(return_value=model)
+    monkeypatch.setattr(run, "OpenAICompatModel", factory)
+    url = "http://192.168.1.22:11434/v1"
+    monkeypatch.setattr("sys.argv", ["run.py", "--provider", "openai", "--base-url", url,
+                                     "--api-key-env", "TEST_KEY", "--model", "mock", "--allow-lan-http",
+                                     "--out", str(out)])
+    run.main()
+    factory.assert_called_once_with("mock", url, "TEST_KEY", allow_lan_http=True)
+    result = json.loads(out.read_bytes())
+    assert len(result["rows"]) == 10 and model.call_count == 20
+    assert capsys.readouterr().out.strip() == run.table([result]).splitlines()[-1]
