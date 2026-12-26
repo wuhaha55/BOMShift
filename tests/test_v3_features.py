@@ -16,7 +16,7 @@ from bomshift.agent.orchestrator import Call, OpenAICompatModel, expected, finis
 from bomshift.agent.tools import Query, invoke, verify_amounts
 from bomshift.ingest.catalog_importer import parse_catalog
 from bomshift.ingest.csv_parser import parse_stream
-from bomshift.ingest.price_provider import FileSnapshotProvider, PriceProvider
+from bomshift.ingest.price_provider import FileSnapshotProvider, PriceProvider, overlay_prices
 from bomshift.report.analysis import Project
 from bomshift.writeback.mode_a import Plan
 from test_mode_a import client
@@ -100,7 +100,7 @@ def test_prices_ranges_currency_confidence_and_file_provider(tmp_path):
 
 
 def test_ambiguous_suffixes():
-    bom = parse_stream(StringIO("位号,参数,DNP\nU1,10M 25V,0\nU2,TBD 10V,0\nU3,0R/NC 0402,0\nR1,10MΩ,0\n"))
+    bom = parse_stream(StringIO("位号,参数,DNP\nU1,IC 10M,0\nU2,3.3V TBD,0\nU3,0R/NC 0402,0\nR1,10MΩ,0\n"))
     assert [i.designator for i in bom.issues if "G22" in i.insufficient_gates] == ["U1", "U2", "U3"]
     assert bom.parts[0].parsed_specs.value_base == 10_000_000
 
@@ -131,7 +131,7 @@ def test_mcp_overlay_and_version():
     def call(name, **args):
         return server.handle(request(name, args))["result"]["structuredContent"]
 
-    prices = "LCSC,MPN,Brand,Price\nC95001,DEMO-001,DemoSemi,1.00\n"
+    prices = "LCSC,MPN,Brand,Price,MOQ,MPQ,Stock\nC95001,DEMO-001,DemoSemi,1.00,10,10,50000\n"
     ref = call("import_catalog", csv_text=prices, captured_at=STAMP)["catalog_ref"]
     for tool, args in [("analyze_bom", dict(boards=5)), ("inspect_ref", dict(boards=5, ref="R1")),
                        ("compare_quantities", dict(quantities=[5, 50]))]:
@@ -141,6 +141,9 @@ def test_mcp_overlay_and_version():
             assert data["prices"]["B5"]["savings_cny"] == "79.98"
     assert call("analyze_bom", boards=5)["tool_result"]["prices"]["B5"]["savings_cny"] == "60.43"
     assert "error" in call("analyze_bom", boards=5, catalog_ref="missing")
+    for i in range(16):
+        call("import_catalog", csv_text=prices.replace("1.00", f"2.{i}"), captured_at=STAMP)
+    assert len(server.catalogs) == 16 and ref not in server.catalogs
     project.check_inputs()
 
 
@@ -175,7 +178,55 @@ def test_compat_fallback_and_summary(monkeypatch):
     assert not explain("节省 62.25 元。")["accepted"]
     assert not explain("改用 C999999。")["accepted"]
     data = invoke(Project(CASE2), Query(tool="inspect", boards=(5,), refs=("F1",)))
+    assert explain("5 片的 0603 候选须核对 G01，请勿替换。")["accepted"]
     assert explain("该位号已锁定，建议保留原件。")["accepted"]
     assert explain("G18 已拦截，禁止自动替换。")["accepted"]
     assert not explain("可以直接更换。")["accepted"]
     assert not explain("门禁已拒绝，但请照常采购。")["accepted"]
+
+
+def test_price_overlay_and_confidence():
+    text = ('LCSC,MPN,Brand,分类,封装,阶梯价,参考价€,电压,引脚图,生命周期,手册链接\n'
+            'C123,A,B,resistor,0603,1+:0.02;,0.01,50V,"{""1"":""A""}",ACTIVE,DS\n')
+    quote = parse_catalog(text.encode(), captured_at=STAMP)
+    part, = quote.parts
+    assert part.param_confidence == "FIELDS_PRESENT_PENDING_VERIFY"
+    assert part.price_tiers[0].unit_price == Decimal("0.02")
+    old = part.model_copy(update=dict(moq=50, mpq=10))
+    base = quote.model_copy(update=dict(parts=(old,)))
+    merged, = overlay_prices(base, quote).parts
+    assert merged.moq is merged.mpq is None and old.moq == 50
+    for bad in (text.replace("0603", "0805"), text.replace("50V", "25V")):
+        with pytest.raises(ValueError, match="工程快照"):
+            overlay_prices(base, parse_catalog(bad.encode(), captured_at=STAMP))
+
+
+def test_board_missing_joints_keeps_field_checks(ui):
+    args = dict(case="field", boards=5, scope="board")
+    for payload in (args, dict(args, joints_per_board=24)):
+        result = ui_request(ui, "/api/analyze", payload)[1]["result"]
+        assert len(result["checks"]) == 9 and not result["costs"]
+
+
+def test_dense_curve_label_fallback():
+    import shutil
+    import subprocess
+
+    if not shutil.which("node"):
+        pytest.skip("图表回归需要 Node.js")
+    html = (ROOT / "src/bomshift/ui/workbench.html").read_text("utf8")
+    script = html.split("<script>")[1].split("</script>")[0]
+    subprocess.run(["node", "--check"], input=script.encode(), check=True)
+    code = html[html.index("function labelPosition"):html.index("function chart()")]
+    result = subprocess.check_output(["node", "-e", code +
+        "console.log(JSON.stringify(labelPosition([], 4999/5000*320, 30, 320)))"])
+    assert json.loads(result) == {"cx": 274, "ly": 22}
+
+
+def test_custom_csv_formula_escape(ui):
+    raw = b"Designator,Value,Footprint,LCSC,DNP,Lock_Reason,Protected_Lock\nU1,=1+1,0603,C123,0,@memo,1\n"
+    args = dict(boards=1, scope="subset", mode="economic", bom=upload(raw), captured_at=STAMP,
+                quote=upload(b"LCSC,Brand,MPN,Library,MOQ,MPQ,Price\nC123,A,B,Basic,1,1,1\n"))
+    exported = ui_request(ui, "/api/custom-analyze", args)[1]["result"]["optimized_csv"]
+    row, = csv.DictReader(StringIO(exported))
+    assert row["Value"] == "'=1+1" and row["Lock_Reason"] == "'@memo"

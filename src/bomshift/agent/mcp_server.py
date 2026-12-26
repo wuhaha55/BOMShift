@@ -8,10 +8,12 @@ from pydantic import Field
 from bomshift import __version__
 from bomshift.agent.orchestrator import _unique
 from bomshift.agent.tools import Query, invoke, render
+from bomshift.ingest.price_provider import overlay_prices
 from bomshift.ingest.catalog_importer import checklist, parse_catalog
 from bomshift.schemas import Contract, PositiveCount
 
 _VERSION = "2025-11-25"
+MAX_CACHED_CATALOGS = 16
 _LIMIT = 1024 * 1024
 Quantity = Annotated[PositiveCount, Field(le=10000)]
 
@@ -71,7 +73,10 @@ class Server:
             else:
                 snapshot = parse_catalog(args.csv_text.encode("utf-8"), captured_at=args.captured_at)
             ref = snapshot.snapshot_id
+            self.catalogs.pop(ref, None)
             self.catalogs[ref] = snapshot
+            if len(self.catalogs) > MAX_CACHED_CATALOGS:
+                self.catalogs.pop(next(iter(self.catalogs)))
             return {"catalog_ref": ref, "snapshot": snapshot.model_dump(mode="json"),
                     "missing_evidence_checklist": checklist(snapshot)}
         if isinstance(args, Inspect):
@@ -85,7 +90,7 @@ class Server:
             snapshot = self.catalogs.get(args.catalog_ref)
             if snapshot is None:
                 raise ValueError("报价引用不在当前会话")
-            project = project.with_prices(snapshot)
+            project = project.with_catalog(overlay_prices(project.gates.catalog, snapshot, eval_clock=project.cfg.eval_clock))
         data = invoke(project, query)
         if args.catalog_ref:
             data["catalog_ref"] = args.catalog_ref

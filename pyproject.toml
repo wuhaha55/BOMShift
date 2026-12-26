@@ -28,6 +28,7 @@ namespaces = true
 "share/bomshift/examples/case1_passives_reversal" = ["examples/case1_passives_reversal/*"]
 "share/bomshift/examples/case2_trap_rejection" = ["examples/case2_trap_rejection/*"]
 "share/bomshift/examples/case3_cross_pkg_writeback" = ["examples/case3_cross_pkg_writeback/*"]
+"share/bomshift/examples/real_parts_demo" = ["examples/real_parts_demo/*.csv"]
 "share/bomshift/examples/field_board" = ["examples/field_board/*"]
 
 [tool.setuptools.package-data]

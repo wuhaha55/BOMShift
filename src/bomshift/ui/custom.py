@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import ValidationError
 
 from bomshift.gates.engine import Constraints, GateEngine
+from bomshift.ingest.price_provider import overlay_prices
 from bomshift.ingest.catalog_importer import parse_catalog
 from bomshift.ingest.csv_parser import parse_stream
 from bomshift.ingest.xlsx import read_sheet
@@ -60,9 +61,11 @@ def _export(project, changes):
         code = changes.get(p.designator, p.source_lcsc)
         part = project.gates.index.get(code)
         mpn = project.bom.mpns.get(p.source_line) if p.designator not in changes else None
-        writer.writerow([p.designator, p.raw_value, p.source_footprint, code, mpn or (part and part.mpn),
+        cells = [p.designator, p.raw_value, p.source_footprint, code, mpn or (part and part.mpn),
                          p.quantity, int(p.dnp), int(p.protected_lock), p.lock_reason, p.ref_group,
-                         p.variant_id, p.source_lcsc, project.cost.catalog.source_type])
+                         p.variant_id, p.source_lcsc, project.cost.catalog.source_type]
+        writer.writerow("'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v
+                        for v in cells)
     return out.getvalue()
 
 
@@ -93,7 +96,7 @@ def custom_analyze(obj):
                 "order_mode": s.mode, "snapshot_id": gates.rules.snapshot_id + "_" + s.mode}))
         project = Project.from_inputs(bom, cfg, spec, gates)
         if quote and s.catalog:
-            project = project.with_prices(quote)
+            project = project.with_catalog(overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock))
     except ValidationError as exc:
         return insufficient([".".join(map(str, e["loc"])) or e["msg"] for e in exc.errors()])
     except ValueError as exc:

@@ -14,7 +14,6 @@ from pydantic_core import to_jsonable_python
 
 from bomshift.gates.engine import Constraints, GateEngine
 from bomshift.ingest.csv_parser import parse_csv
-from bomshift.ingest.price_provider import overlay_prices
 from bomshift.pricing.optimizer import optimize, scan_frontier
 from bomshift.pricing.tco import MONEY_CONTEXT, CostLine, CostPlan, PricingError, TCOEngine
 from bomshift.schemas import (
@@ -117,11 +116,8 @@ class Project:
         self.parts = [p for p in self.bom.parts if p.variant_id == self.cfg.variant_id]
         self.rows = {p.designator: p for p in self.parts}
 
-    def with_prices(self, quote):
-        if max(self.gates.catalog.captured_at, quote.captured_at) > self.cfg.eval_clock:
-            raise ValueError("报价晚于工程评估时间")
+    def with_catalog(self, catalog):
         project = copy(self)
-        catalog = overlay_prices(self.gates.catalog, quote)
         project._bind(self.gates.rebind(catalog, self.gates.rules))
         return project
 

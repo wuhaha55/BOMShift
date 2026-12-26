@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from pydantic import Field
 
-from bomshift.agent.tools import Query, confirmation, fingerprint, invoke, rejection_summaries, render, verify_amounts
+from bomshift.agent.tools import Query, confirmation, fingerprint, invoke, render, verify_amounts
 from bomshift.schemas import Contract, PositiveCount
 
 
@@ -157,7 +157,7 @@ class OpenAICompatModel:
         if schema in (Decision, Reply):
             schema = SummaryReply if schema is Reply else SummaryDecision
             system += ("\n可在 summary 中用一句中文解释工具结论，金额由工具单独列出。"
-                       "若有 summary_choices，只能原样选一句或留空。否则勿添加料号或数字。只返回一个 JSON 对象。")
+                       "可解释封装、批量和门禁，不得改判或编造价格和料号。只返回一个 JSON 对象。")
         contract = json.dumps(schema.model_json_schema(), ensure_ascii=False)
         request = dict(model=self.model, stream=False, temperature=0,
                        messages=[{"role": "system", "content": system + "\nReturn JSON matching " + contract},
@@ -262,8 +262,6 @@ def agent(project, prompt, model, confirm=None, *, approval=None):
         decisions = [d for group in data["evidence"] for d in group["decisions"]]
         facts["rejected_gates"] = sorted({g for d in decisions for g in d["rejected_gates"]})
         facts["review_gates"] = sorted({g for d in decisions for g in d["review_gates"]})
-        if choices := rejection_summaries(data):
-            facts["summary_choices"] = choices
     try:
         raw = model(EXPLAIN, {"request": prompt, "tool_result": facts}, response_schema(data))
     except (OSError, ValueError):

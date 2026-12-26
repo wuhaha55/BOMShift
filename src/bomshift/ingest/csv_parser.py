@@ -40,7 +40,7 @@ _ALIASES = {alias: key for key, names in _COLUMNS.items() for alias in names}
 _PREFIX = {"R": "resistor", "C": "capacitor", "L": "inductor", "F": "fuse",
            "U": "ic", "D": "diode", "TVS": "tvs"}
 _PASSIVES = {"resistor", "capacitor", "mlcc_cap", "inductor"}
-_AMBIGUOUS = re.compile(r"^(?:TBD|0R\s*/\s*NC|(?:\d+(?:\.\d+)?|\.\d+)\s*M)(?=$|[\s,，;；/])", re.I)
+_AMBIGUOUS = re.compile(r"(?<!\w)(?:TBD|0R\s*/\s*NC|(?:\d+(?:\.\d+)?|\.\d+)\s*M)(?=$|[\s,，;；/])", re.I)
 
 
 def _flag(text: str) -> bool:
@@ -82,7 +82,7 @@ def _part(row, ref, count, line, variant):
         return _issue(line, ref, "G21", "缺少 Value/Comment", "raw_value", variant)
     prefix = re.match(r"[A-Z]+", ref)[0]
     category = row.get("category", "").lower() or _PREFIX.get(prefix, "unknown")
-    if _AMBIGUOUS.match(raw):
+    if _AMBIGUOUS.search(raw):
         raise UnitParseError(raw, "raw_value", line)
     specs = parse_specs(raw, category, line=line) if category in _PASSIVES else ParsedSpecs(category=category)
     package = normalize_footprint(row["package"], line=line) if row.get("package") else None

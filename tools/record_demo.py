@@ -44,7 +44,7 @@ def speech(text):
     for word, sound in PRONOUNCE.items():
         if "." in word:
             word += " 元"
-        text = text.replace(word, sound)
+        text = re.sub(r"(?<![A-Za-z0-9.])" + re.escape(word) + r"(?![A-Za-z0-9]|\.\d)", sound, text)
     return text.replace(" ", "")
 
 

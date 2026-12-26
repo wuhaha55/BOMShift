@@ -169,7 +169,8 @@ def main(argv=None):
                                           allow_lan_http=args.allow_lan_http)
             result = agent(project, args.prompt, model, args.confirm, approval=_approve if args.interactive else None)
             print(json.dumps(result, ensure_ascii=False, indent=2))
-            return 1 if result["status"] == "MODEL_BLOCKED" else 0
+            # 硬拒绝本身是有效分析结果，只有模型协议或证据校验失败才报错。
+            return int(result["status"] == "MODEL_BLOCKED")
         data = project.analyze(args.qty)
         export(data, args.out, split_curves=args.split_curves)
         print(json.dumps({"report": str(args.out / "report.html"), "mode": "B",

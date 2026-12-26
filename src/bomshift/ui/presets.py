@@ -204,7 +204,11 @@ def missing_fees(s, mode):
 def analyze(s):
     with preset(s) as project:
         if missing := missing_fees(s, project.cost.mode):
-            return dict(selection=s.model_dump(), **insufficient(missing))
+            data = insufficient(missing)
+            if s.case == "field":
+                data["result"]["checks"] = sample(project, s.boards)["checks"]
+                data["meta"] = metadata(project, curve=False)
+            return dict(selection=s.model_dump(), **data)
         joints = s.joints_per_board if s.scope == "board" else None
         return dict(selection=s.model_dump(), result=sample(project, s.boards, joints),
                     meta=_cached_meta(s.key(), _identity(project), joints))

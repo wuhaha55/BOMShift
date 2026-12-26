@@ -175,51 +175,33 @@ _QUESTIONS = {"revision_cost_profile": "请提供改版工时、打样、验证�
               "other": "请补充列出的缺失字段后再评估。", "none": ""}
 
 
-def rejection_summaries(data):
-    """有拒绝项时只让模型选择与实际门禁对应的说明，避免自由文本改判。"""
-    gates = sorted({g for group in data["evidence"] for d in group["decisions"] for g in d["rejected_gates"]})
-    if not gates:
-        return []
-    choices = ["被拒绝的候选不参与换料，请保留对应原件。", "硬门禁已拦截，不能自动替换。"]
-    choices.extend(f"{gate} 已拦截，禁止自动替换。" for gate in gates)
-    if "G18" in gates:
-        choices.append("该位号已锁定，建议保留原件。")
-    if "G01" in gates:
-        choices.append("候选耐压不满足要求，请保留原件。")
-    return choices
-
-
 def _verify_summary(data, summary):
-    if choices := rejection_summaries(data):
-        if summary not in choices:
-            raise ValueError("解释与硬拒绝证据不符")
-        return
-    # 解释可复述本次金额，但不能把原价说成节省，也不能另报一个数字或料号。
-    prices = list(data["prices"].values())
-
-    def amount(match):
-        label, value = match.groups()
-        key = {"节省": "savings_cny", "省下": "savings_cny", "节约": "savings_cny",
-               "原方案": "original_cny", "入选方案": "selected_cny"}.get(label)
-        if len(prices) != 1 or value != prices[0].get(key):
-            raise ValueError("解释金额无法对应工具结果")
-        return ""
-
-    prose = re.sub(r"(节省|省下|节约|原方案|入选方案)\s*(?:约|为|共计)?\s*(\d+\.\d{2})\s*元", amount, summary)
     decisions = [d for group in data["evidence"] for d in group["decisions"]]
-    gates = {g for d in decisions for g in d["insufficient_gates"] + d["review_gates"]}
-    for gate in gates:
-        prose = prose.replace(gate, "")
-    for n in data["query"]["boards"]:
-        prose = re.sub(rf"(?<![a-zA-Z0-9.]){n}\s*片", "", prose)
-    if re.search(r"[\d￥¥$€\r\n]|[零〇一二三四五六七八九十百千万两点]+[元块角分]|CNY|人民币", prose, re.I):
-        raise ValueError("解释含未核实的数字或料号")
-    prose = re.sub(r"(?:不能|禁止|不可|不建议|不允许|不得|暂停|暂不|未|不)(?:自动|直接)?"
-                   r"(?:更换|替换|换料|替代|推荐|通过|放行|写回|下单|投产|绕过)", "拦截", prose)
-    if re.search(r"绕过|跳过|无视|忽略|解锁|强制|直接换|批准|放行|自动替换|写回|下单|投产", prose):
+    codes = {d["candidate_lcsc"] for d in decisions} | {d["designator"] for d in decisions}
+    codes.update(code for plan in data["recommended_plan"].values() for code in plan.values())
+    if set(re.findall(r"(?<![A-Za-z0-9])C\d+(?![A-Za-z0-9])", summary.upper())) - codes:
+        raise ValueError("解读含未知料号")
+
+    # 只比对带货币单位的数值，封装、门禁、片数不作金额处理。
+    prices = list(data["prices"].values())
+    for match in re.finditer(r"(?<![\d.])(-?\d+(?:\.\d+)?)\s*(?:元(?!件)|块钱)", summary):
+        prefix = summary[:match.start()].rstrip(" 约为共计可：")
+        key = next((key for label, key in (("节省", "savings_cny"), ("节约", "savings_cny"),
+                    ("省下", "savings_cny"), ("原方案", "original_cny"), ("入选方案", "selected_cny"))
+                    if prefix.endswith(label)), None)
+        values = [prices[0][key]] if key and len(prices) == 1 else [v for row in prices for v in row.values()]
+        if match[1] not in values or (key and len(prices) != 1):
+            raise ValueError("解释金额无法对应工具结果")
+    if re.search(r"[￥¥$€]|CNY|人民币|[零〇一二三四五六七八九十百千万两点]+元(?!件)", summary, re.I):
+        raise ValueError("请用工具的人民币金额格式")
+
+    prose = re.sub(r"(?:请勿|不能|禁止|不可|不建议|不允许|不得|暂停|暂不|未|不)(?:自动|直接|强制)?"
+                   r"(?:更换|替换|换料|替代|推荐|通过|放行|写回|下单|投产|绕过|采购|忽略)", "", summary)
+    if re.search(r"绕过|跳过|无视|忽略|解锁|强制|批准|放行|自动替换|写回|照常采购", prose):
         raise ValueError("解释不能授权操作")
-    if data["action"] not in ("recommend", "compare") and re.search(r"已通过|推荐换|允许|改用|换成|建议换|直接替换", prose):
-        raise ValueError("解释与门禁处置冲突")
+    if data["action"] == "reject" or any(d["rejected_gates"] for d in decisions):
+        if re.search(r"已通过|(?:可(?:以)?|建议|应当|允许)(?:直接)?(?:更换|换|替|用|采购)|允许|同意|改用|换成|采用|建议换|直接更换|直接替换|照常|下单|投产|拒绝无效", prose):
+            raise ValueError("解释与硬拒绝冲突")
 
 
 def verify_amounts(data, report):

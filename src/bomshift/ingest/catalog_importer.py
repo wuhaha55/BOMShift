@@ -47,7 +47,7 @@ _LIBRARIES = {
     "扩展料": "extended", "私有库": "private_reel", "privatereel": "private_reel",
 }
 _LIMIT = 8 * 1024 * 1024
-_FOREIGN = re.compile(r"USD|EUR|美元|欧元|[$€]", re.I)
+_FOREIGN = re.compile(r"USD|EUR|美元|欧元|[$＄€£₤₽₹]", re.I)
 
 
 def _column(header):
@@ -85,7 +85,7 @@ def _prices(tiers, unit):
     text = tiers or unit
     if not tiers and not re.search("[:：]", text):
         text = "1+:" + text
-    for token in re.split(r"[;；\r\n]+", text):
+    for token in re.split(r"[;；\r\n]+", text.rstrip(";； \r\n\t")):
         match = re.fullmatch(r"\s*(?:([1-9]\d*)\s*(?:\+|-\s*([1-9]\d*))|(?:>=|≥)\s*([1-9]\d*))"
                              r"\s*[:：]\s*[¥￥]?\s*"
                              r"((?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,2})?)\s*", token)
@@ -122,8 +122,11 @@ def _part(fields):
     if get("currency", "CNY").upper() not in {"CNY", "RMB", "人民币", "元"}:
         raise ValueError("仅支持人民币报价")
     status = get("eol_status")
-    count = sum(bool(get(k)) for k in ("voltage", "dielectric", "pin_map", "eol_status", "datasheet_ref"))
-    confidence = ("FIELDS_PRESENT_PENDING_VERIFY" if count == 5 else
+    required = {"voltage", "pin_map", "eol_status", "datasheet_ref"}
+    if get("category", "unknown").casefold() in {"unknown", "capacitor", "mlcc_cap", "mlcc", "电容", "贴片电容"}:
+        required.add("dielectric")
+    count = len(required.intersection(fields))
+    confidence = ("FIELDS_PRESENT_PENDING_VERIFY" if count == len(required) else
                   "PARTIAL_PENDING_VERIFY" if count else "PENDING_VERIFY")
     breaks = sorted(k for k in fields if isinstance(k, int))
     if breaks:

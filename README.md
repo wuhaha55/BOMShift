@@ -1,51 +1,50 @@
-# BOMShift 2.0 · 嘉立创 EDA 降本换料
+# BOMShift V3（3.0.0）· 嘉立创 EDA 降本换料
 
 **#嘉立创EDA AI生态热身赛**　·　09 降本换料
 
 [GitHub 公开仓库 · wuhaha55/BOMShift](https://github.com/wuhaha55/BOMShift)　·　[视频简介与演示脚本](docs/demo_script.md)
 
-**5 片省 60.43 元，581 片反转，5 类陷阱 0 漏放。** 传感器板打样时，基础库把整批可控成本从 62.25 元降到 1.82 元。第 581 片起，原料阶梯价更省。另一个案例里，四项硬拒绝、一项缺证，五个陷阱都没进入推荐。
+板子只打 5 片，元件才 2.25 元，为什么整批要付 62.25 元？在传感器板样例里，三种扩展料各收 20 元换料费。换成基础库料，整批降到 **1.82 元**。但做到 **581 片**，原方案靠阶梯价反超。
 
-**DEMO_SYNTHETIC** · 价格、候选和费率均为合成快照，仅供验算。实板脱敏子集缺证，暂停报价。
+BOMShift 帮你找出哪个批量值得换、哪些位号不能动。上面的金额来自合成样本，未计共同工程费、钢网费和焊点费。
 
-```mermaid
-flowchart LR
-  A[BOM 与报价快照] --> B[G01–G22]
-  B -->|拦截| C[拒绝或补证]
-  B -->|可估价| D[Decimal 成本核算]
-  D -->|同封装候选| E[人工确认后 L2 副本复验]
-  D -->|跨封装| F[仅 L3 改版提案]
-```
+## 三步看懂一块板
 
-**直接体验**　解压参赛包，双击 `workbench.html` 试算，或打开 `index.html` 观看三分钟演示。源码用户在 Python 3.11+ 环境中运行 `python -m pip install -e ".[test]"` 后，可分别执行以下命令。输出目录须为空。
+1. **选板。** 解压参赛包，双击 `workbench.html` 试算内置样本。要用自己的板，请在源码根目录（参赛包的 `bomshift/`）用 Python 3.11+ 运行以下命令，在「我的 BOM」上传 CSV 或单表 XLSX，再选配人民币报价。可先下载[四个真实料号的空价模板](examples/real_parts_demo/)。
 
-```powershell
-bomshift ui
-bomshift analyze --bom examples/case1_passives_reversal/bom.csv --out out/sensor --split-curves
-bomshift import-catalog --input examples/real_import_demo/quotes.csv --out out/quotes
-bomshift mcp
-```
+   ```powershell
+   python -m pip install -e ".[test]"
+   bomshift ui
+   ```
 
-## 在工作台复核决策
+2. **调批量。** 比较 5、500 和 1000 片。N* 标出成本排序改变的位置。默认只看换料相关成本。要看整单，在本地工作台打开「整单估算」，填每板焊点数，查看工程费、钢网费和焊点费。
+3. **核对再导出。** 展开门禁依据。用 BOM 的「候选料号」列或 `analysis.json` 指定候选，按需补充器件快照和工程约束。导出的 CSV 只应用入选的同封装替代，保留不贴装和锁定位号。切换到电源板可试 G10，查看跨封装的改版提案。
 
-1. 选择传感器板，切换 5、500、1000 片。图上的 N* 只表示固定方案成本排序，逐位号门禁决定当前批量能否换料。整批可控成本不含共同工程、钢网及焊点费。
-2. 选择电源板，打开 G10 并切到 1000 片。跨封装方案仅供改版评审。导出的 CSV 保留 DNP 与受保护位号，只应用内核选中的同封装替代。选择 1–5000 可看多段前沿，私有库按[演示整盘快照](src/bomshift/ui/private_demo.json)计算并保留人工复核。
-3. 开启陷阱注入会切换到独立的 Case 2。实板样本保留九项缺证，只能导出摘要。拖入自己的 BOM CSV 可在浏览器本地检查表头、缺项和重复位号，不会覆盖样本或套用样本报价。
+## 这些结论能用到哪一步
 
-双击版提供 13 组场景，覆盖 1–5000 片。Python 生成门禁结果、损耗和阶梯价断点，浏览器用 BigInt 按物料精确舍入到分。折线仅比较成本，G16 复核与 G10 跨封装方案不会进入自动推荐。`bomshift ui` 打开的本地页直接调用 Python 内核，仅监听 `127.0.0.1:8765`。可用 `--port` 改端口，`--no-browser` 关闭自动打开，Ctrl+C 停止。工作台的分析范围为四份随包样本，真实项目请按下文配置并执行 `analyze`。
+- `DEMO_SYNTHETIC` 表示演示数据。自定义报价来自用户文件，工作台内置贴装费率仍为演示值。标准模式缺整单费率时不按零计费。最终下单请复核商城和 SMT 配单。
+- 单价不能证明器件可互换。缺证时显示 `INSUFFICIENT_EVIDENCE` 与缺项，能核算原方案时仍可看原价。G16 提醒复核损耗、包装和余料。L3 ECO 只交给工程师评审，不自动改板。
+- 本地工作台仅监听 `127.0.0.1:8765`，上传文件在内存中分析。双击版支持 13 组离线场景和 CSV 预览，自定义分析与整单切换需要 `bomshift ui`。AI 可选，不能改金额或绕过 G01–G22。
+
+## 自检
+
+在已安装测试依赖的源码根目录运行 `bomshift self-check`，检查 `ok` 为 `true`、M1–M6 全部被检测到。自检离线回放三厂商记录，无需模型或 EDA 客户端。解压后可在包根目录运行 `python bomshift/tools/verify_delivery.py` 验证清单。
+
+<details>
+<summary>展开导入、MCP 和三厂商评测</summary>
 
 ## 导入立创导出表
 
 - **模式 B**　从嘉立创 EDA 导出 BOM CSV 或单表 XLSX，保留位号、值、封装、立创料号及 DNP 或 Populate。配齐约束、候选和报价后用 `analyze` 输出 HTML、Markdown、JSON。`--split-curves` 将曲线和事件移到带哈希索引的 `curves.json`。
 - **商城 / SMT 配单**　导出人民币 CSV 或静态 XLSX，保留商品编号、型号、品牌和单价或阶梯价（如 `1+:0.02;100+:0.015`）。可带库存、MOQ、MPQ、整盘数量及库类型。表中没有采集时间时，追加 `--captured-at` 和带时区的真实 ISO 8601 时间。参照[报价样例](examples/real_import_demo/quotes.csv)。
-- **补证**　可在本地服务的报价导入页转换并下载，也可用 CLI。检查 `catalog.json` 与 `missing_evidence_checklist.md`，逐项核对耐压、介质、引脚图、生命周期及 Datasheet。导入结果为 `PENDING_VERIFY`，不会自动替换工程快照。
+- **补证**　可在本地服务的报价导入页转换并下载，也可用 CLI。检查 `catalog.json` 与 `missing_evidence_checklist.md`，逐项核对耐压、介质、引脚图、生命周期及 Datasheet。导入结果按类别和已填字段标注待核程度，完整填写仍待核实，不会自动替换工程快照。
 - **模式 A**　通过 lceda-pro 桥接。写回前先核对 SHA-256，仅修改 L2 副本，关闭重开复验，异常回滚。实机记录沿用归档的 W7 测试。
 
 ## 只读 AI 接入
 
-从工作台的 **MCP 接入** 复制客户端配置。`bomshift mcp` 在标准输入输出上等待 JSON-RPC 请求，默认使用 Case 1。可用 `--bom` 绑定自己的输入，用 `--catalog` 预绑定可转换的报价文件。工具仅有 `bomshift_analyze_bom`、`bomshift_inspect_ref`、`bomshift_compare_quantities` 和 `bomshift_import_catalog`，没有写回或修改门禁接口。
+从工作台的 **MCP 接入** 复制客户端配置。`bomshift mcp` 在标准输入输出上等待 JSON-RPC 请求，默认使用 Case 1。可用 `--bom` 绑定自己的输入，用 `--catalog` 预绑定可转换的报价文件。工具仅有 `bomshift_analyze_bom`、`bomshift_inspect_ref`、`bomshift_compare_quantities` 和 `bomshift_import_catalog`，没有写回或修改门禁接口。导入返回 `catalog_ref`，可传给其余三个工具叠加报价。会话保留最近 16 份，省略引用仍用原工程。新报价请填齐 MOQ、MPQ 和库存。
 
-`agent --interactive` 支持本地模型及 OpenAI 兼容 API。用服务方提供的模型名和 API 根地址替换示例变量，密钥仅从指定环境变量读取。远端服务会在确认前接收提示词，请勿在提示中放入敏感信息。确认后只发送提示和受限的工具摘要。外部端点须为 HTTPS，禁止重定向。
+`agent --interactive` 支持本地模型及 OpenAI 兼容 API。用服务方提供的模型名和 API 根地址替换示例变量，密钥仅从指定环境变量读取。远端服务会在确认前接收提示词，请勿在提示中放入敏感信息。确认后只发送提示和受限的工具摘要。默认仅本机可用 HTTP。自建局域网端点需显式加 `--allow-lan-http`，请求和密钥会明文传输。其他外部端点须为 HTTPS，禁止重定向。
 
 ```powershell
 bomshift agent --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env OPENAI_API_KEY --model $env:OPENAI_MODEL --bom examples/case2_trap_rejection/bom.csv --prompt "5 片，复核 C1 和 F1" --interactive
@@ -66,6 +65,11 @@ bomshift agent --provider openai --base-url $env:OPENAI_BASE_URL --api-key-env O
 **结果解读**　工具参数正确 25/30。独立提供相同证据后，模型主动拒绝 4/9，准确追问 1/6。两轮均正确 6/30。内核硬拒绝 9/9 均保留，15 份含价报告逐笔一致。最终金额列反映受控渲染的效果，模型自己漏引金额行的情况计入原答列。三个模型都需要确定性复核。
 
 [验收表](ACCEPTANCE.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [三分钟脚本](docs/demo_script.md) · [三厂商记录](evals/llm_bench/README.md)
+
+</details>
+
+<details>
+<summary>展开环境安装与验收复现</summary>
 
 ## 安装与一键验收
 
@@ -88,6 +92,8 @@ uv pip install -e ".[test]"
 实机模式 A 的 [W7 摘要](docs/client-run.json) 随包归档。重放不会替你启动客户端。重新执行实机测试见下文。
 
 解压目录执行 `python bomshift/tools/verify_delivery.py` 核对文件。重建时先运行 `python tools/build_workbench.py --out out/show/workbench.html`，再运行 `python tools/build_demo.py --evidence out/show/evidence --out out/show/index.html`。请将前文的验收输出指定到新目录 `out/show/evidence`，并将源码置于 `out/show/bomshift/`。
+
+</details>
 
 <details>
 <summary>展开本地模型、配置细则、写回与变异复现步骤</summary>
@@ -184,7 +190,7 @@ $p = "out/official-format/example/eprj3-example/eprj3-example.eprj3"
 
 第一次导出返回 `source_sha256`，它覆盖工程目录所有文件的相对路径与字节哈希，包括换行符。导出结果在本次 `.bomshift_work/<运行目录>/before` 下。自有工程应使用自己的完整快照与约束，参照 [plan.json](examples/mode_a/plan.json) 提供哈希、catalog、constraints、replacements 和可选的 values。使用实际评估时间与批量，禁止复用演示约束。示例计划只适用于指定版本的 CRLF 工程。
 
-Python 会重新运行 G01–G22，合并所有涉及原料号和目标料号的行进行定价。只有整组与批准结果一致才可写入。只允许同封装、供应商和制造商保持一致的换料。Value 仅允许等价表达。客户端脚本只负责调用官方接口。跨封装时仅输出 ECO_PROPOSAL.json 和人工检查项。
+Python 会重新运行 G01–G22，合并所有涉及原料号和目标料号的行进行定价。只有整组与批准结果一致才可写入。默认要求同封装、同供应商、同制造商。计划显式设置 `allow_brand_change: true` 后仍须通过全部门禁，制造商字段由人工对照补丁复核。Value 仅允许等价表达。客户端脚本只负责调用官方接口。跨封装时仅输出 ECO_PROPOSAL.json 和人工检查项。
 
 检查 `verification.json`。EXPORTED 表示导出完成，VERIFIED 表示写入后已关闭并重新打开副本，核对通过。查看 patch.json、evaluation/decision.json 和 before、after 中的 BOM、坐标、网表与 ERC/DRC。已有违规可能仍在，任何新增违规都触发回滚。ROLLED_BACK 表示已保留 failed 并从 backup 恢复 copy，逐文件复核通过。ROLLBACK_FAILED 时禁止使用副本，应检查文件占用与备份哈希。原工程从不交给客户端。
 

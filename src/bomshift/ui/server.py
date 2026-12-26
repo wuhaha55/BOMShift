@@ -10,12 +10,14 @@ from bomshift.agent.orchestrator import _unique
 from bomshift.ingest.catalog_importer import parse_catalog, checklist
 from bomshift.report.renderer import DESIGN_TOKENS, _BRAND
 from bomshift.ui.custom import custom_analyze
-from bomshift.ui.presets import Selection, analyze, CASES, MODES, LIMIT
+from bomshift.ui.presets import Selection, analyze, CASES, EXAMPLES, MODES, LIMIT
 
 
 def page(*, packed=None, token=None):
     template = Path(__file__).with_name("workbench.html").read_text(encoding="utf-8")
-    config = json.dumps(dict(token=token, packed=packed), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    templates = {name: (EXAMPLES / "real_parts_demo" / name).read_text("utf-8")
+                 for name in ("bom.csv", "quotes_template.csv")}
+    config = json.dumps(dict(token=token, packed=packed, templates=templates), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     return (template.replace("/*TOKENS*/", DESIGN_TOKENS).replace("<!--BRAND-->", _BRAND)
             .replace("/*CONFIG*/null", config)).encode()
 
