@@ -1,0 +1,20 @@
+[
+  {
+    "id": "DEMO-XTAL",
+    "keyword": "Y1",
+    "severity": "high",
+    "title": "模拟情景：晶振交期拉长，请复核备货周期",
+    "source_url": "https://example.invalid/demo-notice",
+    "published_at": "2026-12-26",
+    "source_type": "DEMO_SYNTHETIC"
+  },
+  {
+    "id": "DEMO-MCU",
+    "lcsc": "C8734",
+    "severity": "warn",
+    "title": "模拟情景：MCU 价格波动，请重新询价",
+    "source_url": "https://example.invalid/demo-notice",
+    "published_at": "2026-12-26",
+    "source_type": "DEMO_SYNTHETIC"
+  }
+]

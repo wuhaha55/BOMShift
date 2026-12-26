@@ -113,6 +113,9 @@ def main(argv=None):
     sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
     scan = sub.add_parser("scan", help="离线查基础库，导出待核验候选")
     scan.add_argument("--bom", type=Path, required=True)
+    scan.add_argument("--boards", type=int, default=5)
+    scan.add_argument("--market", choices=["normal", "peak", "shortage"], default="normal")
+    scan.add_argument("--notices", type=Path, help="外部公告 JSON 数组")
     scan.add_argument("--out", type=Path, default=Path("out/scan"))
     scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
     sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
@@ -127,8 +130,16 @@ def main(argv=None):
             return 0
         if args.command == "scan":
             from bomshift.ingest.basic_matcher import scan_basic
+            notices = []
+            if args.notices:
+                if args.notices.stat().st_size > 262144:
+                    raise ValueError("公告超过 256 KiB")
+                notices = json.loads(args.notices.read_text("utf-8-sig"))
+                if not isinstance(notices, list):
+                    raise ValueError("公告须为 JSON 数组")
             result = scan_basic(args.bom.read_bytes(), xlsx=args.bom.suffix.lower() == ".xlsx",
-                                apply_suggested=args.apply_suggested)
+                                apply_suggested=args.apply_suggested, boards=args.boards,
+                                market=args.market, notices=notices)
             args.out.mkdir(parents=True, exist_ok=True)
             csv_path = args.out / "scan.csv"
             json_path = args.out / "scan.json"
@@ -136,6 +147,8 @@ def main(argv=None):
                 raise ValueError("请另选输出目录，避免覆盖输入")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
             json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
+            health = result["supply_health"]
+            print("供应链健康", health["grade"], health["score"], health["scenario_label"], health["boards"], "片")
             print(json.dumps(result["summary"]), result["note"])
             return 0
         if args.command == "ui":

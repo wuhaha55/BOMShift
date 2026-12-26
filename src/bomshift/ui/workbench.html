@@ -202,6 +202,28 @@ main.scanning>:not(#scanView){display:none}
  #scanView td:last-child .sub:first-child{margin-left:0}
 }
 @media(max-width:420px){.tabs{gap:11px}}
+#healthBar{padding:15px 20px}
+#healthBar .flex,#healthAlerts{flex-wrap:wrap;gap:10px}
+#healthBar .flex{justify-content:space-between}
+#healthBar .actions{margin-left:0}
+@media(min-width:900px){#healthBar label{margin-left:auto}#healthBar .actions{margin-left:auto}#healthBar .flex{gap:22px}}
+#healthBar label{font-size:13px;color:var(--secondary)}
+#healthBoards{width:92px;margin:0 6px}
+#markets,#markets button{border-radius:18px}
+#healthGrade{font:700 18px var(--mono);padding:6px 12px;border-radius:10px;color:var(--blue);background:var(--wash)}
+#healthGrade[data-grade=A]{background:var(--ok-bg);color:var(--ok)}
+#healthGrade[data-grade=C]{background:var(--warn-bg);color:var(--warn)}
+#healthGrade[data-grade=D]{background:var(--bad-bg);color:var(--bad)}
+#healthAlerts:not(:empty){display:flex;margin-top:12px}
+#healthDetail{line-height:1.8}
+.risk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px;background:var(--warn)}
+.risk.bad{background:var(--bad)}
+@media(max-width:700px){
+ #healthBar{padding:14px}
+ #healthBar .group{order:3}
+ #healthBar .actions{gap:4px}
+ #healthAlerts{gap:5px}
+}
 </style>
 <body>
 <header><div class="bar"><!--BRAND--><span class="crumb">/　换料工作台</span>
@@ -286,12 +308,25 @@ main.scanning>:not(#scanView){display:none}
   <input id="scanFile" type="file" hidden accept=".csv,.xlsx">
   <label class="drop" id="scanDrop" for="scanFile" tabindex="0" role="button">选择或拖入一份 BOM · CSV / XLSX</label>
   <p class="sub" role="status" id="scanStatus" hidden></p>
+  <div class="card" id="healthBar">
+   <div class="flex">
+    <h2><output id="healthGrade" aria-live="polite">—</output> 供应链健康</h2>
+    <label>批量<input type="number" min="1" max="100000000" value="5" id="healthBoards">片</label>
+    <div class="group" id="markets"><button data-market="normal" aria-pressed="true">常规</button><button data-market="peak" aria-pressed="false">备货季</button><button data-market="shortage" aria-pressed="false">紧缺期</button></div>
+    <div class="actions"><input hidden id="noticeFile" type="file" accept=".json"><button id="loadNotice">导入公告</button><button id="clearNotice" hidden>清除</button></div>
+   </div>
+   <div id="healthAlerts"></div>
+  </div>
   <div id="scanMetrics" class="card metrics" hidden></div>
   <div id="scanTable" class="card audit" hidden>
    <div class="title"><h2 id="scanName"></h2><span class="sub">若原为扩展料，不含单价差</span></div>
    <div class="scroll"><table><thead><tr><th>位号</th><th>原值与封装</th><th>当前料号</th><th>状态</th><th>候选与参考库存</th></tr></thead><tbody id="scanRows"></tbody></table></div>
   </div>
-  <details class="note-fold"><summary>数据来源与核验说明</summary>
+  <details class="note-fold"><summary>数据来源与评分明细</summary>
+   <div id="healthDetail"></div>
+   <p>情景仅用于压力测试。库存覆盖倍数 = 参考库存 ÷（每板用量 × 批量），平替行用候选库存。常规分界 1 / 5 / 20 倍，备货季 2 / 10 / 30 倍，紧缺期 5 / 20 / 50 倍。依次计 0%、40%（紧缺期 35%）、75%、100%，未知按 50%。</p>
+   <p>基础、优选、候选、人工核对分别计 100%、80%、60%、30%。已识别厂商最高占比超过 50% 的部分每 5 个百分点扣 1 分。关键位号未核实第二来源的比例乘 10 分扣除，紧缺期乘 14 分。</p>
+   <p>镜像超过 30 天或日期未知扣 3 分。每个 EOL / NRND 位号扣 8 分。公告按编号一次扣 4 / 8 / 15 分，来源由导入者提供，未联网核验。各维度四舍五入后相加。</p>
    <p>BASIC_REF_DB · CDFER/jlcpcb-parts-database 国际站基础与优选库镜像，库存仅供参考。优选库在国内 SMT 是否免换料费请另行核实。</p>
    <p>假设原料为扩展料，按不同基础库平替对应的原料每种估算 20 元，无原编号和型号时按候选去重。优选库、锁定及 DNP 不计。未标 DNP 视作装配。</p>
    <p>仅提供选型线索，未通过 G01–G22 工程审查。下单前核对国内报价、库存、手册、引脚及焊盘。</p>
@@ -902,38 +937,108 @@ function showScan(active){
 $('#scanTab').onclick=()=>showScan(true);
 const scanLabels={ALREADY_BASIC:['基础库','ok'],ALREADY_PREFERRED:['优选库','check'],
  CANDIDATE_FOUND:['可参考','ok'],MANUAL_REVIEW:['人工核对','check'],DNP:['不装配','']};
-function scanRow(r){
+function scanRow(r,risk){
+ const dot=risk&&risk.level!=='ok'?'<i class="risk '+risk.level+'" title="'+esc(risk.note)+'"></i>':'';
  const link=r.datasheet_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.datasheet_url)+'">手册 ↗</a>':'';
  const part=r.suggested_lcsc?'<b>'+esc(r.suggested_lcsc)+'</b> '+(r.suggested_tier==='basic'?'基础':'优选'):'';
  const stock=r.stock==null?'—':'<span class="sub">库存 '+esc(r.stock)+'</span> '+link;
  return '<tr><td>'+esc(r.designator)+'</td><td>'+esc(r.value)+' <span class="sub">'+esc(r.footprint)+'</span></td>'+
-  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.warnings.join('；'))+'">'+badge(...scanLabels[r.status])+'</td>'+
+  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.warnings.join('；'))+'">'+badge(...scanLabels[r.status])+dot+'</td>'+
   '<td title="'+esc((r.suggested_mfr||r.matched_mfr||'')+' '+r.attrs_summary)+'">'+part+stock+'</td></tr>';
 }
+let lastBom,market='normal',notices=[],scanSeq=0,scanTimer,scanAbort;
+function renderHealth(h){
+ const grade=$('#healthGrade');
+ grade.textContent=h.grade+' · '+h.score;
+ grade.dataset.grade=h.grade;
+ $('#healthAlerts').innerHTML=h.top_warnings.map(t=>badge(t,/EOL|NRND/.test(t)?'stop':'check')).join('');
+ const dimensions=Object.values(h.dimensions).map(d=>'<p><b>'+esc(d.name)+'　'+d.score+' / '+d.max+'</b>　'+esc(d.reason)+'</p>');
+ const matches=h.matched_notices.map(n=>'<p><b>'+esc(n.id)+' · '+esc(n.source_type)+' · '+esc(n.severity)+'</b>　'+esc(n.title)+
+  '　'+esc(n.published_at)+'　'+esc(n.designators.join('、'))+'（'+esc([n.lcsc,n.keyword,n.category].filter(Boolean).join(' / '))+
+  '） <a href="'+esc(n.source_url)+'" target="_blank" rel="noopener noreferrer">来源 ↗</a></p>');
+ $('#healthDetail').innerHTML='<p>'+esc(h.scenario_label)+' · '+h.boards+' 片 · '+esc(h.eval_date)+'　镜像更新 '+esc(h.last_modified)+
+  '（'+(h.age_days==null?'账龄未知':h.age_days+' 天')+'）</p>'+dimensions.join('')+matches.join('');
+}
+function resetScore(){
+ clearTimeout(scanTimer);
+ scanAbort?.abort();
+ $('#healthGrade').textContent='—';
+ $('#healthGrade').removeAttribute('data-grade');
+ $('#healthAlerts').textContent=$('#healthDetail').textContent='';
+ $('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=true;
+ return ++scanSeq;
+}
 async function scanFile(file){
- if($('#tryScan').disabled)return;
- const msg=$('#scanStatus');
- $('#tryScan').disabled=$('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=true;
+ const seq=resetScore(),msg=$('#scanStatus');
+ scanAbort=new AbortController();
+ const signal=scanAbort.signal;
  msg.hidden=false;msg.textContent='正在核对…';
  try{
   if(!file){
-   const res=await fetch('/api/stm32-demo');
+   const res=await fetch('/api/stm32-demo',{signal});
    if(!res.ok)throw Error('无法读取示例');
    file=new File([await res.blob()],'STM32.csv');
   }
+  if(seq!==scanSeq)return;
+  lastBom=file;
   if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608)throw Error('请选择不超过 8 MiB 的 CSV 或 XLSX。');
-  const result=await post('/api/scan-basic',file,{'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()});
+  const boards=$('#healthBoards').valueAsNumber;
+  if(!Number.isInteger(boards)||boards<1||boards>100000000)throw Error('请输入有效的正整数批量。');
+  const format=file.name.split('.').pop().toLowerCase();
+  let body=file,headers={'Content-Type':'application/octet-stream','X-Format':format,'X-Boards':String(boards),'X-Market':market};
+  if(notices.length){
+   const encoded=await upload(file);
+   body=JSON.stringify({name:file.name,format,content_b64:encoded.base64,boards,market,notices});
+   if(new Blob([body]).size>8388608)throw Error('含公告的请求超过 8 MiB，请精简文件或清除公告。');
+   headers={'Content-Type':'application/json'};
+  }
+  const result=await post('/api/scan-basic',body,headers,signal);
+  if(seq!==scanSeq)return;
+  const h=result.supply_health,risks=new Map(h.row_risks.map(r=>[r.designator,r]));
+  renderHealth(h);
   const k=result.summary;
   $('#scanMetrics').innerHTML=metric('装配位号',k.populated_lines,'个')+metric('已用基础库',k.already_basic_lines,'个')+
    metric('可参考平替',k.replaceable_unique_parts,'种')+metric('可避开换料费上限',k.est_feeder_saving_cny,'元','gain');
   $('#scanName').textContent=file.name;
-  $('#scanRows').innerHTML=result.rows.map(scanRow).join('');
+  $('#scanRows').innerHTML=result.rows.map(r=>scanRow(r,risks.get(r.designator))).join('');
   $('#exportScan').onclick=()=>download('scan.csv','\ufeff'+result.csv,'text/csv');
   msg.hidden=true;
   $('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=false;
- }catch(err){msg.textContent=err.message}
- finally{$('#tryScan').disabled=false}
+ }catch(err){if(seq===scanSeq)msg.textContent=err.message}
 }
+function refreshHealth(wait=0){
+ if(!lastBom)return;
+ resetScore();
+ scanTimer=setTimeout(()=>scanFile(lastBom),wait);
+}
+$('#healthBoards').oninput=()=>refreshHealth(250);
+all('[data-market]').forEach(b=>b.onclick=()=>{
+ market=b.dataset.market;
+ all('[data-market]').forEach(el=>el.setAttribute('aria-pressed',String(el===b)));
+ refreshHealth();
+});
+$('#loadNotice').onclick=()=>$('#noticeFile').click();
+$('#noticeFile').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';
+ if(!file)return;
+ try{
+  if(file.size>262144)throw Error();
+  const entries=JSON.parse(await file.text());
+  if(!Array.isArray(entries)||!entries.length||entries.length>64)throw Error();
+  notices=entries;
+  $('#clearNotice').hidden=false;
+  $('#loadNotice').textContent=(entries.every(n=>n?.source_type==='DEMO_SYNTHETIC')?'模拟公告':'公告')+' · '+entries.length;
+  $('#scanStatus').hidden=true;
+  refreshHealth();
+ }catch{
+  $('#scanStatus').hidden=false;
+  $('#scanStatus').textContent='未载入，请选择含 1–64 条公告的 JSON 数组（≤256 KiB）。';
+ }
+};
+$('#clearNotice').onclick=()=>{
+ notices=[];$('#clearNotice').hidden=true;$('#loadNotice').textContent='导入公告';
+ $('#scanStatus').hidden=true;refreshHealth();
+};
 $('#tryScan').onclick=()=>scanFile();
 $('#scanFile').onchange=e=>{if(e.target.files[0])scanFile(e.target.files[0]);e.target.value=''};
 const dropZone=$('#scanDrop');

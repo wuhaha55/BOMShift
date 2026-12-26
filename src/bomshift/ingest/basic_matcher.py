@@ -15,13 +15,17 @@ from urllib.request import HTTPRedirectHandler, build_opener
 
 from .csv_parser import _ALIASES, _flag
 from .xlsx import read_sheet
+from .supply_health import supply_health
 from bomshift.normalize.units import parse_capacitance, parse_resistance, parse_voltage
 
 DATA = Path(__file__).parents[1] / "data"
 META = json.loads((DATA / "basic_ref_meta.json").read_text("utf8"))
 CACHE = Path.home() / ".bomshift/basic_ref_parts.csv"
 FIELDS = {"lcsc", "mfr", "package", "attributes", "stock", "datasheet", "basic", "preferred"}
-EXTRA = {"mfr": "mpn", "locked": "lock", "lock": "lock", "ref": "ref",
+EXTRA = {"manufacturer": "manufacturer", "brand": "manufacturer", "品牌": "manufacturer",
+         "制造商": "manufacturer", "secondsource": "second_source", "第二来源": "second_source",
+         "eol": "eol", "nrnd": "nrnd", "eolstatus": "lifecycle", "lifecycle": "lifecycle", "生命周期": "lifecycle",
+         "mfr": "mpn", "locked": "lock", "lock": "lock", "ref": "ref",
          "voltage(v)": "volts", "voltagerating(v)": "volts", "voltage": "volts", "voltagerating": "volts", "耐压": "volts", "额定电压": "volts",
          "power(w)": "watts", "power": "watts", "功率": "watts", "power(watts)": "watts", "额定功率": "watts",
          "tolerance": "tol", "精度": "tol", "dielectric": "dielectric", "介质": "dielectric"}
@@ -113,6 +117,7 @@ class Index:
             if code in self.codes:  # Mirror repeats assembly variants for the same part.
                 continue
             item = dict(lcsc=code, mfr=row["mfr"], stock=int(row["stock"] or 0),
+                        manufacturer=row.get("manufacturer", ""), stock_known=bool(row["stock"]),
                         tier="basic" if row["basic"] == "1" else "preferred",
                         datasheet_url=row["datasheet"] if row["datasheet"].startswith("https://") else "",
                         attrs_summary=row["package"])
@@ -231,8 +236,11 @@ def match(db, row, ref, locked, dnp):
                           suggested_mfr=item["mfr"], suggested_tier=item["tier"])
             warnings.append("仅供参考，核对规格、封装和国内报价")
     if item:
+        result["manufacturer"] = item["manufacturer"]
         for key in ("stock", "datasheet_url", "attrs_summary"):
             result[key] = item[key]
+        if not item["stock_known"]:
+            result["stock"] = None
         if item["tier"] == "preferred":
             warnings.append("国内 SMT 请核实是否免换料费")
     elif not locked:
@@ -240,7 +248,8 @@ def match(db, row, ref, locked, dnp):
     return result
 
 
-def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
+def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
+               boards=5, market="normal", notices=None, meta=None, eval_date=None):
     if xlsx:
         stream = read_sheet(BytesIO(raw))
     else:
@@ -255,6 +264,8 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
     keys = [aliases.get(re.sub(r"[\s_]+", "", name.casefold())) for name in header]
     if keys.count("ref") != 1:
         raise ValueError("需要唯一位号列")
+    if meta is None:
+        meta = META if db is None and not CACHE.exists() else {}
     db = db or index()
     output = StringIO(newline="")
     writer = csv.writer(output)
@@ -263,7 +274,8 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
         writer.writerow("'" + x if x.lstrip().startswith(("=", "+", "-", "@")) else x for x in cells)
 
     emit(header + ["Suggested_LCSC", "Suggested_MPN", "Suggested_Tier", "Match_Status", "Verify_Note"]
-         + (["Applied_LCSC"] if apply_suggested else []))
+         + (["Applied_LCSC"] if apply_suggested else []) + ["Supply_Risk", "Stock_Coverage", "Market_Notice"])
+    exports = []
     rows, unique, retained, seen = [], set(), set(), set()
     for cells in reader:
         if not any(c.strip() for c in cells):
@@ -291,6 +303,11 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
                 raise ValueError("空白或重复位号")
             seen.add(ref)
             r = match(db, row, ref, locked, dnp)
+            r.update(qty_per_board=1 if len(refs) > 1 or dnp else int(row["qty"] or 1),
+                     category=row["category"], mpn=row["mpn"], lifecycle=row["lifecycle"],
+                     eol=row["eol"], nrnd=row["nrnd"],
+                     second_source=row["second_source"].casefold() not in ("", "0", "no", "false", "否"),
+                     manufacturer=row["manufacturer"] or r.get("manufacturer", ""))
             rows.append(r)
             if len(rows) > 20000:
                 raise ValueError("请分批扫描，每次最多 20000 个位号")
@@ -304,11 +321,21 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
             original[keys.index("ref")] = ref
             if len(refs) > 1 and row["qty"]:
                 original[keys.index("qty")] = "1"
-            emit(original + [r["suggested_lcsc"], r["suggested_mfr"], r["suggested_tier"],
+            exports.append(original + [r["suggested_lcsc"], r["suggested_mfr"], r["suggested_tier"],
                              r["status"], "；".join(r["warnings"])]
                  + ([r["suggested_lcsc"] or row["lcsc"]] if apply_suggested else []))
     if not rows:
         raise ValueError("空 BOM")
+    health = supply_health(rows, boards, market, notices, meta, eval_date)
+    risks = {risk["designator"]: risk for risk in health["row_risks"]}
+    for r, fields in zip(rows, exports):
+        risk = risks.get(r["designator"])
+        if not risk:
+            emit(fields + ["DNP", "", ""])
+        else:
+            coverage = risk["coverage"]
+            emit(fields + [risk["level"], "" if coverage is None else str(coverage),
+                           "；".join(risk["notices"])])
     unique -= retained
     counts = [r["status"] for r in rows]
     summary = dict(populated_lines=len(rows)-counts.count("DNP"),
@@ -316,5 +343,5 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
                    already_preferred_lines=counts.count("ALREADY_PREFERRED"),
                    replaceable_unique_parts=len(unique), est_feeder_saving_cny=20*len(unique),
                    manual_review_lines=counts.count("MANUAL_REVIEW"))
-    return dict(source="BASIC_REF_DB", rows=rows, summary=summary, csv=output.getvalue(),
+    return dict(source="BASIC_REF_DB", supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
                 note="若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")
