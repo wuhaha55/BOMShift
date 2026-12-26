@@ -111,8 +111,33 @@ def main(argv=None):
     consent.add_argument("--confirm")
     consent.add_argument("--interactive", action="store_true", help="核对批量和位号，再用 y/n 确认")
     sub.add_parser("self-check", help="运行 W6 离线测试、评测记录复核和变异验收")
+    scan = sub.add_parser("scan", help="离线查基础库，导出待核验候选")
+    scan.add_argument("--bom", type=Path, required=True)
+    scan.add_argument("--out", type=Path, default=Path("out/scan"))
+    scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
+    sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
+    sync.add_argument("--url", help="GitHub Pages 静态 CSV")
+    sync.add_argument("--out", type=Path)
+    sync.add_argument("--sha256", help="可选，核对发布方提供的摘要")
     args = parser.parse_args(argv)
     try:
+        if args.command == "sync-basic-db":
+            from bomshift.ingest.basic_matcher import CACHE, META, sync
+            print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
+            return 0
+        if args.command == "scan":
+            from bomshift.ingest.basic_matcher import scan_basic
+            result = scan_basic(args.bom.read_bytes(), xlsx=args.bom.suffix.lower() == ".xlsx",
+                                apply_suggested=args.apply_suggested)
+            args.out.mkdir(parents=True, exist_ok=True)
+            csv_path = args.out / "scan.csv"
+            json_path = args.out / "scan.json"
+            if args.bom.resolve() in (csv_path.resolve(), json_path.resolve()):
+                raise ValueError("请另选输出目录，避免覆盖输入")
+            csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
+            json_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
+            print(json.dumps(result["summary"]), result["note"])
+            return 0
         if args.command == "ui":
             from bomshift.ui.server import run
             return run(args.port, open_browser=not args.no_browser)

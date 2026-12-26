@@ -1,0 +1,10 @@
+{
+  "source_url": "https://cdfer.github.io/jlcpcb-parts-database/jlcpcb-components-basic-preferred.csv",
+  "source_repo": "CDFER/jlcpcb-parts-database",
+  "upstream": "yaqwsx/jlcparts",
+  "last_modified": "Sat, 26 Dec 2026 05:55:37 GMT",
+  "sha256": "0cd094d1e5e1fe3eb26cb486f0a22d86e4ac41dcd0812acc8883a202a6290c32",
+  "basic_count": 352,
+  "preferred_count": 1234,
+  "notice": "国际站公开基础/优选库镜像，仅用于选型候选与参考库存，非国内立创/SMT 实时人民币结算价；未核实上游独立许可证全文前仅标注来源归属与参考用途"
+}

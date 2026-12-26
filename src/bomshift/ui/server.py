@@ -1,5 +1,7 @@
 """固定路由的回环工作台。没有静态目录映射、路径参数或工程写接口。"""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import csv
+from io import StringIO
 import json
 from pathlib import Path
 import secrets
@@ -26,11 +28,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _send(self, status, data):
+    def _send(self, status, data, media=None):
         html = isinstance(data, bytes)
         body = data if html else json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", ("text/html" if html else "application/json") + "; charset=utf-8")
+        self.send_header("Content-Type", (media or ("text/html" if html else "application/json")) + "; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -63,26 +65,29 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if not self._route(("/", "/workbench.html", "/api/presets", "/favicon.ico")):
+        if not self._route(("/", "/workbench.html", "/api/presets", "/api/stm32-demo", "/favicon.ico")):
             return
         if self.path == "/api/presets":
             self._send(200, dict(cases=list(CASES), modes=MODES, limit=LIMIT))
+        elif self.path == "/api/stm32-demo":
+            self._send(200, (EXAMPLES / "real_stm32_scan/bom.csv").read_bytes(), "text/csv")
         elif self.path == "/favicon.ico":
             self._send(204, b"")
         else:
             self._send(200, self.server.html)
 
     def do_POST(self):
-        if not self._route(("/api/analyze", "/api/custom-analyze", "/api/import")):
+        if not self._route(("/api/analyze", "/api/custom-analyze", "/api/import", "/api/scan-basic")):
             return
         if (self.headers.get("Origin") not in (None, "http://" + self.server.address)
                 or self.headers.get_all("X-BOMShift-Token") != [self.server.token]):
             return self._send(403, {"error": "请重新打开本机工作台"})
+        scan = self.path == "/api/scan-basic"
         quote = self.path == "/api/import"
         custom = self.path == "/api/custom-analyze"
-        limit = 32 * 1024 * 1024 if custom else 8 * 1024 * 1024 if quote else 2048
+        limit = 32 * 1024 * 1024 if custom else 8 * 1024 * 1024 if quote or scan else 2048
         media = self.headers.get_content_type()
-        if media != ("application/octet-stream" if quote else "application/json"):
+        if media != ("application/octet-stream" if quote or scan else "application/json"):
             return self._send(415, {"error": "请求类型无效"})
         length = self.headers.get("Content-Length", "")
         if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
@@ -96,17 +101,29 @@ class Handler(BaseHTTPRequestHandler):
             raw = self.rfile.read(int(length))
             if len(raw) != int(length):
                 raise ValueError
-            if quote:
+            if quote or scan:
                 fmt = self.headers.get("X-Format")
-                if fmt not in ("csv", "xlsx"):
+                if fmt == "tsv" and quote:
+                    converted = StringIO(newline="")
+                    csv.writer(converted).writerows(csv.reader(
+                        StringIO(raw.decode("utf-8-sig"), newline=""), delimiter="\t", strict=True))
+                    raw = converted.getvalue().encode()
+                elif fmt not in ("csv", "xlsx"):
                     raise ValueError
-                snap = parse_catalog(raw, xlsx=fmt == "xlsx", captured_at=self.headers.get("X-Captured-At"))
-                data = dict(catalog=snap.model_dump(mode="json"), checklist=checklist(snap))
+                if scan:
+                    from bomshift.ingest.basic_matcher import scan_basic
+                    data = scan_basic(raw, xlsx=fmt == "xlsx")
+                else:
+                    snap = parse_catalog(raw, xlsx=fmt == "xlsx", captured_at=self.headers.get("X-Captured-At"))
+                    data = dict(catalog=snap.model_dump(mode="json"), checklist=checklist(snap))
+                    if fmt == "tsv":
+                        data["converted_csv"] = raw.decode()
             else:
                 obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
                 data = custom_analyze(obj) if custom else analyze(Selection.model_validate(obj))
         except Exception:
-            message = ("请核对人民币报价、表头、带时区的采集时间及工作表静态值。" if quote
+            message = ("请检查 BOM 位号、装配标记和 CSV/XLSX 格式。" if scan else
+                       "请核对人民币报价、表头、带时区的采集时间及工作表静态值。" if quote
                        else "参数或样本无效。请检查批量、费率及改版权限。")
             return self._send(400, {"error": message})
         finally:

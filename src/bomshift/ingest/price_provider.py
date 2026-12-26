@@ -2,6 +2,7 @@
 
 后续 API 适配器需保留真实采集时间、来源与原始精度。禁止违规爬取或让模型生成价格。
 """
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,3 +57,23 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
     return CatalogSnapshot(snapshot_id=f"{base.snapshot_id}+{quote.snapshot_id}", source_type=source,
                            captured_at=min(base.captured_at, quote.captured_at), currency="CNY",
                            parts=tuple(parts.values()))
+
+
+class OfficialPartsProvider(PriceProvider):
+    """只预留授权接口，凭据齐全后仍需对接官方签名和报价响应。"""
+    credentials: tuple[str, ...] = ()
+
+    def snapshot(self) -> CatalogSnapshot:
+        missing = [key for key in self.credentials if not os.getenv(key)]
+        reason = "未配置 " + ", ".join(missing) if missing else "官方签名和报价接口尚未接通"
+        raise RuntimeError(reason + "，请使用基础库扫雷或粘贴/导入官网报价")
+
+
+class JLCPCBOfficialProvider(OfficialPartsProvider):
+    """api.jlcpcb.com Components API，待按官方授权范围接入。"""
+    credentials = ("JLC_API_APP_ID", "JLC_API_SECRET")
+
+
+class LCSCOfficialProvider(OfficialPartsProvider):
+    """LCSC Open API，待按官方规范用密钥签名请求并核验响应。"""
+    credentials = ("LCSC_API_KEY", "LCSC_API_SECRET")

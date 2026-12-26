@@ -122,7 +122,20 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
 #custom input[type=file]{padding:6px;height:auto;background:var(--head)}
 #custom label{display:block;color:var(--secondary);margin-top:12px}
 #custom summary{color:var(--blue)}
-#customTab{margin-left:auto}
+#scanTab{margin-left:auto}
+main.scanning>:not(#scanView){display:none}
+#scanView{display:grid;gap:18px;padding:26px 0}
+#scanView .actions,#scanView .title{flex-wrap:wrap}
+#scanView .heading{margin:0;flex-wrap:wrap;gap:12px}
+#scanView .drop{margin:0;padding:22px;cursor:pointer}
+#scanView .drop:hover,#scanView .over{border-color:var(--blue);background:var(--wash)}
+#scanView a{color:var(--blue);text-decoration:none}
+#scanView table{min-width:780px}
+#scanView td{font-family:var(--sans)}
+#scanView td:last-child{min-width:250px}
+#scanView .sub{margin-left:10px}
+#scanView .note-fold{font-size:13px}
+#quotePaste{width:100%;resize:vertical;background:var(--head);color:var(--ink);font:13px/1.6 var(--mono);padding:12px;border:1px solid var(--border);border-radius:8px}
 #joints{width:80px;text-align:right;font-family:var(--mono)}
 #jointRow{margin-top:10px}
 #jointRow label{white-space:nowrap}
@@ -139,7 +152,7 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
 @media(max-width:850px){
  #customOpen{grid-column:1/-1;margin:0}
  #joints{width:64px}
- .tabs:has(#customTab:not([hidden])){grid-template-columns:repeat(5,1fr)}
+ .tabs:has(#customTab:not([hidden])){grid-template-columns:repeat(6,1fr)}
  main,.bar,.tabs{padding:0 16px}.bar{height:auto;padding-block:10px;flex-wrap:wrap}
  #state{margin-left:auto}.bar .actions{order:4;width:100%;justify-content:space-between;gap:2px}
  .workspace{grid-template-columns:minmax(0,1fr)}.heading{margin:16px 0}
@@ -176,6 +189,19 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  .actions button{padding:0 9px}.demo{font-size:10px}.bar .actions{gap:0}
  .settings h3{font-size:13px}dialog{padding:14px}
 }
+@media(max-width:700px){
+ #scanView table{min-width:0;display:block}
+ #scanView thead{display:none}
+ #scanView tbody{display:block}
+ #scanView tr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:14px;border-top:1px solid var(--rule)}
+ #scanView td{border:0;padding:0;min-width:0}
+ #scanView td:first-child{font-weight:600}
+ #scanView td:nth-child(3){color:var(--muted);text-align:right}
+ #scanView td:last-child{min-width:0;grid-column:2/-1}
+ #scanView .sub{margin-left:4px}
+ #scanView td:last-child .sub:first-child{margin-left:0}
+}
+@media(max-width:420px){.tabs{gap:11px}}
 </style>
 <body>
 <header><div class="bar"><!--BRAND--><span class="crumb">/　换料工作台</span>
@@ -192,6 +218,7 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  <button data-case="case2">陷阱拦截</button>
  <button data-case="case3">电源板</button>
  <button data-case="field">实板脱敏</button>
+ <button id="scanTab" hidden>基础库扫雷</button>
  <button id="customTab" data-dialog="custom" hidden>我的 BOM</button>
 </div></nav>
 <main>
@@ -252,6 +279,24 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
    <p class="source-note"></p>
   </div>
  </div>
+ <section id="scanView" hidden>
+  <div class="heading"><div class="title"><h1>基础库扫雷</h1><span class="demo">离线参考</span></div>
+   <div class="actions"><button id="tryScan">试用 STM32 示例</button><button class="primary" id="exportScan" disabled>导出扫雷 BOM</button></div>
+  </div>
+  <input id="scanFile" type="file" hidden accept=".csv,.xlsx">
+  <label class="drop" id="scanDrop" for="scanFile" tabindex="0" role="button">选择或拖入一份 BOM · CSV / XLSX</label>
+  <p class="sub" role="status" id="scanStatus" hidden></p>
+  <div id="scanMetrics" class="card metrics" hidden></div>
+  <div id="scanTable" class="card audit" hidden>
+   <div class="title"><h2 id="scanName"></h2><span class="sub">预估换料费，未含实时单价差</span></div>
+   <div class="scroll"><table><thead><tr><th>位号</th><th>原值与封装</th><th>当前料号</th><th>状态</th><th>候选与参考库存</th></tr></thead><tbody id="scanRows"></tbody></table></div>
+  </div>
+  <details class="note-fold"><summary>数据来源与核验说明</summary>
+   <p>BASIC_REF_DB · CDFER/jlcpcb-parts-database 国际站基础与优选库镜像，库存仅供参考。优选库在国内 SMT 是否免换料费请另行核实。</p>
+   <p>假设原料为扩展料，按不同基础库平替对应的原料每种估算 20 元，无原编号和型号时按候选去重。优选库、锁定及 DNP 不计。未标 DNP 视作装配。</p>
+   <p>仅提供选型线索，未通过 G01–G22 工程审查。下单前核对国内报价、库存、手册、引脚及焊盘。</p>
+  </details>
+ </section>
 </main>
 <input hidden type="file" accept=".csv" id="bomFile">
 <dialog id="custom">
@@ -279,7 +324,8 @@ pre{font:13px/1.7 var(--mono);padding:14px;border-radius:7px;background:var(--he
  <div class="title"><h2>报价导入</h2><button data-close>关闭</button></div>
  <p>准备人民币 CSV 或单表 XLSX，包含商品编号、型号、品牌及单价或阶梯价。原表没有采集时间时，请填写含时区的真实时间。</p>
  <div id="onlineImport">
-  <h3>选择本地报价</h3>
+  <div class="group" id="quoteMode"><button aria-pressed="true">上传文件</button><button aria-pressed="false">粘贴表格</button></div>
+  <textarea hidden id="quotePaste" rows="5" aria-label="粘贴报价表格" placeholder="粘贴含表头的 Excel / TSV / CSV"></textarea>
   <input id="quoteFile" aria-label="选择报价文件" type="file" accept=".csv,.xlsx">
   <input id="stamp" aria-label="采集时间" placeholder="采集时间，如 2026-12-22T10:00:00+08:00">
   <div class="actions"><button class="primary" id="convert">转换快照</button><button id="getCatalog" disabled>快照 JSON</button><button id="getList" disabled>补证清单</button></div>
@@ -315,7 +361,7 @@ const boardFees=[['工程费','engineering_cny','#8B5CF6'],['钢网费','stencil
 let customFiles=null;
 let current=null,cache=null,end=1000,seq=0,timer,lastCase='case1';
 const s={case:'case1',mode:'economic',boards:5,g10:false,scope:'subset',joints_per_board:null};
-$('#scopePanel').hidden=$('#customTab').hidden=$('#customOpen').hidden=!online;
+$('#scanTab').hidden=$('#scopePanel').hidden=$('#customTab').hidden=$('#customOpen').hidden=!online;
 let pending;
 async function post(url,body,headers,signal){
  const response=await fetch(url,{method:'POST',signal,body,headers:{'X-BOMShift-Token':config.token,...headers}});
@@ -465,6 +511,7 @@ function update(wait=0){
  },wait);
 }
 function choose(id){
+ showScan(false);
  if(id==='case2'&&s.case!=='case2')lastCase=s.case;
  s.case=id;s.g10=id==='case3';
  if(id==='field'||(id==='custom'&&s.mode==='private'))s.mode='economic';
@@ -501,11 +548,11 @@ $('#qty').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('#slider').oninput=e=>quantity(e.target.valueAsNumber,online?250:0);
 $('#theme').onclick=()=>document.documentElement.classList.toggle('dark');
 
+const metric=(label,value,unit,cls='')=>'<div><h3>'+esc(label)+'</h3><output class="'+cls+'">'+
+   esc(value)+(value==null?'':' <small>'+esc(unit)+'</small>')+'</output></div>';
 function draw(){
  const {meta,result:r}=current;
  const switches=meta.curve?.switches||[];
- const metric=(label,value,unit,cls='')=>'<div><h3>'+esc(label)+'</h3><output class="'+cls+'">'+
-   esc(value)+(value==null?'':' <small>'+esc(unit)+'</small>')+'</output></div>';
  $('#metrics').innerHTML=metric('原方案',r.costs['原方案']?.total_cny,'元')+
    metric('决策 · '+r.selected,r.costs[r.selected]?.total_cny,'元')+
    metric('净节省',r.savings_cny,'元','gain')+(s.case==='custom'?
@@ -654,7 +701,9 @@ $('#stepBom').onclick=()=>openDialog(online?'custom':'bom');
 $('#stepQty').onclick=()=>{$('#qty').focus();$('#qty').select()};
 $('#stepAudit').onclick=()=>($('#gates').rows.length?$('.audit'):$('#csv')).scrollIntoView({behavior:'smooth',block:'start'});
 $('#useQuote').onclick=()=>{
- $('#customQuote').files=$('#quoteFile').files;
+ const transfer=new DataTransfer();
+ transfer.items.add(quoteSource);
+ $('#customQuote').files=transfer.files;
  $('#customStamp').value=$('#stamp').value.trim();
  $('#import').close();
  openDialog('custom');
@@ -687,7 +736,18 @@ all('[data-copy]').forEach(b=>b.onclick=async()=>{
 $('#onlineImport').hidden=!online;
 $('#offlineImport').hidden=online;
 let converted;
+let quoteSource;
+const modes=all('#quoteMode button');
+modes.forEach((button,i)=>button.onclick=()=>{
+ clearQuote();
+ modes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ $('#quoteFile').hidden=i===1;
+ $('#quotePaste').hidden=i===0;
+ if(i)$('#quotePaste').focus();
+});
+$('#quotePaste').oninput=clearQuote;
 function clearQuote(){
+ quoteSource=null;
  converted=null;
  $('#useQuote').hidden=true;
  $('#getCatalog').disabled=$('#getList').disabled=true;
@@ -696,21 +756,26 @@ function clearQuote(){
 $('#quoteFile').onchange=$('#stamp').oninput=clearQuote;
 $('#convert').onclick=async()=>{
  clearQuote();
- const file=$('#quoteFile').files[0],stamp=$('#stamp').value.trim();
+ const paste=$('#quotePaste').hidden?'':$('#quotePaste').value;
+ const file=$('#quotePaste').hidden?$('#quoteFile').files[0]:paste.trim()?new File([paste],'quote.csv'):null;
+ const stamp=$('#stamp').value.trim();
  const status=$('#importStatus');
  if(!file||!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608){
   status.textContent='请选择不超过 8 MiB 的 CSV 或 XLSX 报价。';return;
  }
- $('#convert').disabled=$('#quoteFile').disabled=$('#stamp').disabled=true;
+ const controls=[...modes,$('#convert'),$('#quoteFile'),$('#quotePaste'),$('#stamp')];
+ controls.forEach(el=>el.disabled=true);
  try{
   const headers={'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()};
+  if(paste.split(/\r?\n/,1)[0].includes('\t'))headers['X-Format']='tsv';
   if(stamp)headers['X-Captured-At']=stamp;
   converted=await post('/api/import',file,headers);
+  quoteSource=converted.converted_csv?new File([converted.converted_csv],'quote.csv',{type:'text/csv'}):file;
   status.textContent=converted.catalog.source_type+' · '+converted.catalog.parts.length+' 个料号，均待核验。';
   $('#useQuote').hidden=false;
   $('#getCatalog').disabled=$('#getList').disabled=false;
  }catch(err){status.textContent=err.message}
- finally{$('#convert').disabled=$('#quoteFile').disabled=$('#stamp').disabled=false}
+ finally{controls.forEach(el=>el.disabled=false)}
 };
 $('#getCatalog').onclick=()=>download('catalog.json',JSON.stringify(converted.catalog,null,2),'application/json');
 $('#getList').onclick=()=>download('missing_evidence_checklist.md',converted.checklist,'text/markdown');
@@ -828,5 +893,53 @@ $('#runCustom').onclick=async()=>{
  }catch(err){$('#customStatus').textContent=err.message}
  finally{button.disabled=false}
 };
+function showScan(active){
+ $('main').classList.toggle('scanning',active);
+ $('#scanView').hidden=!active;
+ $('#scanTab').setAttribute('aria-pressed',String(active));
+ if(active)all('[data-case],#customTab').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+$('#scanTab').onclick=()=>showScan(true);
+const scanLabels={ALREADY_BASIC:['基础库','ok'],ALREADY_PREFERRED:['优选库','check'],
+ CANDIDATE_FOUND:['可参考','ok'],MANUAL_REVIEW:['人工核对','check'],DNP:['不装配','']};
+function scanRow(r){
+ const link=r.datasheet_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.datasheet_url)+'">手册 ↗</a>':'';
+ const part=r.suggested_lcsc?'<b>'+esc(r.suggested_lcsc)+'</b> '+(r.suggested_tier==='basic'?'基础':'优选'):'';
+ const stock=r.stock==null?'—':'<span class="sub">库存 '+esc(r.stock)+'</span> '+link;
+ return '<tr><td>'+esc(r.designator)+'</td><td>'+esc(r.value)+' <span class="sub">'+esc(r.footprint)+'</span></td>'+
+  '<td>'+esc(r.lcsc||r.matched_lcsc||'—')+'</td><td title="'+esc(r.warnings.join('；'))+'">'+badge(...scanLabels[r.status])+'</td>'+
+  '<td title="'+esc((r.suggested_mfr||r.matched_mfr||'')+' '+r.attrs_summary)+'">'+part+stock+'</td></tr>';
+}
+async function scanFile(file){
+ if($('#tryScan').disabled)return;
+ const msg=$('#scanStatus');
+ $('#tryScan').disabled=$('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=true;
+ msg.hidden=false;msg.textContent='正在核对…';
+ try{
+  if(!file){
+   const res=await fetch('/api/stm32-demo');
+   if(!res.ok)throw Error('无法读取示例');
+   file=new File([await res.blob()],'STM32.csv');
+  }
+  if(!/\.(csv|xlsx)$/i.test(file.name)||file.size>8388608)throw Error('请选择不超过 8 MiB 的 CSV 或 XLSX。');
+  const result=await post('/api/scan-basic',file,{'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()});
+  const k=result.summary;
+  $('#scanMetrics').innerHTML=metric('装配位号',k.populated_lines,'个')+metric('已用基础库',k.already_basic_lines,'个')+
+   metric('可参考平替',k.replaceable_unique_parts,'种')+metric('预估省换料费',k.est_feeder_saving_cny,'元','gain');
+  $('#scanName').textContent=file.name;
+  $('#scanRows').innerHTML=result.rows.map(scanRow).join('');
+  $('#exportScan').onclick=()=>download('scan.csv','\ufeff'+result.csv,'text/csv');
+  msg.hidden=true;
+  $('#exportScan').disabled=$('#scanMetrics').hidden=$('#scanTable').hidden=false;
+ }catch(err){msg.textContent=err.message}
+ finally{$('#tryScan').disabled=false}
+}
+$('#tryScan').onclick=()=>scanFile();
+$('#scanFile').onchange=e=>{if(e.target.files[0])scanFile(e.target.files[0]);e.target.value=''};
+const dropZone=$('#scanDrop');
+dropZone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#scanFile').click()}};
+dropZone.ondragover=e=>{e.preventDefault();dropZone.classList.add('over')};
+dropZone.ondragleave=()=>dropZone.classList.remove('over');
+dropZone.ondrop=e=>{e.preventDefault();dropZone.ondragleave();if(e.dataTransfer.files[0])scanFile(e.dataTransfer.files[0])};
 update();
 </script></body></html>

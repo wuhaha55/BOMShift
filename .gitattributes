@@ -6,3 +6,4 @@ snapshots/*.json text eol=lf
 tests/data/*.json text eol=lf
 evals/llm_bench/*.json text eol=lf
 evals/llm_bench/records/*.json text eol=lf
+src/bomshift/data/basic_ref_parts.csv -text

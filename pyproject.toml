@@ -31,7 +31,10 @@ namespaces = true
 "share/bomshift/examples/real_parts_demo" = ["examples/real_parts_demo/*.csv"]
 "share/bomshift/examples/field_board" = ["examples/field_board/*"]
 
+"share/bomshift/examples/real_stm32_scan" = ["examples/real_stm32_scan/*.csv"]
+
 [tool.setuptools.package-data]
+"bomshift.data" = ["*.csv", "*.json"]
 "bomshift.ingest" = ["client.js"]
 "bomshift.ui" = ["workbench.html", "private_demo.json"]
 
