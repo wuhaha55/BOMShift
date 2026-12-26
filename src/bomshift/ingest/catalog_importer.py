@@ -319,8 +319,12 @@ def checklist(snapshot):
             missing.append("category")
         if p.eol_status in (None, "UNKNOWN"):
             missing.append("eol_status")
-        missing.extend(f"specs.{k}" for k in ("value_base", "voltage_rating_v", "dielectric", "temp_min_c", "temp_max_c")
-                       if getattr(p.specs, k) is None)
+        fields = ["value_base", "voltage_rating_v", "temp_min_c", "temp_max_c"]
+        if p.category == "resistor":
+            fields.extend(("power_rating_w", "tolerance_pct", "tempco_ppm"))
+        else:
+            fields.append("dielectric")
+        missing.extend(f"specs.{k}" for k in fields if getattr(p.specs, k) is None)
         lines.append(f"- [ ] {p.lcsc}  核实适用项 " + "、".join(f"`{k}`" for k in missing))
     return "\n".join(lines) + "\n"
 

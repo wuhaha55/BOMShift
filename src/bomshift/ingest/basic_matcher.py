@@ -12,7 +12,9 @@ from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import re
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
+from datetime import datetime, timezone
+from shutil import copyfile
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -67,7 +69,7 @@ def specs(kind, value, options):
             key, val = "watts", power(token)
         elif token.endswith(("V", "v")):
             key, val = "volts", parse_voltage(token)
-        elif kind == "C" and dielectric(token) in {"X5R", "X7R", "C0G", "Y5V"}:
+        elif kind == "C" and dielectric(token) in {"X5R", "X7R", "C0G", "Y5V", "Z5U"}:
             key, val = "dielectric", dielectric(token)
         else:
             raise ValueError("未知规格")
@@ -90,7 +92,7 @@ def attributes(row):
                                       a.get("Voltage-Supply(Max)")]
     if "Capacitance" in a:
         material = a.get("Temperature Coefficient") or a.get("Dielectric", "")
-        if dielectric(material) in {"X7R", "X5R", "C0G", "Y5V"}:
+        if dielectric(material) in {"X7R", "X5R", "C0G", "Y5V", "Z5U"}:
             return "C", a["Capacitance"], [a.get("Voltage Rating"), material, a.get("Tolerance")]
     return None
 
@@ -160,9 +162,27 @@ class StaticOnly(HTTPRedirectHandler):
         return None
 
 
+def data_status(max_age_days=7, now=None, extra_snapshots=()):
+    """仅核对随包镜像，额外来源由调用方显式提供。"""
+    if max_age_days < 0:
+        raise ValueError("--max-age-days 不得小于 0")
+    meta = json.loads((DATA / "basic_ref_meta.json").read_bytes())
+    actual = hashlib.sha256((DATA / "basic_ref_parts.csv").read_bytes()).hexdigest()
+    modified = parsedate_to_datetime(meta["last_modified"]).astimezone(timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    age = max(0, (now.astimezone(timezone.utc) - modified).days)
+    return dict(basic_db=dict(last_modified=meta["last_modified"], sha256=meta["sha256"],
+                              actual_sha256=actual, sha256_ok=actual == meta["sha256"],
+                              age_days=age, max_age_days=max_age_days, stale=age > max_age_days),
+                snapshots=[dict(source_type="BASIC_REF_DB", as_of=modified.isoformat()), *extra_snapshots])
+
+
 def sync(url=META["source_url"], out=CACHE, sha256=None):
     link = urlsplit(url)
-    if (link.scheme != "https" or not link.netloc.endswith(".github.io") or
+    if (link.scheme != "https" or link.username is not None or link.password is not None
+            or not (link.hostname or "").endswith(".github.io") or link.port not in (None, 443) or
             not link.path.endswith(".csv") or link.query or link.fragment):
         raise ValueError("仅支持 GitHub Pages 静态 HTTPS CSV")
     with build_opener(StaticOnly).open(url, timeout=30) as response:
@@ -176,17 +196,27 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
         raise ValueError("镜像无可用阻容记录")
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
-        path = Path(tmp.name)
-        tmp.write(raw)
-    try:
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+    meta = out.with_suffix(".meta.json")
+    with TemporaryDirectory(dir=out.parent, ignore_cleanup_errors=True) as folder:
+        staged = Path(folder) / "new.csv"
+        staged.write_bytes(raw)
+        if hashlib.sha256(staged.read_bytes()).hexdigest() != digest:
             raise ValueError("缓存 SHA-256 校验失败")
-        path.replace(out)
-        if out == CACHE and modified:
-            out.with_suffix(".meta.json").write_text(json.dumps(dict(sha256=digest, last_modified=modified)), "utf8")
-    finally:
-        path.unlink(missing_ok=True)
+        new_meta = Path(folder) / "new.meta.json"
+        new_meta.write_text(json.dumps(dict(sha256=digest, last_modified=modified, source_url=url)), "utf8")
+        previous = Path(folder) / "old.csv"
+        if out.exists():
+            copyfile(out, previous)
+        staged.replace(out)
+        try:
+            new_meta.replace(meta)
+        except OSError:
+            if previous.exists():
+                previous.replace(out)
+            else:
+                out.unlink()
+            raise
+        _load.cache_clear()
     return dict(path=str(out), count=len(db.codes), sha256=digest)
 
 
@@ -422,11 +452,12 @@ def mirror_part(code, row):
     specs, pins = {}, {}
     if category != "unknown":
         fields = {"tolerance": "Tolerance"}
+        voltages = ("Voltage Rating", "Voltage", "Voltage-Supply(Max)")
+        fields["voltage"] = next((k for k in voltages if attrs.get(k)), "Voltage Rating")
         if category == "resistor":
-            fields.update(value="Resistance", power="Power(Watts)", tempco="Temperature Coefficient",
-                          voltage="Voltage" if attrs.get("Voltage") else "Voltage-Supply(Max)")
+            fields.update(value="Resistance", power="Power(Watts)", tempco="Temperature Coefficient")
         else:
-            fields.update(value="Capacitance", voltage="Voltage Rating", tempco="Temperature Coefficient")
+            fields.update(value="Capacitance", tempco="Temperature Coefficient")
         for key, name in fields.items():
             if isinstance(attrs.get(name), str):
                 try:

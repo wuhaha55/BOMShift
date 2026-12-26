@@ -52,7 +52,13 @@ def _bom(upload):
     return parse_stream(StringIO(text, newline=""))
 
 
-def optimized_csv(project, changes):
+def export_selection(project, result):
+    first = result.get("first_assignments", {})
+    return optimized_csv(project, result["recommended_plan"] | first, {ref: "FIRST_ASSIGN" for ref in first})
+
+
+def optimized_csv(project, changes, modes=None):
+    modes = modes or {}
     out = StringIO(newline="")
     writer = csv.writer(out)
     def emit(cells):
@@ -69,14 +75,16 @@ def optimized_csv(project, changes):
                 emit(row)
         return out.getvalue()
     writer.writerow(["Designator", "Value", "Footprint", "LCSC Part #", "MPN", "Quantity", "DNP",
-                     "Protected_Lock", "Lock_Reason", "Ref_Group", "Variant_ID", "Original_LCSC", "Source_Type"])
+                     "Protected_Lock", "Lock_Reason", "Ref_Group", "Variant_ID", "Original_LCSC", "Source_Type",
+                     "Applied_LCSC", "Assignment_Mode"])
     for p in project.parts:
         code = changes.get(p.designator, p.source_lcsc)
         part = project.gates.index.get(code)
         mpn = project.bom.mpns.get(p.source_line) if p.designator not in changes else None
         cells = [p.designator, p.raw_value, p.source_footprint, code, mpn or (part and part.mpn),
                          p.quantity, int(p.dnp), int(p.protected_lock), p.lock_reason, p.ref_group,
-                         p.variant_id, p.source_lcsc, project.cost.catalog.source_type]
+                         p.variant_id, p.source_lcsc, project.cost.catalog.source_type,
+                         changes.get(p.designator), modes.get(p.designator, "REPLACE") if p.designator in changes else ""]
         emit(cells)
     return out.getvalue()
 
@@ -139,7 +147,7 @@ def custom_analyze(obj):
         result.update(status="INSUFFICIENT_EVIDENCE", missing_fields=sorted(missing))
         if len(result["costs"]) < 2:
             result["savings_cny"] = None
-    if result["selected"] in result["costs"]:
-        result["optimized_csv"] = optimized_csv(project, result["recommended_plan"])
+    if result["selected"] in result["costs"] or "first_assignments" in result:
+        result["optimized_csv"] = export_selection(project, result)
     result["warnings"].append(f"贴装费率 {gates.rules.snapshot_id} · {gates.rules.source_type}，仅供估算")
     return dict(selection=selection, result=result, meta=meta)

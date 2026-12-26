@@ -116,7 +116,11 @@ def _check_plan(checks, sites, groups, boards):
                 continue
             c.messages.pop("G14", None)
             supply(c, need[c.new.lcsc])
-            if not c.blocked and not (c.risk_gain or c.cost_gain):
+            # 首次指派未承诺与原 BOM 合并采购，另核对该位号独立申购的包装及库存约束。
+            if c.first_assign and need[c.new.lcsc] != boards * c.part.quantity:
+                c.note("G16", "首次指派同时核对该位号独立申购需求")
+                supply(c, boards * c.part.quantity)
+            if not c.blocked and not (c.first_assign or c.risk_gain or c.cost_gain):
                 c.lack("G21", "cost_or_risk_benefit")
         _groups(checks, groups)
         remaining = {ref for ref in active if not checks[ref].blocked}
@@ -205,13 +209,16 @@ class GateEngine:
             old = self.index.get(p.source_lcsc)
             new = self.index.get(plan[ref])
             c = checks[ref] = Check(p, old, new, self.rules, self.policy, cfg)
-            if savings is not None and savings > 0:
+            c.first_assign = not p.source_lcsc and old is None and new is not None
+            if c.first_assign:
+                c.note("G21", "首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验")
+            elif savings is not None and savings > 0:
                 c.cost_gain = True
                 c.savings_cny = savings
             _protect(c)
             freshness(c, self.catalog)
             c.mark_checked("G21")
-            if not old:
+            if not old and not c.first_assign:
                 c.lack("G21", "source_lcsc" if not p.source_lcsc else "source_snapshot")
             if not new:
                 c.lack("G21", "candidate_snapshot" if plan[ref] else "candidate_lcsc")

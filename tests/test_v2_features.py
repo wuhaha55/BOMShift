@@ -201,7 +201,8 @@ def test_stdio_subprocess():
     assert [obj["id"] for obj in replies] == [1, 2, 3, 4, 5]
     tools = replies[1]["result"]["tools"]
     assert {t["name"] for t in tools} == {"bomshift_analyze_bom", "bomshift_compare_quantities",
-                                         "bomshift_import_catalog", "bomshift_inspect_ref"}
+                                         "bomshift_import_catalog", "bomshift_inspect_ref",
+                                         "bomshift_data_status", "bomshift_refresh_data"}
     assert all(t["inputSchema"]["additionalProperties"] is False for t in tools)
     for obj in replies[2:]:
         result = obj["result"]

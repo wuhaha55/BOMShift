@@ -27,9 +27,9 @@ def _geometry(c: Check):
     changed = bool(old and new and old != new)
     if changed:
         c.note("G07", f"封装从 {old} 变为 {new}")
-    if not c.old or not c.old.pads or not c.new.pads:
+    if not c.new.pads or (not c.first_assign and (not c.old or not c.old.pads)):
         c.warn("G07", "缺焊盘几何数据，仅能核对名称，需核实数据手册")
-    else:
+    elif not c.first_assign:
         tolerance = c.site.pad_tolerance_mm
         if tolerance is None:
             tolerance = c.gates["G07"]["pad_tolerance_mm"]
@@ -55,6 +55,8 @@ def _geometry(c: Check):
 def _pins(c: Check):
     c.mark_checked("G08")
     for prefix, part in (("source", c.old), ("candidate", c.new)):
+        if c.first_assign and prefix == "source":
+            continue
         if not part or not part.pin_count:
             c.lack("G08", prefix + ".pin_count")
         if not part or not part.pin_map or len(part.pin_map) != part.pin_count:
@@ -112,12 +114,14 @@ def physical(c: Check):
         else:
             c.note("G11", "未声明净空，高度增量未知")
     oriented = normalize_category(c.new.category) in CAPS | DIODES | ICS
-    if oriented or c.old:
+    if oriented or c.old or c.first_assign:
         c.mark_checked("G12")
     if oriented:
-        if (not c.site.orientation_verified or not c.old or not c.old.pin1_mark
-                or c.old.pin1_mark != c.new.pin1_mark):
+        mark_ok = bool(c.new.pin1_mark) and (c.first_assign or (c.old and c.old.pin1_mark == c.new.pin1_mark))
+        if not c.site.orientation_verified or not mark_ok:
             c.warn("G12", "需在下单预览核对极性、Pin1 与丝印")
+    if c.first_assign and c.new.tape_rotation_deg is None:
+        c.warn("G12", "候选卷带角度未知，核对 CPL 旋转角")
     if c.old and (c.old.tape_rotation_deg is None or c.new.tape_rotation_deg is None
                   or c.old.tape_rotation_deg != c.new.tape_rotation_deg):
         c.warn("G12", "卷带角度有差异或未知，核对 CPL 旋转角")

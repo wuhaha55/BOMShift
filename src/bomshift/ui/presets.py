@@ -132,6 +132,9 @@ def sample(project, n, joints=None, *, details=False):
                       costs=_bars(batch["totals"], joints is not None), checks=checks, warnings=batch["warnings"],
                       eco=[e["plan"] for e in batch["eco"]])
         if details:
+            if "first_assignments" in batch:
+                result["first_assignments"] = batch["first_assignments"]
+                result["avoidable_feeder_fee_upper_bound_cny"] = batch["avoidable_feeder_fee_upper_bound_cny"]
             result["reasons"] = [d["reasons"] for group in batch["decisions"].values() for d in group]
             result["missing_prices"] = batch.get("missing_prices", [])
             for name, total in batch["totals"].items():

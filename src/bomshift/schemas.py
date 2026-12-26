@@ -329,6 +329,7 @@ class Verdict(StrEnum):
 class DecisionEnvelope(Contract):
     """校验上游给出的证据摘要。硬拒绝优先，不能用待核或收益掩盖。"""
 
+    assignment_mode: Literal["REPLACE", "FIRST_ASSIGN"] = "REPLACE"
     group_savings_cny: Nonnegative | None = None
     verdict: Verdict
     reasons: tuple[Text, ...] = Field(min_length=1)
@@ -354,6 +355,13 @@ class DecisionEnvelope(Contract):
     evidence_complete: StrictBool = False
     benefit: Literal["cost", "risk", "both"] | None = None
 
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        data = handler(self)
+        if self.assignment_mode == "REPLACE":
+            data.pop("assignment_mode", None)
+        return data
+
     @model_validator(mode="after")
     def consistent_verdict(self) -> Self:
         insufficient = bool(self.missing_fields or self.insufficient_gates)
@@ -369,7 +377,7 @@ class DecisionEnvelope(Contract):
             required = Verdict.INSUFFICIENT_EVIDENCE
         elif self.review_gates:
             required = Verdict.CONDITIONAL_REVIEW
-        elif self.all_gates_passed and self.evidence_complete and self.benefit:
+        elif self.all_gates_passed and self.evidence_complete and (self.benefit or self.assignment_mode == "FIRST_ASSIGN"):
             required = Verdict.APPROVED_CANDIDATE
         else:
             raise ValueError("没有支持该结论的门禁记录或收益证据")

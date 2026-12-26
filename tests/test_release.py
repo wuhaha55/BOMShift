@@ -84,7 +84,11 @@ def test_redacted_field_board():
     assert not batch["recommended_plan"] and not batch["totals"] and not data["eco"]
     assert batch["verdict_counts"] == {"INSUFFICIENT_EVIDENCE": 9}
     ds = batch["decisions"]["缺证测试"]
-    assert sum("source_lcsc" in d["missing_fields"] for d in ds) == 7
+    first = [d for d in ds if d.get("assignment_mode") == "FIRST_ASSIGN"]
+    assert len(first) == 7 and not batch["first_assignments"]
+    assert all("source_lcsc" not in d["missing_fields"] and
+               {"candidate.pin_count", "candidate.pin_map", "candidate.eol_status"} <= set(d["missing_fields"])
+               for d in first)
     assert sum("raw_value" in d["missing_fields"] for d in ds) == 2
     assert all(d["snapshot_ids"] and d["checked_gates"] for d in ds)
     assert all("DEMO_SYNTHETIC" in view for view in render(data))

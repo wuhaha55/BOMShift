@@ -70,6 +70,7 @@ class Check:
         self.origins = dict(part.field_provenance)
         self.rejected, self.review, self.insufficient, self.missing = set(), set(), set(), set()
         self.messages = defaultdict(list)
+        self.first_assign = False
         self.eco_only = False
         self.risk_gain = False
         self.cost_gain = False
@@ -124,7 +125,7 @@ class Check:
         self.mark_checked(gate)
         before = self.original(key)
         after = getattr(self.new.specs, key)
-        if before is None:
+        if before is None and not self.first_assign:
             self.lack(gate, key)
         if after is None:
             self.lack(gate, "candidate." + key)
@@ -146,7 +147,7 @@ class Check:
             verdict = Verdict.INSUFFICIENT_EVIDENCE
         elif self.review:
             verdict = Verdict.CONDITIONAL_REVIEW
-        elif self.risk_gain or self.cost_gain:
+        elif self.first_assign or self.risk_gain or self.cost_gain:
             verdict = Verdict.APPROVED_CANDIDATE
         else:
             self.lack("G21", "cost_or_risk_benefit")
@@ -163,16 +164,19 @@ class Check:
         else:
             action = None
         benefit = None
-        if not self.blocked:
+        if not self.blocked and not self.first_assign:
             benefit = "both" if self.cost_gain and self.risk_gain else "cost" if self.cost_gain else "risk"
         reasons = [f"{g} {self.gates[g]['name']}，{msg}"
                    for g in sorted(self.messages) for msg in self.messages[g]]
-        if self.savings_cny is not None and not self.blocked:
+        if self.first_assign:
+            reasons.append("首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings")
+        elif self.savings_cny is not None and not self.blocked:
             reasons.append(f"当前批量下整组可控成本减少 {self.savings_cny} 元，须整组评估")
         checked = set(self.executed_gates)
         return DecisionEnvelope(
             **trace, verdict=verdict, reasons=reasons, next_action=action,
-            group_savings_cny=self.savings_cny if not self.blocked else None,
+            assignment_mode="FIRST_ASSIGN" if self.first_assign else "REPLACE",
+            group_savings_cny=self.savings_cny if not self.blocked and not self.first_assign else None,
             designator=self.part.designator, variant_id=self.part.variant_id,
             source_line=self.part.source_line, candidate_lcsc=candidate,
             rejected_gates=sorted(self.rejected), review_gates=sorted(self.review),

@@ -247,6 +247,19 @@ class Project:
                      totals={k: _estimate_data(q, self.gates.index) for k, q in quotes.items()},
                      savings_cny=base.total_cny - best.total_cny if base else None,
                      decisions=decisions, verdict_counts=dict(counts), warnings=warnings, eco=eco)
+        first = [d for ds in decisions.values() for d in ds if d.assignment_mode == "FIRST_ASSIGN"]
+        if first and base is None:
+            batch["first_assignments"] = {d.designator: d.candidate_lcsc for d in first
+                                          if d.verdict == Verdict.APPROVED_CANDIDATE}
+            basic = {d.candidate_lcsc for d in first
+                     if d.verdict in (Verdict.APPROVED_CANDIDATE, Verdict.CONDITIONAL_REVIEW)
+                     and not d.eco_only and self.gates.index[d.candidate_lcsc].library_tier == "basic"}
+            limit = self.cost.mode.feeder_change_fee.extended * len(basic) if basic else None
+            batch["avoidable_feeder_fee_upper_bound_cny"] = limit
+            message = "首次指派：无原件价格，不计算 savings_cny"
+            if limit is not None:
+                message += f"；若原件均为扩展料，可避开换料费上限估算为 ¥{limit}（非实省金额）"
+            warnings.append(message)
         if missing_prices:
             batch["missing_prices"] = sorted(missing_prices)
         return to_jsonable_python(batch), plans

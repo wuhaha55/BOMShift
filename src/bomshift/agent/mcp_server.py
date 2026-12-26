@@ -8,6 +8,7 @@ from pydantic import Field
 from bomshift import __version__
 from bomshift.agent.orchestrator import unique_json_pairs
 from bomshift.agent.tools import Query, invoke, render
+from bomshift.ingest import basic_matcher
 from bomshift.ingest.price_provider import overlay_prices
 from bomshift.ingest.catalog_importer import checklist, parse_catalog
 from bomshift.schemas import Contract, PositiveCount
@@ -39,7 +40,18 @@ class Import(Contract):
     captured_at: str | None = Field(default=None, max_length=48)
 
 
+class DataStatus(Contract):
+    pass
+
+
+class RefreshData(Contract):
+    pass
+
+
 _TOOLS = {
+    "bomshift_data_status": (DataStatus, "只读 / 不得生成价格 / 调用扫描前先看 data-status。核对随包镜像与工程快照日期。"),
+    "bomshift_refresh_data": (RefreshData, "不得生成价格 / 调用扫描前先看 data-status；仅刷新固定基础库镜像"
+                              "（*.github.io 静态 CSV + SHA-256 校验，不接受任意 URL，不刷新报价文件，失败不改旧文件，非只读缓存写入）。"),
     "bomshift_analyze_bom": (Analyze, "分析宿主绑定的 BOM，按指定片数复核门禁及成本。"),
     "bomshift_inspect_ref": (Inspect, "查询单个位号的门禁依据，不能更改候选或解锁。"),
     "bomshift_compare_quantities": (Compare, "按严格递增的批量复算并返回成本切换点。"),
@@ -65,6 +77,12 @@ class Server:
         self.state = "new"
 
     def _call(self, args):
+        if isinstance(args, DataStatus):
+            catalog = self.project.gates.catalog
+            return basic_matcher.data_status(extra_snapshots=[
+                dict(source_type=catalog.source_type, as_of=catalog.captured_at.isoformat())])
+        if isinstance(args, RefreshData):
+            return basic_matcher.sync(basic_matcher.META["source_url"], basic_matcher.CACHE)
         if isinstance(args, Import):
             if args.csv_text is None:
                 if self.catalog is None or args.captured_at is not None:
@@ -130,7 +148,7 @@ class Server:
         elif method == "tools/list":
             result = {"tools": [
                 {"name": name, "description": desc, "inputSchema": schema.model_json_schema(),
-                 "annotations": {"readOnlyHint": True, "openWorldHint": False}}
+                 "annotations": {"readOnlyHint": schema is not RefreshData, "openWorldHint": schema is RefreshData}}
                 for name, (schema, desc) in _TOOLS.items()]}
         elif method == "tools/call":
             name = params.get("name")
@@ -140,11 +158,13 @@ class Server:
             try:
                 args = _TOOLS[name][0].model_validate(params.get("arguments", {}))
             except ValueError:
-                return _error(rid, -32602, "工具参数不符合只读契约")
+                return _error(rid, -32602, "工具参数不符合契约")
             try:
                 result = _result(self._call(args))
             except (ValueError, OSError, ArithmeticError):
-                result = _result({"error": "无法核验输入，请核对批量顺序、位号、报价或宿主绑定文件。"}, True)
+                message = ("基础库镜像刷新失败，旧缓存未更新。请检查网络、镜像格式和缓存写入权限。"
+                           if isinstance(args, RefreshData) else "无法核验输入，请核对批量顺序、位号、报价或宿主绑定文件。")
+                result = _result({"error": message}, True)
         else:
             return _error(rid, -32601, "不支持该方法")
         return {"jsonrpc": "2.0", "id": rid, "result": result}

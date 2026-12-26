@@ -139,6 +139,9 @@ def main(argv=None):
     run.set_defaults(apply_suggested=False, captured_at=None, split_curves=False)
     scan.add_argument("--out", type=Path, default=Path("out/scan"))
     scan.add_argument("--apply-suggested", action="store_true", help="确认已核对候选，另加 Applied_LCSC 列")
+    status = sub.add_parser("data-status", help="离线核对随包镜像日期和 SHA-256")
+    status.add_argument("--json", action="store_true")
+    status.add_argument("--max-age-days", type=int, default=7)
     sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
     sync.add_argument("--url", help="GitHub Pages 静态 CSV")
     sync.add_argument("--out", type=Path)
@@ -146,6 +149,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
+        if args.command == "data-status":
+            from bomshift.ingest.basic_matcher import data_status
+            print(json.dumps(data_status(args.max_age_days), ensure_ascii=False, indent=None if args.json else 2))
+            return 0
         if args.command == "sync-basic-db":
             from bomshift.ingest.basic_matcher import CACHE, META, sync
             print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
@@ -260,7 +267,7 @@ def main(argv=None):
             print(json.dumps(result, ensure_ascii=False, indent=2))
             # 硬拒绝本身是有效分析结果，只有模型协议或证据校验失败才报错。
             return int(result["status"] == "MODEL_BLOCKED")
-        from bomshift.ui.custom import optimized_csv
+        from bomshift.ui.custom import export_selection
         from bomshift.ingest.catalog_importer import checklist
         if args.quote:
             from bomshift.ingest.price_provider import FileSnapshotProvider, overlay_prices
@@ -286,13 +293,19 @@ def main(argv=None):
                             notes += f"\n- {decision['designator']}：{'、'.join(decision['missing_fields'])}\n"
             (args.out / "missing_evidence_checklist.md").write_text(notes, encoding="utf8")
         with target.open("x", encoding="utf-8", newline="") as stream:
-            stream.write(optimized_csv(project, data["batches"][0]["recommended_plan"]))
+            stream.write(export_selection(project, data["batches"][0]))
         if args.command == "run":
             batch = data["batches"][0]
+            first = batch.get("first_assignments", {})
+            status = batch["selected"] if batch["totals"] else "INSUFFICIENT_EVIDENCE"
+            if not batch["totals"] and "first_assignments" in batch and not (
+                    {"INSUFFICIENT_EVIDENCE", "REJECTED"} & batch["verdict_counts"].keys()):
+                status = "FIRST_ASSIGN" if first else "FIRST_ASSIGN_REVIEW"
             summary = dict(scan_summary=result["summary"], recommended_plan=batch["recommended_plan"],
                            savings_cny=batch["savings_cny"], report=str(args.out / "report.html"),
                            optimized_bom=str(target), scan_csv=str(csv_path), catalog_json=str(catalog_path),
-                           status="INSUFFICIENT_EVIDENCE" if not batch["totals"] else batch["selected"])
+                           first_assignments=first, status=status,
+                           avoidable_feeder_fee_upper_bound_cny=batch.get("avoidable_feeder_fee_upper_bound_cny"))
             if args.json:
                 print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
             else:

@@ -14,6 +14,7 @@
 # BOMShift
 
 PowerShell / Bash 一键扫雷与复核（无报价时暂停比价） · `bomshift run --bom examples/real_stm32_scan/bom.csv --boards 5 --out out/s3-stm32 --json`
+- Agent Skill 安装与使用：将 [SKILL.md](skills/bomshift/SKILL.md) 所在目录安装到客户端技能目录，提供 BOM 和批量后请求「用 BOMShift 体检」。
 
 > - 镜像库存与价格信息仅供参考，国内实时结算价须自行导入。
 > - 自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。

@@ -346,8 +346,9 @@ def _lot(v, b, refs):
             reasons = [_MONEY.sub("〔未核验金额〕", r) if r.startswith(("G18 ", "G22 ")) else r
                        for r in d["reasons"]]
             reason = " / ".join(reasons + ([d["next_action"]] if d["next_action"] else []))
+            label = ("首次指派 · " if d.get("assignment_mode") == "FIRST_ASSIGN" else "") + _LABELS[verdict]
             outcomes.append((state, [name, ref or "—", refs.get(ref) or "—", d["candidate_lcsc"] or "—",
-                                     _LABELS[verdict], ", ".join(gates) or "通过", reason]))
+                                     label, ", ".join(gates) or "通过", reason]))
     if outcomes:
         v.web.append('<details open><summary>逐位号判定与复核依据</summary>')
         v.text("候选审查", 3)
