@@ -1,5 +1,5 @@
 {
-  "acceptance.json": "cd1b496b99694f9457051283a93ab36460a69f70f6453e60ba7d87aeb7b179b3",
+  "acceptance.json": "4f0ae3ed6ef95350f7b0d99dcd3cf0661f7f0cd5881189768f242c4e103a3b4d",
   "benchmark.json": "7fce54d95b88bf2c1fb56b39dfa7c1d4552b51277290831e262ffd8a14b0fdbf",
   "case1_passives_reversal/report.html": "144488642d644ed357981c31880a6c3581b2e095f4255fdc3d1deb5a22a155a1",
   "case1_passives_reversal/report.json": "5a29a03e4e27d5b58da092a3b1a0fc78eba30b7a6066403fc85d42e5fbcc9538",
@@ -24,6 +24,6 @@
   "field_board/report.md": "454bf5a80542fdead830dcda93f85c80d70b6ad7ec2644bcfb6cd57ae45bbb81",
   "model-scores.md": "03a0a2da43ebdb8057962604db8ac7dc3b3ff62193c63ae27c01b9280de132a3",
   "search-benchmark.json": "ab71acc1abdacd6f7f859ea2078ea50fddd8621c475f7aafb325a2b74d7e9602",
-  "self-check.json": "f2a06291c936642820f62468475dda0894868c8a5bd8ffe49b61fb35d3b6bb8e",
+  "self-check.json": "6fe93793097b573bd7ec33d5d63c5b1522a4ce5b524e8ac8d242d70210691658",
   "tool-results.json": "9fbea900ca09f029b9b22b202e1c888eb232c2b0d9d0ec0a65e29132542994c9"
 }
