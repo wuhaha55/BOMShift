@@ -317,4 +317,4 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None):
                    replaceable_unique_parts=len(unique), est_feeder_saving_cny=20*len(unique),
                    manual_review_lines=counts.count("MANUAL_REVIEW"))
     return dict(source="BASIC_REF_DB", rows=rows, summary=summary, csv=output.getvalue(),
-                note="预估换料费，未含实时单价差。假设原件为扩展料，缺编号按基础库候选去重，优选库不计节省。")
+                note="若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")

@@ -288,7 +288,7 @@ main.scanning>:not(#scanView){display:none}
   <p class="sub" role="status" id="scanStatus" hidden></p>
   <div id="scanMetrics" class="card metrics" hidden></div>
   <div id="scanTable" class="card audit" hidden>
-   <div class="title"><h2 id="scanName"></h2><span class="sub">预估换料费，未含实时单价差</span></div>
+   <div class="title"><h2 id="scanName"></h2><span class="sub">若原为扩展料，不含单价差</span></div>
    <div class="scroll"><table><thead><tr><th>位号</th><th>原值与封装</th><th>当前料号</th><th>状态</th><th>候选与参考库存</th></tr></thead><tbody id="scanRows"></tbody></table></div>
   </div>
   <details class="note-fold"><summary>数据来源与核验说明</summary>
@@ -925,7 +925,7 @@ async function scanFile(file){
   const result=await post('/api/scan-basic',file,{'Content-Type':'application/octet-stream','X-Format':file.name.split('.').pop().toLowerCase()});
   const k=result.summary;
   $('#scanMetrics').innerHTML=metric('装配位号',k.populated_lines,'个')+metric('已用基础库',k.already_basic_lines,'个')+
-   metric('可参考平替',k.replaceable_unique_parts,'种')+metric('预估省换料费',k.est_feeder_saving_cny,'元','gain');
+   metric('可参考平替',k.replaceable_unique_parts,'种')+metric('可避开换料费上限',k.est_feeder_saving_cny,'元','gain');
   $('#scanName').textContent=file.name;
   $('#scanRows').innerHTML=result.rows.map(scanRow).join('');
   $('#exportScan').onclick=()=>download('scan.csv','\ufeff'+result.csv,'text/csv');
