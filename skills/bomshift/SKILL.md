@@ -27,7 +27,7 @@ description: 用 BOMShift 给一块电路板做离线 BOM 体检：基础库扫�
 - 不建议放宽 G01–G22 门禁；不解锁安全件（fuse / TVS / 保险丝等）。
 - 缺字段只报缺字段 + 补证动作；状态是 INSUFFICIENT_EVIDENCE 时不准说“推荐”。
 - 每条回答必须带 `as_of` 与来源（BASIC_REF_DB / USER_EXPORT_CSV）；报价过期或超过 TTL 要标 STALE。
-- 自动匹配只覆盖单颗电阻 / MLCC；其他器件（U / LED / Q / J / Y 等）必须标“人工核对”。
+- 依据 [README.md 三档覆盖范围表](../../README.md#覆盖范围表) 解读 `match_scope`：`auto` 仅给参考候选，`manual` 只查库别并标“人工核对”，`unsupported` 标“未覆盖”；TVS 仍保持 G18 锁定。
 - 不改用户文件、不写回原工程；`run` 只读输入，输出到新目录。
 
 ## 输出模板

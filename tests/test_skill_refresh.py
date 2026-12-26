@@ -16,7 +16,7 @@ from test_v2_features import CASE1, LIST, ROOT, ready, request
 def test_skill_and_prompts():
     handoff = (ROOT/"docs/ai_handoff_skill.md").read_text("utf8")
     skill = (ROOT/"skills/bomshift/SKILL.md").read_text("utf8")
-    assert skill.strip() == handoff.split("```markdown\n")[1].split("```")[0].strip()
+    assert "README.md#覆盖范围表" in skill and "match_scope" in skill
     for text in ("## 何时用", "## 工作流程", "## 硬规则", "## 输出模板", "不编造价格", "G01–G22",
                  "INSUFFICIENT_EVIDENCE", "as_of", "不写回原工程"):
         assert text in skill

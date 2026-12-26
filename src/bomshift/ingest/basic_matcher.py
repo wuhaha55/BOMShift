@@ -18,6 +18,8 @@ from shutil import copyfile
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
+from bomshift.normalize.categories import TIER1_AUTO, TIER2_MANUAL, classify_scan_category
+from .scan_components import footprint, matches, parse_component, requirements
 from .csv_parser import _ALIASES, _flag
 from .xlsx import read_sheet
 from .supply_health import supply_health
@@ -27,7 +29,8 @@ DATA = Path(__file__).parents[1] / "data"
 META = json.loads((DATA / "basic_ref_meta.json").read_text("utf8"))
 CACHE = Path.home() / ".bomshift/basic_ref_parts.csv"
 FIELDS = {"lcsc", "mfr", "package", "attributes", "stock", "datasheet", "basic", "preferred"}
-EXTRA = {"manufacturer": "manufacturer", "brand": "manufacturer", "品牌": "manufacturer",
+EXTRA = {"current": "amps", "电流": "amps", "currentrating": "amps", "dcr": "dcr",
+         "manufacturer": "manufacturer", "brand": "manufacturer", "品牌": "manufacturer",
          "制造商": "manufacturer", "secondsource": "second_source", "第二来源": "second_source",
          "eol": "eol", "nrnd": "nrnd", "eolstatus": "lifecycle", "lifecycle": "lifecycle", "生命周期": "lifecycle",
          "mfr": "mpn", "locked": "lock", "lock": "lock", "ref": "ref",
@@ -106,6 +109,7 @@ class Index:
         self.codes = {}
         self.models = defaultdict(list)
         self.passives = defaultdict(list)
+        self.components = defaultdict(list)
         for row in reader:
             if None in row or any(row.get(key) is None for key in FIELDS):
                 raise ValueError("镜像字段不完整")
@@ -124,6 +128,17 @@ class Index:
             self.codes[code] = item
             if row["mfr"]:
                 self.models[row["mfr"].casefold()].append(item)
+            attrs = json.loads(row["attributes"])
+            if not isinstance(attrs, dict):
+                raise ValueError("无效属性")
+            component = parse_component(row.get("subcategory"), attrs, item)
+            if component:
+                kind, limits = component
+                pkg = footprint(row["package"])
+                if pkg:
+                    item["attrs_summary"] = " · ".join([row["package"], limits["family"], *map(str, attrs.values())])
+                    self.components[kind, pkg].append((item, limits))
+                continue
             parsed = attributes(row)
             if not parsed:
                 continue
@@ -135,7 +150,7 @@ class Index:
             except (ValueError, ZeroDivisionError):
                 continue
             self.passives[kind, package(row["package"]), number].append((item, limits))
-        for entries in self.passives.values():
+        for entries in (*self.passives.values(), *self.components.values()):
             entries.sort(key=lambda pair: (pair[0]["tier"], -pair[0]["stock"]))
 
 
@@ -220,15 +235,19 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
     return dict(path=str(out), count=len(db.codes), sha256=digest)
 
 
-def covered(row, ref):
-    allowed = {"R": ("resistor", "电阻"), "C": ("mlcc_cap", "capacitor", "电容", "mlcc")}
-    return (re.fullmatch("[RC][0-9]+", ref) and
-            not re.search("4D03|阵列|排阻|array|network", row["mpn"] + row["package"], re.I) and
-            (not row["category"] or row["category"].lower() in allowed[ref[0]]))
-
-
 def candidates(db, row, ref):
-    kind = ref[0]
+    category = classify_scan_category(row["category"], ref, row["value"])
+    if category not in ("resistor", "mlcc_cap", "capacitor"):
+        limits = requirements(category, row)
+        pkg = footprint(row["package"])
+        for item, attrs in db.components.get((category, pkg), []):
+            if item["stock"] > 0 and matches(attrs, limits):
+                yield item
+        return
+    kind = "R" if category == "resistor" else "C"
+    if (not re.fullmatch(kind + "[0-9]+", ref) or
+            re.search("4D03|阵列|排阻|array|network", row["mpn"] + row["package"], re.I)):
+        return
     pkg = package(row["package"])
     if not pkg or row["package"].upper().startswith("C" if kind == "R" else "R"):
         raise ValueError(f"封装不明确或不兼容：{row['package']}")
@@ -250,7 +269,9 @@ def candidates(db, row, ref):
 
 
 def match(db, row, ref, locked, dnp, duplicate=False):
-    result = dict(designator=ref, value=row["value"], footprint=row["package"], lcsc=row["lcsc"],
+    category = classify_scan_category(row["category"], ref, row["value"])
+    scope = "auto" if category in TIER1_AUTO else "manual" if category in TIER2_MANUAL else "unsupported"
+    result = dict(category=category, match_scope=scope, designator=ref, value=row["value"], footprint=row["package"], lcsc=row["lcsc"],
                   locked=locked, reason_code="OK", status="MANUAL_REVIEW", warnings=[], suggested_lcsc="",
                   suggested_mfr="", suggested_tier="", stock=None, datasheet_url="", attrs_summary="")
     warnings = result["warnings"]
@@ -262,9 +283,15 @@ def match(db, row, ref, locked, dnp, duplicate=False):
         result["reason_code"] = "AMBIGUOUS"
         warnings.append("重复位号，需人工核对")
         return result
-    if not covered(row, ref):
-        result["reason_code"] = "CATEGORY_NOT_COVERED"
-        warnings.append("仅单颗电阻/MLCC 可自动匹配，此类器件请人工核对")
+    if scope == "unsupported":
+        result["reason_code"] = "UNSUPPORTED_CATEGORY"
+        warnings.append("未识别类别，不提供自动候选")
+        return result
+    if scope == "manual":
+        result["reason_code"] = "MANUAL_REVIEW"
+        warnings.append("仅查库别与手册，请人工核对")
+    if category == "tvs":
+        warnings.append("TVS 属 G18 安全保护类别，门禁分析将保持锁定，仅供人工参考")
     if locked:
         warnings.append("锁定位号，不替换")
     model = row["mpn"] or row["value"]
@@ -285,12 +312,14 @@ def match(db, row, ref, locked, dnp, duplicate=False):
         try:
             item = next(candidates(db, row, ref), None)
         except (ValueError, ZeroDivisionError) as exc:
-            result["reason_code"] = "UNPARSED_VALUE"
+            result["reason_code"] = ("UNPARSED_VALUE" if category in ("resistor", "capacitor", "mlcc_cap")
+                                     else "NO_BASIC_MATCH")
             warnings.append(str(exc))
             return result
         if item:
             result.update(status="CANDIDATE_FOUND", suggested_lcsc=item["lcsc"],
                           suggested_mfr=item["mfr"], suggested_tier=item["tier"])
+            warnings.extend(item.get("parse_notes", []))
             warnings.append("仅供参考，核对规格、封装和国内报价")
     if item:
         result["manufacturer"] = item["manufacturer"]
@@ -336,9 +365,9 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
         raise ValueError("第 1 行：需要唯一 Applied_LCSC 列")
     applied = apply_suggested or "applied" in keys
     extra = ["Suggested_LCSC", "Suggested_MPN", "Suggested_Tier", "Match_Status", "Verify_Note",
-             "Reason_Code"] + (["Applied_LCSC"] if applied else [])
+             "Reason_Code", "Category", "Match_Scope"] + (["Applied_LCSC"] if applied else [])
     extra += ["Supply_Risk", "Stock_Coverage", "Market_Notice", "Stock_Source", "As_Of"]
-    keep = [i for i, name in enumerate(header) if name not in extra and keys[i] not in ("applied", "suggested")]
+    keep = [i for i, name in enumerate(header) if name not in extra and keys[i] not in ("applied", "suggested", "category")]
     emit([header[i] for i in keep] + extra)
     exports, pending, seen = [], [], Counter()
     rows, unique, retained = [], set(), set()
@@ -394,13 +423,13 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
                     r["reason_code"] = "MISSING_DNP"
             r["verify_note"] = "原值 " + row["value"] + "；" + "；".join(r["warnings"])
             r.update(qty_per_board=1 if len(refs) > 1 or dnp else qty,
-                     category=row["category"], mpn=row["mpn"], lifecycle=row["lifecycle"],
+                     mpn=row["mpn"], lifecycle=row["lifecycle"],
                      eol=row["eol"], nrnd=row["nrnd"],
                      second_source=row["second_source"].casefold() not in ("", "0", "no", "false", "否"),
                      manufacturer=row["manufacturer"] or r.get("manufacturer", ""))
             rows.append(r)
             identity = row["lcsc"].upper() or row["mpn"].upper()
-            if r["suggested_tier"] == "basic":
+            if r["suggested_tier"] == "basic" and r["category"] != "tvs":
                 unique.add(identity or ("candidate", r["suggested_lcsc"]))
             elif not dnp and identity:
                 # A locked or unmatched placement keeps the original feeder in use.
@@ -409,9 +438,11 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
             original[keys.index("ref")] = ref
             if len(refs) > 1 and row["qty"]:
                 original[keys.index("qty")] = "1"
-            current = (r["suggested_lcsc"] or row["lcsc"]) if apply_suggested else row["applied"]
+            suggestion = r["suggested_lcsc"] if r["category"] != "tvs" else ""
+            current = (suggestion or row["lcsc"]) if apply_suggested else row["applied"]
             exports.append([original[i] for i in keep] + [r["suggested_lcsc"], r["suggested_mfr"],
-                           r["suggested_tier"], r["status"], r["verify_note"], r["reason_code"]]
+                           r["suggested_tier"], r["status"], r["verify_note"], r["reason_code"],
+                           r["category"], r["match_scope"]]
                            + ([current] if applied else []))
     if not rows:
         raise ValueError("空 BOM")
@@ -434,7 +465,7 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
                    replaceable_unique_parts=len(unique), est_feeder_saving_cny=20*len(unique),
                    manual_review_lines=counts.count("MANUAL_REVIEW"))
     return dict(source="BASIC_REF_DB", supply_health=health, rows=rows, summary=summary, csv=output.getvalue(),
-                note="自动匹配仅覆盖单颗电阻/MLCC 电容，其余器件仅查基础库状态/手册并标为人工核对。"
+                note="自动匹配覆盖单颗电阻/MLCC 及有明确规格的常用器件，人工核对和未覆盖项不自动替换。"
                      "若原件均为扩展料时的换料费上限（未含实时单价差）；优先对齐嘉立创基础库，优选库不计节省。")
 
 

@@ -35,7 +35,7 @@ def test_messy(tmp_path, capsys):
     result = json.loads(capsys.readouterr().out)
     assert "单颗电阻/MLCC" in result["note"]
     rows = result["rows"]
-    assert Counter(r["reason_code"] for r in rows) == dict(CATEGORY_NOT_COVERED=4, AMBIGUOUS=2,
+    assert Counter(r["reason_code"] for r in rows) == dict(NO_BASIC_MATCH=2, MANUAL_REVIEW=2, AMBIGUOUS=2,
                                                          UNPARSED_VALUE=2, MISSING_DNP=2)
     assert all(r["value"] in r["verify_note"] for r in rows)
     # 斜杠是合法参数分隔符，只有这颗明确标称的电容能给出参考，仍缺装配声明。
