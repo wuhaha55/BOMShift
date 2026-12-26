@@ -87,7 +87,8 @@ def parse_component(subcategory, attrs, item):
     if kind in ("mosfet", "bjt"):
         polarity = str(attrs.get("Type" if kind == "mosfet" else "type")).upper()
         allowed = ("N-CHANNEL", "P-CHANNEL") if kind == "mosfet" else ("NPN", "PNP")
-        if polarity not in allowed or not str(attrs.get("Number", "1")).startswith(("1 ", "1x")) and "Number" in attrs:
+        number = str(attrs.get("Number", "")).strip().upper()
+        if polarity not in allowed or (number and number not in ("1", "1 " + polarity, "1X" + polarity)):
             issues.append("极性或单管结构不明确")
             return None
         parsed["polarity"] = polarity
@@ -132,6 +133,12 @@ def requirements(kind, row):
     for k, suffix in (("volts", "V"), ("watts", "W"), ("amps", "A"), ("dcr", "Ω")):
         if row[k]:
             text += " " + row[k] + (suffix if re.fullmatch(r"\d*\.?\d+", row[k]) else "")
+    if kind == "mosfet" and row["rds"]:
+        text += " RDS(on)=" + row["rds"]
+    if kind in ("led", "diode") and row["vf"]:
+        text += " Vf=" + row["vf"]
+    if kind == "led" and row["color"]:
+        limits["color"] = _COLORS.get(row["color"].casefold(), row["color"].casefold())
     allowed = _FIELDS["zener" if family == "zener" else kind]
     for token in re.split(r"[\s,，;]+", text.strip()):
         word = token.casefold()
@@ -165,6 +172,9 @@ def requirements(kind, row):
 
 def matches(attrs, limits):
     for key, value in limits.items():
+        # 条件额定值只在测试点相同时可比较，不能把缺失的测试点当成任意条件。
+        if key in ("Ω", "vf") and attrs.get(key + "_at") != limits.get(key + "_at"):
+            return False
         if key not in attrs:
             return False
         if key in ("Ω", "vf", "F", "clamp"):

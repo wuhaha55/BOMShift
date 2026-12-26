@@ -1,8 +1,8 @@
 {
   "scope": "W6_OFFLINE",
   "ok": true,
-  "tests": 508,
-  "passed": 508,
+  "tests": 536,
+  "passed": 536,
   "coverage": {
     "tc01": true,
     "tc02": true,
@@ -69,7 +69,7 @@
         "failed": [
           "test_case3_eco_only"
         ],
-        "mutation_sha256": "76c274e2a49b8dc7e9664d3f5acc3f41f209417b30f99ba09e98ecaa4fd752aa",
+        "mutation_sha256": "4de4eeafd55bffd4596321553ce4030b5b07b795ae0830881930e51900692b71",
         "rollback": {}
       },
       {

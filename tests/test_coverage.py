@@ -78,3 +78,37 @@ Q3,PNP 10V 1mA,SOT-23,0,NPN
     result = bm.scan_basic(raw.encode(), db=db)
     assert all(not r["suggested_lcsc"] for r in result["rows"])
     assert result["rows"][-2]["match_scope"] == "manual"
+
+
+def test_conditional_ratings_require_same_test_point():
+    from bomshift.ingest.scan_components import matches, measurement
+
+    for key, rating, condition, different in (("Ω", "5Ω", "10V", "5V"), ("vf", "1V", "50mA", "10mA")):
+        attrs = measurement(key, rating + "@" + condition)
+        assert matches(attrs, attrs)
+        assert not matches(attrs, measurement(key, rating + "@" + different))
+        assert not matches(attrs, measurement(key, rating))
+
+
+def test_explicit_columns_are_not_ignored(db):
+    raw = """Designator,Value,Footprint,DNP,RDS(on),Vf,Illumination Color
+Q1,N-CH 60V 115mA,SOT-23,0,1mΩ@10V,,
+D1,Schottky 30V 3A,SMA,0,,1mV@3A,
+LED1,2.4V 20mA,0603,0,,,Blue
+"""
+    assert not any(r["suggested_lcsc"] for r in bm.scan_basic(raw.encode(), db=db)["rows"])
+
+
+def test_existing_tvs_number_not_written_as_applied(db):
+    raw = b"Designator,Value,Footprint,DNP,LCSC\nTVS1,5V 0.5pF 4A 56W,DFN2510-10L,0,C999999999\n"
+    result = bm.scan_basic(raw, db=db, apply_suggested=True)
+    row, = csv.DictReader(StringIO(result["csv"]))
+    assert row["Suggested_LCSC"] and "G18" in row["Verify_Note"]
+    assert row["LCSC"] == "C999999999" and not row["Applied_LCSC"]
+
+
+def test_single_transistor_requires_consistent_polarity():
+    from bomshift.ingest.scan_components import parse_component
+
+    attrs = {"Type": "N-Channel", "Number": "1 P-Channel", "Drain to Source Voltage": "50V"}
+    assert parse_component("MOSFETs", attrs, {}) is None

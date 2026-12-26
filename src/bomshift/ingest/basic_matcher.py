@@ -29,7 +29,9 @@ DATA = Path(__file__).parents[1] / "data"
 META = json.loads((DATA / "basic_ref_meta.json").read_text("utf8"))
 CACHE = Path.home() / ".bomshift/basic_ref_parts.csv"
 FIELDS = {"lcsc", "mfr", "package", "attributes", "stock", "datasheet", "basic", "preferred"}
-EXTRA = {"current": "amps", "电流": "amps", "currentrating": "amps", "dcr": "dcr",
+EXTRA = {"rds(on)": "rds", "vf": "vf", "illuminationcolor": "color", "发光颜色": "color",
+         "voltage-forward(vf)": "vf", "voltage-forward(vf@if)": "vf",
+         "current": "amps", "电流": "amps", "currentrating": "amps", "dcr": "dcr",
          "manufacturer": "manufacturer", "brand": "manufacturer", "品牌": "manufacturer",
          "制造商": "manufacturer", "secondsource": "second_source", "第二来源": "second_source",
          "eol": "eol", "nrnd": "nrnd", "eolstatus": "lifecycle", "lifecycle": "lifecycle", "生命周期": "lifecycle",
@@ -438,8 +440,9 @@ def scan_basic(raw, *, xlsx=False, apply_suggested=False, db=None,
             original[keys.index("ref")] = ref
             if len(refs) > 1 and row["qty"]:
                 original[keys.index("qty")] = "1"
-            suggestion = r["suggested_lcsc"] if r["category"] != "tvs" else ""
-            current = (suggestion or row["lcsc"]) if apply_suggested else row["applied"]
+            current = row["applied"]
+            if apply_suggested and r["category"] != "tvs":
+                current = r["suggested_lcsc"] or row["lcsc"]
             exports.append([original[i] for i in keep] + [r["suggested_lcsc"], r["suggested_mfr"],
                            r["suggested_tier"], r["status"], r["verify_note"], r["reason_code"],
                            r["category"], r["match_scope"]]
