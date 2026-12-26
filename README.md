@@ -24,13 +24,14 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 - **合规零爬虫、AI 只读不越权** —— 严禁爬取商城/绕验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.1.0](https://img.shields.io/badge/version-4.1.0-0969da?style=flat-square)
+![version 4.2.0](https://img.shields.io/badge/version-4.2.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
-![tests 467 passed](https://img.shields.io/badge/tests-467%20passed-2ea043?style=flat-square)
+![tests 471 passed](https://img.shields.io/badge/tests-471%20passed-2ea043?style=flat-square)
+![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本：`v4.1.0`**（新增 BOM 供应链健康评级、3 档市场情景预警与外部公告导入槽，以及 1 文件基础库扫雷、粘贴报价、官方 API 槽位）。详见[封版验收表](ACCEPTANCE.md)。
+**当前版本：`v4.2.0`**（补齐中英文分类映射与真实料号端到端门禁闭环、`checked_gates` 诚实追踪、只读 `Check.original()`、公开模块接口与 GitHub Actions CI）。详见[封版验收表](ACCEPTANCE.md)。
 
 [GitHub 仓库](https://github.com/wuhaha55/BOMShift) · [大白话演示脚本](docs/plain_demo_script.md) · [技术架构](docs/architecture.md) · [能力与合规边界](docs/boundaries.md) · [STM32 扫雷示例](examples/real_stm32_scan/bom.csv)
 
@@ -162,7 +163,7 @@ python evals/llm_bench/run.py --provider openai --base-url $env:OPENAI_BASE_URL 
 - **产线对齐而非绕收费**：基础库常驻贴片机无需人工换料，帮助工程师优先对齐基础库既能提升嘉立创 SMT 产线直通率，也能减少打样因缺货/错料造成的返工。
 - **数据口径**：`DEMO_SYNTHETIC` 为合成快照；`BASIC_REF_DB` 为国际站公开基础/优选库镜像，仅用于候选筛选与参考库存（国内 SMT 请核实优选库是否免换料费与实时人民币结算价）。
 - **单价 ≠ 可互换**：缺证时输出 `INSUFFICIENT_EVIDENCE` 与补证清单。`G16` 提醒复核损耗、包装与余料；`L3 ECO` 仅输出改版提案供工程师评审，不自动修改 PCB。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`467 passed`**，变异测试 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [W7 摘要](docs/client-run.json)。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`471 passed`**（已配置 GitHub Actions CI），变异测试 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [W7 摘要](docs/client-run.json)。
 
 ---
 
