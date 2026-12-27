@@ -25,11 +25,11 @@ PowerShell / Bash 一键扫雷与复核（无报价时暂停比价） · `bomshi
 
 BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛 · 09 降本换料**）的开源 BOM 体检与降本决策工具，基于 Python 3.11+、极简本地工作台与只读 MCP stdio 构建。它帮工程师优先选用常驻贴片机的基础库器件，提升贴片直通率与产线效率；**AI 仅负责意图路由与受限说明，所有匹配、金额计算、硬门禁与副本回滚均由确定性内核执行。**
 
-- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 条公开基础/优选库镜像（零爬虫、离线秒查），按器件类别和明确规格匹配同封装有库存候选并附官方手册链接
+- **拖入 1 份真实 BOM 立即扫雷** —— 内置 1,586 条公开基础/优选库镜像（离线秒查；可选 `fetch-quotes` 联网抓商城展示价），按器件类别和明确规格匹配同封装有库存候选并附官方手册链接
 - **直接粘贴立创报价即算反转点** —— 报价导入支持 `Ctrl+V` 粘贴商城/SMT 配单表格；覆盖 1–5000 片批量扫描、阶梯价反转 `N*`、整单加工费与 G10 改版费
 - **每次推荐都有硬门禁把关** —— G01–G22 逐行校验封装、耐压/功率不降级、库存与余料；缺证暂停推荐，跨封装仅生成 L3 改版提案，绝不自动改板
 - **供应链健康评级与市场情景预警** —— 在「基础库扫雷」按目标批量计算 `0–100 / A–D` 评级（库存覆盖倍数、库属性交期、单源集中度、数据时效），支持 `常规 / 备货季 / 紧缺期` 三档压力测试及外部 `market_notices.json` 公告导入（严禁假造实时行情）
-- **合规零爬虫、AI 只读不越权** —— 严禁爬取商城/绕验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
+- **默认离线、可选在线取价、AI 只读不越权** —— 离线用镜像与用户导出；`fetch-quotes` 可选抓取立创商城公开商品页展示价（限速、缓存、带来源与采集时间，失败回退手动导出），不绕过登录/验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
 ![version 4.5.0](https://img.shields.io/badge/version-4.5.0-0969da?style=flat-square)
@@ -131,10 +131,10 @@ flowchart LR
 
 | 接入模式 | 适用场景 | 权限与合规边界 |
 |---|---|---|
-| **基础库扫雷（1 文件）** | 拖入刚导出的 `BOM.csv`，立刻对齐基础库、查手册 | 纯离线静态镜像，零爬虫、零假价、不改原文件 |
+| **基础库扫雷（1 文件）** | 拖入刚导出的 `BOM.csv`，立刻对齐基础库、查手册 | 纯离线静态镜像、不编价格、不改原文件 |
 | **模式 B（报价核算 / 粘贴表格）** | `Ctrl+V` 贴入立创网页报价或上传 CSV/XLSX 精算 | 纯只读，上传文件仅在 `127.0.0.1` 本机内存中分析 |
 | **模式 A（`lceda-pro` 桥接）** | 嘉立创 EDA 专业版实机导出与同封装副本写回复验 | 原工程不直改；仅写 L2 副本，重开核验失败立即回滚 |
-| **MCP / 官方 API 槽位** | 对接 MCP stdio 客户端、兼容 OpenAI API 或企业官方 API | 4 个只读/导入工具；官方 API 未配凭据时显式回退，绝不爬商城 |
+| **MCP / 官方 API 槽位** | 对接 MCP stdio 客户端、兼容 OpenAI API 或企业官方 API | 4 个只读/导入工具；官方 API 未配凭据时显式回退；可选 fetch-quotes 用公开商品页 |
 
 ## 快速上手
 
@@ -173,6 +173,16 @@ bomshift scan --bom examples/real_stm32_scan/bom.csv --boards 5 --market shortag
 
 # 刷新离线基础/优选库镜像（仅下载公开静态 CSV，校验 SHA-256 后原子替换）
 bomshift sync-basic-db
+
+# 可选：抓取立创商城公开商品页展示价，生成报价 CSV（联网；限速、缓存，可失败回退）
+bomshift fetch-quotes --bom examples/real_stm32_scan/bom.csv --include-candidates --out out/fetch-quotes.csv --sources out/fetch-sources.csv
+bomshift fetch-quotes --codes C25804,C14663 --ladder --out out/quotes-ladder.csv   # 任意料号 + 完整人民币阶梯价（无头 Edge）
+bomshift fetch-quotes --search "10k 0603" --limit 5 --out out/quotes-search.csv   # 关键词/型号检索
+
+# 可选：抓取立创商城公开商品页展示价，生成报价 CSV（联网；限速、缓存，可失败回退）
+bomshift fetch-quotes --bom examples/real_stm32_scan/bom.csv --include-candidates --out out/fetch-quotes.csv --sources out/fetch-sources.csv
+bomshift fetch-quotes --codes C25804,C14663 --ladder --out out/quotes-ladder.csv   # 任意料号 + 完整人民币阶梯价（无头 Edge）
+bomshift fetch-quotes --search "10k 0603" --limit 5 --out out/quotes-search.csv   # 关键词/型号检索
 
 # 全套离线测试（含三厂商记录回放）与六项定点故障注入
 bomshift self-check

@@ -164,6 +164,21 @@ def main(argv=None):
     status = sub.add_parser("data-status", help="离线核对随包镜像日期和 SHA-256")
     status.add_argument("--json", action="store_true")
     status.add_argument("--max-age-days", type=int, default=7)
+    fetch = sub.add_parser("fetch-quotes", help="可选：抓取立创商城公开商品页展示价，生成报价 CSV（联网）")
+    fetch.add_argument("--bom", type=Path, help="BOM CSV/XLSX；与 --codes / --search 可任选其一")
+    fetch.add_argument("--codes", help="直接按立创料号抓取，逗号分隔，如 C25804,C14663")
+    fetch.add_argument("--search", help="按关键词/型号检索后再抓取（取前 --limit 个）")
+    fetch.add_argument("--limit", type=int, default=10, help="--search 取前 N 个料号（1..50）")
+    fetch.add_argument("--out", type=Path, required=True)
+    fetch.add_argument("--include-candidates", action="store_true", help="把扫雷候选料号也抓取")
+    fetch.add_argument("--boards", type=int, default=5)
+    fetch.add_argument("--cache-hours", type=float, default=24.0)
+    fetch.add_argument("--refresh", action="store_true", help="忽略缓存重新抓取")
+    fetch.add_argument("--delay", type=float, default=2.0, help="请求最小间隔秒数")
+    fetch.add_argument("--timeout", type=float, default=30.0)
+    fetch.add_argument("--ladder", action="store_true", help="用无头 Edge 读完整人民币阶梯价（需 playwright+Edge）")
+    fetch.add_argument("--sources", type=Path, help="另存每料号来源 URL/抓取时间")
+    fetch.add_argument("--json", action="store_true")
     sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
     sync.add_argument("--url", help="GitHub Pages 静态 CSV")
     sync.add_argument("--out", type=Path)
@@ -214,6 +229,19 @@ def main(argv=None):
             from bomshift.ingest.basic_matcher import CACHE, META, sync
             print(json.dumps(sync(args.url or META["source_url"], args.out or CACHE, args.sha256)))
             return 0
+        if args.command == "fetch-quotes":
+            from bomshift.ingest.quote_fetch import fetch_quotes
+            if not (args.bom or args.codes or args.search):
+                raise ValueError("fetch-quotes 需要 --bom、--codes 或 --search 之一")
+            source = args.bom
+            pick = [c for c in (args.codes or "").split(",") if c.strip()]
+            summary = fetch_quotes(args.bom, out=args.out, include_candidates=args.include_candidates,
+                                   codes=pick, search=args.search, limit=args.limit,
+                                   boards=args.boards, cache_hours=args.cache_hours, refresh=args.refresh,
+                                   delay=args.delay, timeout=args.timeout, ladder=args.ladder,
+                                   sources=args.sources)
+            print(json.dumps(summary, ensure_ascii=False, indent=None if args.json else 2))
+            return 2 if summary["failed"] else 0
         if args.command in ("scan", "run"):
             from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist

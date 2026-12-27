@@ -16,6 +16,8 @@ _DIELECTRICS = {"C0G", "NP0", "X7R", "X5R", "Y5V", "Z5U"}
 _EXPONENT = {"": 0, "R": 0, "r": 0, "k": 3, "K": 3, "M": 6, "m": -3,
              "u": -6, "µ": -6, "μ": -6, "n": -9, "p": -12}
 _PASSIVE = re.compile(r"(?:[RCL]-?)?((?!0000)[0-9]{4}|01005)")
+# LED 封装只在字面 LED 前缀后跟既有规格尺寸时归一，不推广到其它未知前缀。
+_LED_PACKAGE = re.compile(r"LED[-_ ]?((?!0000)[0-9]{4}|01005)")
 _IC = re.compile(r"(LQFP|TQFP|QFP|MSOP|SOT|SOP|SSOP|TSSOP|SOIC|QFN|DFN|DIP|BGA)[ -]?([1-9][0-9]*(?:-[1-9][0-9]*)?)")
 
 
@@ -115,6 +117,8 @@ def passive_package(text: str) -> str | None:
 def normalize_footprint(raw: str, *, line: int | None = None) -> str:
     """只归一化名称，绝不据此判断焊盘、宽度或引脚兼容。"""
     text = _text(raw, "footprint", line).upper()
+    if match := _LED_PACKAGE.fullmatch(text):
+        return match[1]
     if package := passive_package(text):
         return package
     if re.fullmatch(r"HC-49S-SMD|SMD[1-9][0-9]*-[1-9][0-9]*P|HEADER-[12]X[1-9][0-9]*", text):

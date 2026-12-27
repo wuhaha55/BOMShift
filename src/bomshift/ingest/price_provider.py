@@ -3,6 +3,7 @@
 后续 API 适配器需保留真实采集时间、来源与原始精度。禁止违规爬取或让模型生成价格。
 """
 import os
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,43 @@ class FileSnapshotProvider(PriceProvider):
         return import_catalog(self.path, captured_at=self.captured_at)
 
 
+_BRAND_TOKEN = re.compile(r"[0-9A-Za-z\u3400-\u4dbf\u4e00-\u9fff]+")
+# 法律后缀与通用行业词不能证明厂商相同，也不应单独触发冲突。
+_GENERIC_BRAND_TOKENS = frozenset({
+    "co", "company", "corp", "corporation", "ltd", "limited", "inc", "incorporated",
+    "llc", "plc", "gmbh", "sa", "ag", "kg", "bv", "nv", "srl", "spa", "pte", "pty",
+    "group", "holdings", "holding", "international", "industries", "industry",
+    "electronics", "electronic", "elec", "electric", "electrical", "electro",
+    "mechanics", "mechanical", "technology", "technologies", "tech",
+    "semiconductor", "semiconductors", "semi", "systems", "system",
+    "components", "component", "solutions", "manufacturing", "mfg",
+    "products", "devices", "device", "microelectronics", "microelectronic",
+})
+
+
+def _brand_words(name: str) -> list[str]:
+    """把括号内外、以空白或标点分隔的字母/数字/CJK 连续词都切成候选 token。"""
+    return _BRAND_TOKEN.findall(name.casefold())
+
+
+def brands_match(a: str, b: str) -> bool:
+    """判断两个厂商标注是否指向同一厂商。
+
+    大小写不敏感；括号内外的名称都参与比较；忽略法律后缀和通用行业词。
+    名称归一化后完全相同，或双方存在任一长度不少于 3 的有信息 token 相同，
+    即视为同一厂商。不建立中英文别名映射，仅依赖共享的英文/数字 token。
+    """
+    if not a or not b:
+        return False
+    words_a = _brand_words(a)
+    words_b = _brand_words(b)
+    if "".join(words_a) == "".join(words_b):
+        return True
+    tokens_a = {w for w in words_a if len(w) >= 3 and w not in _GENERIC_BRAND_TOKENS}
+    tokens_b = {w for w in words_b if len(w) >= 3 and w not in _GENERIC_BRAND_TOKENS}
+    return bool(tokens_a & tokens_b)
+
+
 def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=None) -> CatalogSnapshot:
     """按料号叠加报价。保留工程规格，禁止用冲突身份的低价覆盖原件。"""
     if eval_clock and max(base.captured_at, quote.captured_at) > eval_clock:
@@ -37,7 +75,7 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
         if old is None:
             parts[row.lcsc] = row
             continue
-        if (old.mpn != row.mpn or old.manufacturer != row.manufacturer
+        if (old.mpn != row.mpn or not brands_match(old.manufacturer, row.manufacturer)
                 or row.category not in ("unknown", old.category)):
             raise ValueError(f"{row.lcsc} 型号、品牌或类别与工程快照不符")
         defaults = default_fields(old)
