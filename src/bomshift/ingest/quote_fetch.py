@@ -29,9 +29,9 @@ EASYEDA = "https://easyeda.com/api/products/{code}/components?version=6.4.19.5"
 SEARCH = "https://easyeda.com/api/eda/product/search?keyword={keyword}&page=1&pageSize={limit}"
 ITEM = "https://item.szlcsc.com/{pid}.html"
 HOME = "https://www.szlcsc.com/"
-COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "币种", "库存", "最小起订量",
+COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "价格口径", "展示末档参考(非起订)", "币种", "库存", "最小起订量",
            "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册"]
-SOURCES = ["lcsc", "product_id", "url", "price", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning"]
+SOURCES = ["lcsc", "product_id", "url", "price", "static_last_tier_ref", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning"]
 _CACHE = ".bomshift/quotes_cache.json"
 LADDER_JS = r"""() => {
   const sec = document.querySelector('[data-anchor-id="gm"]');
@@ -152,6 +152,9 @@ def parse_item(html):
     stock = _count(web.get("totalStockNumber"))
     if stock is None:
         stock = _count(rec.get("stockNumber"))
+    moq = _count(web.get("limitNumberEncapPrice"))
+    if moq is not None and moq <= 0:
+        moq = None
     params = []
     for item in web.get("paramList") or []:
         name, value = item.get("parameterName"), item.get("parameterDetailValue")
@@ -166,7 +169,7 @@ def parse_item(html):
     return {
         "mpn": rec.get("productModel") or "", "brand": (web.get("brandVO") or {}).get("brandName") or "",
         "package": rec.get("encapsulationModel") or "", "catalog": (web.get("currentCatalog") or {}).get("catalogName") or "",
-        "stock": stock, "moq": rec.get("minBuyNumber"),
+        "stock": stock, "moq": moq,
         "mpq": rec.get("productMinEncapsulationNumber"), "reel": rec.get("productMinEncapsulationNumber"),
         "smt_label": label, "tier": tier, "price": pp.get("price"), "name": rec.get("productName") or "",
         "params": "; ".join(params), "datasheet": pdf,
@@ -492,11 +495,16 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             continue
         lad = ladders.get(code, {})
         tiers = lad.get("tiers") or []
+        basis_code = bases[code]
+        static_ref = "" if tiers or item.get("price") is None else str(item.get("price"))
         row = {
             "商品编号": code, "型号": item.get("mpn") or "", "品牌": item.get("brand") or "",
             "封装": item.get("package") or "", "分类": _category(category, item),
-            "单价(元)": "" if item.get("price") is None or tiers else str(item.get("price")),
+            # 静态回退的 price 仅为末档展示价，不得填入单价列进入 TCO 计算。
+            "单价(元)": "",
             "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers),
+            "价格口径": basis_code,
+            "展示末档参考(非起订)": static_ref,
             "币种": "CNY",
             "库存": lad.get("stock") if lad.get("stock") is not None else
                     ("" if item.get("stock") is None else item.get("stock")),
@@ -522,7 +530,8 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             for row in rows:
                 item = items[row["商品编号"]]
                 writer.writerow(dict(lcsc=row["商品编号"], product_id=item.get("product_id", ""),
-                                     url=item.get("url", ""), price=row["单价(元)"], tiers=row["阶梯价"],
+                                     url=item.get("url", ""), price=row["单价(元)"],
+                                     static_last_tier_ref=row["展示末档参考(非起订)"], tiers=row["阶梯价"],
                                      stock=row["库存"], smt_label=item.get("smt_label", ""), name=row["描述"],
                                      fetched_at=row["采集时间"], error="", price_basis=bases[row["商品编号"]],
                                      warning=warnings.get(row["商品编号"], "")))

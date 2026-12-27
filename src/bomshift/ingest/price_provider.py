@@ -65,10 +65,12 @@ def brands_match(a: str, b: str) -> bool:
     return bool(tokens_a & tokens_b)
 
 
-def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=None) -> CatalogSnapshot:
+def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=None,
+                   allow_unpriced=()) -> CatalogSnapshot:
     """按料号叠加报价。保留工程规格，禁止用冲突身份的低价覆盖原件。"""
     if eval_clock and max(base.captured_at, quote.captured_at) > eval_clock:
         raise ValueError("报价晚于工程评估时间")
+    unpriced_ok = {str(code).upper() for code in allow_unpriced}
     parts = {p.lcsc: p for p in base.parts}
     for row in quote.parts:
         old = parts.get(row.lcsc)
@@ -99,7 +101,10 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
             updates["param_confidence"] = confidence(old, defaults - evidence.keys())
         updates.update(evidence, specs=specs, moq=row.moq, mpq=row.mpq, stock=row.stock)
         if not row.price_tiers:
-            raise ValueError(f"{row.lcsc} 缺少价格")
+            if row.lcsc.upper() in unpriced_ok:
+                updates["price_tiers"] = None
+            else:
+                raise ValueError(f"{row.lcsc} 缺少价格")
         parts[row.lcsc] = type(old).model_validate(old.model_dump() | updates)
     # 部分更新不延长其余工程证据的有效期，也不将演示数据升级为实价。
     source = SourceType.DEMO_SYNTHETIC if base.source_type == SourceType.DEMO_SYNTHETIC else quote.source_type

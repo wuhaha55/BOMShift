@@ -238,13 +238,13 @@ def sync(url=META["source_url"], out=CACHE, sha256=None):
     return dict(path=str(out), count=len(db.codes), sha256=digest)
 
 
-def merge_quote(db, quote_snapshot):
+def merge_quote(db, quote_snapshot, *, allow_unpriced=()):
     """按本次报价建立独立视图。只有镜像已解析的规格可参与自动发现。"""
     from copy import copy
     from .price_provider import overlay_prices
 
     codes = {part.lcsc for part in quote_snapshot.parts}
-    validated = overlay_prices(mirror_catalog(db, codes, typed=True), quote_snapshot)
+    validated = overlay_prices(mirror_catalog(db, codes, typed=True), quote_snapshot, allow_unpriced=allow_unpriced)
     evidence = {part.lcsc: part for part in validated.parts}
     view = copy(db)
     view.quote_source = quote_snapshot.source_type

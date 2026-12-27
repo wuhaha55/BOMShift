@@ -29,8 +29,9 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(qf, "browser_ladders", AsyncMock(side_effect=ValueError("PLAYWRIGHT_UNAVAILABLE")))
 
 
-def page(price=0.0043, name="厚膜电阻 10kΩ ±1% 100mW"):
+def page(price=0.0043, name="厚膜电阻 10kΩ ±1% 100mW", limit_moq="100"):
     data = {"props": {"pageProps": {"price": price, "webData": {
+        "limitNumberEncapPrice": limit_moq,
         "productRecord": {"productModel": "0603WAF1002T5E", "encapsulationModel": "0603",
                           "stockNumber": 12654929, "minBuyNumber": 1, "productMinEncapsulationNumber": 5000,
                           "smtLabel": "SMT基础库", "productName": name,
@@ -84,8 +85,9 @@ def test_parse_and_write(tmp_path):
     row = rows[0]
     assert row["商品编号"] == "C1" and row["型号"] == "0603WAF1002T5E"
     assert row["品牌"] == "UNI-ROYAL(厚声)" and row["封装"] == "0603" and row["分类"] == "resistor"
-    assert row["单价(元)"] == "0.0043" and row["币种"] == "CNY" and row["库存"] == "12654929"
-    assert row["库类型"] == "基础库" and row["最小起订量"] == "1" and row["整盘"] == "5000"
+    assert row["单价(元)"] == "" and row["阶梯价"] == "" and row["价格口径"] == "LAST_TIER_STATIC_FALLBACK"
+    assert row["展示末档参考(非起订)"] == "0.0043" and row["币种"] == "CNY" and row["库存"] == "12654929"
+    assert row["库类型"] == "基础库" and row["最小起订量"] == "100" and row["整盘"] == "5000"
     assert row["数据手册"] == "https://atta.szlcsc.com/upload/a.pdf"
     assert "阻值=10kΩ" in row["规格参数"] and row["采集时间"] == NOW.isoformat()
 
@@ -95,9 +97,15 @@ def test_import_catalog_reads_output(tmp_path):
     snapshot = parse_catalog(out.read_bytes())
     part = snapshot.parts[0]
     assert part.lcsc == "C1" and part.library_tier == "basic" and part.stock == 12654929
-    assert part.price_tiers[0].unit_price == Decimal("0.0043")
+    # 静态回退的末档展示价不得被当作单一报价进入 TCO。
+    assert part.price_tiers is None and part.moq == 100
     assert part.category == "resistor"
     assert part.specs.value_base == Decimal("10000")
+
+
+@pytest.mark.parametrize("limit_moq,expected", [("100", 100), (50, 50), ("", None), (None, None), (0, None)])
+def test_static_moq_uses_limit_number_encap_price(limit_moq, expected):
+    assert qf.parse_item(page(limit_moq=limit_moq))["moq"] == expected
 
 
 def test_cache_and_refresh(tmp_path):
@@ -191,6 +199,7 @@ def test_ladder_mode(tmp_path):
     assert summary["ladder"] == 1
     row = list(csv.DictReader(StringIO((tmp_path / "q.csv").read_text(encoding="utf-8-sig"))))[0]
     assert row["单价(元)"] == "" and row["阶梯价"] == "100+:0.0083;1000+:0.0063"
+    assert row["价格口径"] == "RENDERED_LADDER" and row["展示末档参考(非起订)"] == ""
     assert row["最小起订量"] == "100" and row["库存"] == "123"
     part = parse_catalog((tmp_path / "q.csv").read_bytes()).parts[0]
     assert [(t.min_qty, str(t.unit_price)) for t in part.price_tiers] == [(100, "0.0083"), (1000, "0.0063")]
@@ -325,16 +334,24 @@ def test_run_fetch_and_explicit_priority(tmp_path, monkeypatch, capsys):
         assert kw["out"] == out / "quotes.csv" and kw["sources"] == out / "fetch-sources.csv"
         kw["out"].write_bytes(quote.read_bytes())
         kw["sources"].write_text("lcsc,error")
-        return dict(ok=1, failed=[dict(code="C2", reason="HTTP_403")])
+        return dict(ok=1, failed=[dict(code="C2", reason="HTTP_403")],
+                    price_basis="LAST_TIER_STATIC_FALLBACK", warnings={"C1": "LADDER_TIMEOUT"})
 
     fetch = Mock(side_effect=fake)
     monkeypatch.setattr(qf, "fetch_quotes", fetch)
-    assert main(args + [str(out)]) == 0
-    assert (out / "report.html").exists() and "HTTP_403" in capsys.readouterr().err
+    assert main(args + [str(out), "--json"]) == 0
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+    assert payload["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
+    assert payload["warnings"] == {"C1": "LADDER_TIMEOUT"}
+    assert "HTTP_403" in captured.err
+    assert "LAST_TIER_STATIC_FALLBACK" in (out / "report.md").read_text("utf8")
+    assert "LADDER_TIMEOUT" in (out / "report.html").read_text("utf8")
     with pytest.raises(SystemExit):
         main(args + [str(out)])
     assert main(args + [str(tmp_path / "explicit"), "--quote", str(quote)]) == 0
     assert "忽略 --fetch-quotes" in capsys.readouterr().err
+    assert "LAST_TIER_STATIC_FALLBACK" in (tmp_path / "explicit" / "report.md").read_text("utf8")
     fetch.assert_called_once()
 
 
@@ -355,7 +372,8 @@ def test_mixed_basis_and_rendered_stock(tmp_path):
     rows = list(csv.DictReader(StringIO(src.read_text("utf-8-sig"))))
     assert rows[0]["stock"] == "12654929" and rows[1]["stock"] == "9"
     assert rows[1]["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
-    assert rows[1]["warning"] == "LADDER_MISSING" and rows[1]["price"] == "0.0043"
+    assert rows[1]["warning"] == "LADDER_MISSING" and rows[1]["price"] == ""
+    assert rows[1]["static_last_tier_ref"] == "0.0043"
 
 
 def test_browser_429_then_timeout(monkeypatch):
@@ -395,3 +413,25 @@ def test_browser_ladders_passes_user_agent(monkeypatch):
     asyncio.run(REAL_BROWSER_LADDERS({"C1": 1}, qf.Pace(0), 5, lambda *a: None))
     browser.new_context.assert_awaited_once_with(user_agent=qf.UA)
     browser.close.assert_awaited_once()
+
+
+def test_run_with_static_fallback_does_not_fail_or_price(tmp_path, capsys):
+    # 使用真实镜像中的 C25804，静态回退留空单价时 overlay 不崩溃且不计入 TCO。
+    out_q = tmp_path / "static_c25804.csv"
+    html = page(price=0.0043, limit_moq="100")
+    def get(url, referer=None):
+        if "/api/products/" in url:
+            return json.dumps({"result": {"lcsc": {"id": 26547}}}).encode()
+        return html.encode()
+    qf.fetch_quotes(codes=["C25804"], out=out_q, delay=0, cache_hours=0, ladder=False,
+                    getter=get, sleep=lambda _: None, now=NOW, cache_path=tmp_path / "c.json")
+    out_dir = tmp_path / "run_out"
+    assert main(["run", "--bom", str(ROOT / "examples/real_stm32_scan/bom.csv"),
+                 "--quote", str(out_q), "--boards", "5", "--out", str(out_dir), "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
+    assert "C25804" in payload["warnings"]
+    assert payload["savings_cny"] is None
+    assert "LAST_TIER_STATIC_FALLBACK" in (out_dir / "report.md").read_text("utf8")
+    assert "LAST_TIER_STATIC_FALLBACK" in (out_dir / "report.html").read_text("utf8")
+    assert "C25804" in (out_dir / "report.md").read_text("utf8")

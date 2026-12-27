@@ -249,6 +249,10 @@ def main(argv=None):
             print(json.dumps(summary, ensure_ascii=False, indent=None if args.json else 2))
             return 2 if summary["failed"] else 0
         fetched_files = ()
+        fetched_files = ()
+        fetch_summary = None
+        quote_meta = None
+        fallback_codes = set()
         if args.command in ("scan", "run"):
             from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist
@@ -287,8 +291,32 @@ def main(argv=None):
                         print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
                     if not summary["ok"]:
                         return 2
+                    fetch_summary = summary
                     fetched_files = (args.quote, sources)
             source = args.quote
+            if args.quote and args.quote.suffix.lower() == ".csv" and args.quote.is_file():
+                with args.quote.open("r", encoding="utf-8-sig", newline="") as stream:
+                    reader = csv.DictReader(stream)
+                    if reader.fieldnames and "价格口径" in reader.fieldnames:
+                        found = []
+                        warns = {}
+                        for r in reader:
+                            b = (r.get("价格口径") or "").strip()
+                            if b and b not in found:
+                                found.append(b)
+                            code = (r.get("商品编号") or "").strip().upper()
+                            if b == "LAST_TIER_STATIC_FALLBACK" and code:
+                                fallback_codes.add(code)
+                                warns[code] = "LAST_TIER_STATIC_FALLBACK"
+                        if found:
+                            quote_meta = {"price_basis": "MIXED" if len(found) > 1 else found[0],
+                                          "warnings": warns, "failed": []}
+            if fetch_summary is not None:
+                quote_meta = {
+                    "price_basis": fetch_summary.get("price_basis") or (quote_meta["price_basis"] if quote_meta else "UNKNOWN"),
+                    "warnings": dict(fetch_summary.get("warnings") or (quote_meta["warnings"] if quote_meta else {})),
+                    "failed": list(fetch_summary.get("failed") or []),
+                }
             quote = load_quote(args.quote, args.captured_at) if args.quote else None
             # 已签核的纯规格快照只用于判定，不作为价格源或扫描候选。
             signed_specs = None
@@ -296,7 +324,7 @@ def main(argv=None):
                 p.param_confidence == "DATASHEET_AI_ACCEPTED" and not p.price_tiers for p in quote.parts
             ):
                 signed_specs, quote = quote, None
-            db = merge_quote(index(), quote) if quote else None
+            db = merge_quote(index(), quote, allow_unpriced=fallback_codes) if quote else None
             source = args.bom
             result = scan_basic(args.bom.read_bytes(), db=db, xlsx=args.bom.suffix.lower() == ".xlsx",
                                 apply_suggested=args.apply_suggested, boards=args.boards,
@@ -315,7 +343,7 @@ def main(argv=None):
             catalog = scan_catalog(result)
             if quote and args.command == "scan":
                 from bomshift.ingest.price_provider import overlay_prices
-                catalog = overlay_prices(catalog, quote)
+                catalog = overlay_prices(catalog, quote, allow_unpriced=fallback_codes)
             catalog_path.write_text(catalog.model_dump_json(indent=2), encoding="utf8")
             missing_path.write_text(checklist(catalog) + "\n国际站参考库存仅见 scan.json，不作国内 G14 库存。\n", encoding="utf8")
             csv_path.write_text(result.pop("csv"), encoding="utf-8-sig", newline="")
@@ -402,10 +430,14 @@ def main(argv=None):
             source = args.quote
             if args.command != "run":
                 quote = load_quote(args.quote, args.captured_at)
-            project = project.with_catalog(overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock))
+            project = project.with_catalog(
+                overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock,
+                               allow_unpriced=fallback_codes))
         elif args.captured_at:
             raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
+        if quote_meta is not None:
+            data = data | {"quote_fetch": quote_meta}
         target = args.out / "optimized_bom.csv"
         export(data, args.out, split_curves=args.split_curves, with_scan=args.command == "run",
                fetched_files=fetched_files)
@@ -436,11 +468,16 @@ def main(argv=None):
                            optimized_bom=str(target), scan_csv=str(csv_path), catalog_json=str(catalog_path),
                            first_assignments=first, status=status,
                            avoidable_feeder_fee_upper_bound_cny=batch.get("avoidable_feeder_fee_upper_bound_cny"))
+            if quote_meta is not None:
+                summary["price_basis"] = quote_meta["price_basis"]
+                summary["warnings"] = quote_meta["warnings"]
             if args.json:
                 print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
             else:
                 print("扫雷候选位号", sum(r["status"] == "CANDIDATE_FOUND" for r in result["rows"]))
                 print("复核结果", summary["status"], "· 推荐", len(batch["recommended_plan"]), "项")
+                if quote_meta is not None:
+                    print("价格口径", quote_meta["price_basis"], "· 警告", len(quote_meta["warnings"]), "项")
                 if batch["savings_cny"] is not None:
                     print("节省", batch["savings_cny"], "元")
                 print("报告", summary["report"], "· BOM", target)

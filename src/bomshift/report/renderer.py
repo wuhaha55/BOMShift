@@ -380,6 +380,13 @@ def render(data):
                  for s in f["segments"]], (0,1))
     for issue in data["input_issues"]:
         v.text(" / ".join(issue["reasons"]))
+    if qf := data.get("quote_fetch"):
+        v.text("取价口径与警告", 2)
+        v.text(f"价格口径：{qf.get('price_basis') or 'UNKNOWN'}")
+        for code, reason in (qf.get("warnings") or {}).items():
+            v.text(f"警告 · {code}：{reason}（静态回退时单价留空，不计入成本核算）")
+        for item in (qf.get("failed") or []):
+            v.text(f"抓价失败 · {item.get('code')}：{item.get('reason')}")
     refs = {p["designator"]: p["source_lcsc"] for p in data["rows"]}
     for batch in data["batches"]:
         _lot(v, batch, refs)

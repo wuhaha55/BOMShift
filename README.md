@@ -167,7 +167,7 @@ bomshift ui
 
 **联网取价说明**　仅显式调用 `fetch-quotes` 或 `run --fetch-quotes` 才抓取商城报价。后者默认在报告目录保存 `quotes.csv` 和 `fetch-sources.csv`，部分成功时继续分析并列出失败料号，全部失败时退出。显式 `--quote` 优先，跳过抓取。
 
-默认自动检测 Playwright 和本机 Edge，读取人民币阶梯价。`--ladder` 要求渲染环境可用，`--no-ladder` 只读静态页。公开展示价非结算价，静态回退仅最后一档展示价，非起订价。请核对来源表的 `price_basis`、`warning` 和 `error`，库存缺失留空。
+默认自动检测 Playwright 和本机 Edge，读取人民币阶梯价。`--ladder` 要求渲染环境可用，`--no-ladder` 只读静态页。公开展示价非结算价，静态回退时 `quotes.csv` 会写入 `价格口径=LAST_TIER_STATIC_FALLBACK`、`单价(元)` 留空（末档价仅放 `展示末档参考(非起订)`，不进入 TCO），最小起订量取 `limitNumberEncapPrice`（缺失留空，不用 `minBuyNumber=1` 兜底）。请核对来源表的 `price_basis`、`warning` 和 `error`，库存缺失留空。
 
 请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。429 按 Retry-After 或有上限的指数退避重试。403、登录或验证码拦截直接失败，请稍后重试或用 `--quote` 导入手动导出的 CSV。
 
