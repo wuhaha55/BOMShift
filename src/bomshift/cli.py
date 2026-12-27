@@ -172,12 +172,18 @@ def main(argv=None):
     fetch.add_argument("--out", type=Path, required=True)
     fetch.add_argument("--include-candidates", action="store_true", help="把扫雷候选料号也抓取")
     fetch.add_argument("--boards", type=int, default=5)
-    fetch.add_argument("--cache-hours", type=float, default=24.0)
-    fetch.add_argument("--refresh", action="store_true", help="忽略缓存重新抓取")
-    fetch.add_argument("--delay", type=float, default=2.0, help="请求最小间隔秒数")
-    fetch.add_argument("--timeout", type=float, default=30.0)
-    fetch.add_argument("--ladder", action="store_true", help="用无头 Edge 读完整人民币阶梯价（需 playwright+Edge）")
-    fetch.add_argument("--sources", type=Path, help="另存每料号来源 URL/抓取时间")
+    run.add_argument("--fetch-quotes", action="store_true", help="联网抓取 BOM 与候选报价后分析")
+    for command in (run, fetch):
+        command.add_argument("--cache-hours", type=float, default=24.0)
+        command.add_argument("--refresh", action="store_true", help="忽略缓存重新抓取")
+        command.add_argument("--delay", type=float, default=2.0, help="请求间隔秒数，至少 1.5")
+        command.add_argument("--timeout", type=float, default=30.0)
+        mode = command.add_mutually_exclusive_group()
+        mode.add_argument("--ladder", action="store_const", const=True, default="auto",
+                          help="要求 playwright + Edge 可用（默认自动检测）")
+        mode.add_argument("--no-ladder", dest="ladder", action="store_const", const=False,
+                          help="仅静态最后一档展示价，非起订价")
+        command.add_argument("--sources", type=Path, help="另存每料号来源、采集时间与失败原因")
     fetch.add_argument("--json", action="store_true")
     sync = sub.add_parser("sync-basic-db", help="更新本地静态选型镜像")
     sync.add_argument("--url", help="GitHub Pages 静态 CSV")
@@ -242,6 +248,7 @@ def main(argv=None):
                                    sources=args.sources)
             print(json.dumps(summary, ensure_ascii=False, indent=None if args.json else 2))
             return 2 if summary["failed"] else 0
+        fetched_files = ()
         if args.command in ("scan", "run"):
             from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist
@@ -261,6 +268,26 @@ def main(argv=None):
                     raise ValueError("公告须为 JSON 数组")
             if args.captured_at is not None and not args.quote:
                 raise ValueError("--captured-at 需要 --quote")
+            if args.command == "run" and args.out.exists() and any(args.out.iterdir()):
+                raise ValueError("请提供新的空报告目录，避免覆盖已有文件")
+            if args.command == "run" and args.fetch_quotes:
+                if args.quote:
+                    print("已提供 --quote，已忽略 --fetch-quotes", file=sys.stderr)
+                else:
+                    from bomshift.ingest.quote_fetch import fetch_quotes
+                    args.out.mkdir(parents=True, exist_ok=True)
+                    args.quote = args.out / "quotes.csv"
+                    sources = args.sources or args.out / "fetch-sources.csv"
+                    if sources.resolve() in (args.bom.resolve(), args.quote.resolve()) or sources.exists():
+                        raise ValueError("--sources 需要新的来源文件路径")
+                    summary = fetch_quotes(args.bom, out=args.quote, include_candidates=True,
+                                           boards=args.boards, cache_hours=args.cache_hours, refresh=args.refresh,
+                                           delay=args.delay, timeout=args.timeout, ladder=args.ladder, sources=sources)
+                    if summary["failed"] or not summary["ok"]:
+                        print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
+                    if not summary["ok"]:
+                        return 2
+                    fetched_files = (args.quote, sources)
             source = args.quote
             quote = load_quote(args.quote, args.captured_at) if args.quote else None
             # 已签核的纯规格快照只用于判定，不作为价格源或扫描候选。
@@ -274,8 +301,6 @@ def main(argv=None):
             result = scan_basic(args.bom.read_bytes(), db=db, xlsx=args.bom.suffix.lower() == ".xlsx",
                                 apply_suggested=args.apply_suggested, boards=args.boards,
                                 market=args.market, notices=notices, eval_date=args.eval_date)
-            if args.command == "run" and args.out.exists() and any(args.out.iterdir()):
-                raise ValueError("请提供新的空报告目录，避免覆盖已有文件")
             scan_dir = args.out / "scan" if args.command == "run" else args.out
             scan_dir.mkdir(parents=True, exist_ok=args.command == "scan")
             csv_path = scan_dir / "scan.csv"
@@ -382,7 +407,8 @@ def main(argv=None):
             raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
         target = args.out / "optimized_bom.csv"
-        export(data, args.out, split_curves=args.split_curves, with_scan=args.command == "run")
+        export(data, args.out, split_curves=args.split_curves, with_scan=args.command == "run",
+               fetched_files=fetched_files)
         if args.quote or project.gates.catalog.source_type == "BASIC_REF_DB":
             notes = checklist(project.gates.catalog)
             for batch in data["batches"]:

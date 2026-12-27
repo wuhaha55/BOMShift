@@ -1,5 +1,10 @@
 """Offline tests for the optional public-page quote fetcher (no network)."""
+import asyncio
 import csv
+from unittest.mock import AsyncMock, Mock
+from urllib.error import HTTPError
+
+import pytest
 import json
 import re
 from decimal import Decimal
@@ -10,9 +15,18 @@ from bomshift.cli import main
 from bomshift.ingest import quote_fetch as qf
 from bomshift.ingest.catalog_importer import parse_catalog
 
+REAL_BROWSER_LADDERS = qf.browser_ladders
+
 ROOT = Path(__file__).resolve().parents[1]
 BOM = "Designator,Value,Footprint,LCSC,DNP,Category\nR1,10K 1% 0.1W,0603,C1,0,resistor\n"
 NOW = qf.datetime(2026, 12, 27, 23, 0, tzinfo=qf.CN)
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch, tmp_path):
+    monkeypatch.setattr(qf.HttpGetter, "__call__", lambda *a: pytest.fail("network disabled"))
+    monkeypatch.setattr(qf, "_CACHE", tmp_path / "offline.json")
+    monkeypatch.setattr(qf, "browser_ladders", AsyncMock(side_effect=ValueError("PLAYWRIGHT_UNAVAILABLE")))
 
 
 def page(price=0.0043, name="厚膜电阻 10kΩ ±1% 100mW"):
@@ -30,7 +44,6 @@ def page(price=0.0043, name="厚膜电阻 10kΩ ±1% 100mW"):
 
 def getter(codes=None, price=0.0043):
     codes = codes or {"C1": 26547}
-    by_pid = {str(v): k for k, v in codes.items()}
     calls = []
 
     def get(url, referer=None):
@@ -109,7 +122,7 @@ def test_retry_then_success(tmp_path):
         if "/api/products/" in url:
             state["n"] += 1
             if state["n"] < 3:
-                raise OSError("403")
+                raise OSError("connection reset")
         return get(url, referer)
 
     waits = []
@@ -127,7 +140,7 @@ def test_all_failed_returns_two(tmp_path, monkeypatch, capsys):
     code = main(["fetch-quotes", "--bom", str(path), "--out", str(tmp_path / "q.csv"), "--delay", "0", "--cache-hours", "0"])
     assert code == 2
     summary = json.loads(capsys.readouterr().out)
-    assert summary["failed"] == ["C1"] and summary["ok"] == 0
+    assert summary["failed"] == [{"code": "C1", "reason": "HTTP_403"}] and summary["ok"] == 0
 
 
 def test_include_candidates(tmp_path):
@@ -181,3 +194,204 @@ def test_ladder_mode(tmp_path):
     assert row["最小起订量"] == "100" and row["库存"] == "123"
     part = parse_catalog((tmp_path / "q.csv").read_bytes()).parts[0]
     assert [(t.min_qty, str(t.unit_price)) for t in part.price_tiers] == [(100, "0.0083"), (1000, "0.0063")]
+
+def test_auto_fallback_and_force(tmp_path, capsys):
+    result, _, _ = run_fetch(tmp_path)
+    assert result["ladder_mode"] == "auto"
+    assert result["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
+    assert "PLAYWRIGHT_UNAVAILABLE" in result["warnings"]["C1"]
+    assert "仅最后一档展示价，非起订价" in capsys.readouterr().err
+    qf.browser_ladders.side_effect = RuntimeError("Edge failed")
+    assert "Edge failed" in run_fetch(tmp_path)[0]["warnings"]["C1"]
+    with pytest.raises(ValueError, match="Edge"):
+        run_fetch(tmp_path, ladder=True)
+
+
+def test_no_ladder(tmp_path, monkeypatch):
+    monkeypatch.setattr(qf, "HttpGetter", lambda timeout: getter()[0])
+    monkeypatch.setattr(qf.time, "sleep", lambda _: None)
+    assert main(["fetch-quotes", "--codes", "C1", "--out", str(tmp_path / "q.csv"), "--no-ladder"]) == 0
+    qf.browser_ladders.assert_not_called()
+
+
+@pytest.mark.parametrize("total,expected", [(0, 0), (42, 42), (-1, 12654929), ("bad", 12654929), (None, 12654929)])
+def test_total_stock(total, expected):
+    html = page().replace('"webData": {', '"webData": {"totalStockNumber": ' + json.dumps(total) + ',')
+    assert qf.parse_item(html)["stock"] == expected
+    assert qf.parse_item(page().replace("12654929", "null"))["stock"] is None
+    assert qf.parse_ladder({"stock": 0})["stock"] == 0
+
+
+@pytest.mark.parametrize("body,reason", [(None, "HTTP_403"), ("请输入验证码", "ANTI_BOT_OR_LOGIN_REQUIRED"),
+                                         ("请先登录", "ANTI_BOT_OR_LOGIN_REQUIRED")])
+def test_stop_batch(tmp_path, body, reason, monkeypatch):
+    call = Mock(side_effect=HTTPError("url", 403, "", {}, None) if body is None else None,
+                return_value=(body or "").encode())
+    factory = Mock(return_value=call)
+    monkeypatch.setattr(qf, "HttpGetter", factory)
+    src = tmp_path / "src.csv"
+    result = qf.fetch_quotes(codes=["C1", "C2"], out=tmp_path / "q.csv", sources=src,
+                             sleep=lambda _: pytest.fail("retry"))
+    assert factory.call_count == call.call_count == 1
+    assert result["failed"][0] == {"code": "C1", "reason": reason}
+    assert next(csv.DictReader(StringIO(src.read_text("utf-8-sig"))))["error"] == reason
+    qf.browser_ladders.assert_not_called()
+
+
+@pytest.mark.parametrize("headers,wait", [({"Retry-After": "7"}, 7), ({"Retry-After": "90"}, 60), ({}, 2)])
+def test_429(headers, wait, monkeypatch):
+    monkeypatch.setattr(qf.random, "uniform", lambda a, b: 0)
+    call = Mock(side_effect=[HTTPError("url", 429, "", headers, None), b"ok"])
+    waits = []
+    assert qf._request(call, "url", None, qf.Pace(0), waits.append) == b"ok"
+    assert waits == [wait]
+
+
+def test_cache_resume_and_ladder_overwrite(tmp_path):
+    cache = tmp_path / "cache.json"
+    get, calls = getter({"C1": 1, "C2": 2})
+    opts = dict(out=tmp_path / "q.csv", delay=0, now=NOW, cache_path=cache)
+
+    def interrupt(url, ref):
+        if "C2" in url:
+            raise KeyboardInterrupt
+        return get(url, ref)
+
+    with pytest.raises(KeyboardInterrupt):
+        qf.fetch_quotes(codes=["C1", "C2"], getter=interrupt, **opts)
+    assert list(json.loads(cache.read_text("utf8"))) == ["C1"]
+    render = Mock(return_value={"C1": {"tiers": [[1, "0.01"]], "stock": 0}})
+    opts.update(getter=get, ladder_getter=render, codes=["C1"])
+    n = len(calls)
+    for _ in range(2):
+        result = qf.fetch_quotes(**opts)
+        assert result["cached"] == ["C1"] and result["price_basis"] == "RENDERED_LADDER"
+    assert len(calls) == n and render.call_count == 1
+    assert next(csv.DictReader(StringIO(opts["out"].read_text("utf-8-sig"))))["库存"] == "0"
+    render.return_value = {"C1": {"tiers": [[1, "0.02"]]}}
+    assert qf.fetch_quotes(refresh=True, **opts)["cached"] == []
+    assert json.loads(cache.read_text("utf8"))["C1"]["ladder"] == render.return_value["C1"]
+    assert qf.fetch_quotes(ladder=False, **opts)["ladder"] == 0
+
+
+def test_browser_waits_and_concurrency():
+    context = AsyncMock()
+    pages, results = [], []
+    active = peak = 0
+
+    async def close():
+        nonlocal active
+        active -= 1
+
+    async def new_page():
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        page = AsyncMock(url="url")
+        pages.append(page)
+        page.goto.return_value = Mock(status=200)
+        page.inner_text.return_value = "现货：0"
+        page.evaluate.return_value = {"rows": [[1, "￥0.1"]], "stock": "0"}
+        page.close.side_effect = close
+        return page
+
+    context.new_page.side_effect = new_page
+    asyncio.run(qf._render(context, dict(C1=1, C2=2, C3=3), qf.Pace(0), 30, lambda *a: results.append(a)))
+    assert peak == 2 and len(results) == 3 and active == 0
+    for page in pages:
+        page.wait_for_selector.assert_awaited_once_with('[data-anchor-id="gm"]', timeout=20000)
+        assert r"/^\d+\+$/" in page.wait_for_function.await_args.args[0]
+        page.wait_for_timeout.assert_not_called()
+
+
+@pytest.mark.parametrize("status,body", [(403, ""), (200, "验证码")])
+def test_browser_block(status, body):
+    page = AsyncMock(url="url")
+    page.inner_text.return_value = body
+    goto = AsyncMock(return_value=Mock(status=status))
+    with pytest.raises(qf.Blocked):
+        asyncio.run(qf._read_page(page, "url", 100, goto))
+    goto.assert_awaited_once()
+    page.wait_for_selector.assert_not_called()
+
+
+def test_run_fetch_and_explicit_priority(tmp_path, monkeypatch, capsys):
+    _, quote, _ = run_fetch(tmp_path)
+    out = tmp_path / "report"
+    args = ["run", "--bom", str(tmp_path / "bom.csv"), "--fetch-quotes", "--boards", "7", "--out"]
+
+    def fake(path, **kw):
+        assert kw["boards"] == 7 and kw["include_candidates"] and kw["ladder"] == "auto"
+        assert kw["out"] == out / "quotes.csv" and kw["sources"] == out / "fetch-sources.csv"
+        kw["out"].write_bytes(quote.read_bytes())
+        kw["sources"].write_text("lcsc,error")
+        return dict(ok=1, failed=[dict(code="C2", reason="HTTP_403")])
+
+    fetch = Mock(side_effect=fake)
+    monkeypatch.setattr(qf, "fetch_quotes", fetch)
+    assert main(args + [str(out)]) == 0
+    assert (out / "report.html").exists() and "HTTP_403" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        main(args + [str(out)])
+    assert main(args + [str(tmp_path / "explicit"), "--quote", str(quote)]) == 0
+    assert "忽略 --fetch-quotes" in capsys.readouterr().err
+    fetch.assert_called_once()
+
+
+def test_run_fetch_zero(tmp_path, monkeypatch, capsys):
+    fail = dict(ok=0, failed=[dict(code="C1", reason="HTTP_403")])
+    monkeypatch.setattr(qf, "fetch_quotes", Mock(return_value=fail))
+    assert main(["run", "--bom", str(bom(tmp_path)), "--fetch-quotes", "--out", str(tmp_path / "out")]) == 2
+    assert json.loads(capsys.readouterr().err) == fail
+
+def test_mixed_basis_and_rendered_stock(tmp_path):
+    src = tmp_path / "sources.csv"
+    data = {"C1": {"tiers": [[1, "0.1"]], "stock": None}, "C2": {"tiers": [], "stock": 9}}
+    result = qf.fetch_quotes(codes=list(data), getter=getter({"C1": 1, "C2": 2})[0],
+                             out=tmp_path / "q.csv", sources=src, delay=0,
+                             ladder_getter=lambda codes, ids: data)
+    assert result["price_basis"] == "MIXED" and result["ladder"] == 1
+    assert result["warnings"] == {"C2": "LADDER_MISSING"}
+    rows = list(csv.DictReader(StringIO(src.read_text("utf-8-sig"))))
+    assert rows[0]["stock"] == "12654929" and rows[1]["stock"] == "9"
+    assert rows[1]["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
+    assert rows[1]["warning"] == "LADDER_MISSING" and rows[1]["price"] == "0.0043"
+
+
+def test_browser_429_then_timeout(monkeypatch):
+    sleep = AsyncMock()
+    monkeypatch.setattr(qf.asyncio, "sleep", sleep)
+    page = AsyncMock(url="url")
+    page.inner_text.return_value = "商品"
+    page.wait_for_function.side_effect = TimeoutError
+    goto = AsyncMock(side_effect=[Mock(status=429, headers={"retry-after": "4"}), Mock(status=200)])
+    with pytest.raises(ValueError, match="LADDER_TIMEOUT"):
+        asyncio.run(qf._read_page(page, "url", 100, goto))
+    sleep.assert_awaited_once_with(4)
+    assert goto.await_count == 2
+
+
+def test_request_interval_floor(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(qf, "HttpGetter", lambda timeout: getter()[0])
+    monkeypatch.setattr(qf.time, "monotonic", lambda: 1)
+    monkeypatch.setattr(qf.random, "uniform", lambda low, high: high)
+    waits = []
+    qf.fetch_quotes(codes=["C1"], out=tmp_path / "q.csv", delay=0, sleep=waits.append, ladder=False)
+    assert waits == [1.5 * 1.25]
+    assert "1.5" in capsys.readouterr().err
+
+
+def test_browser_ladders_passes_user_agent(monkeypatch):
+    import sys, types
+    browser = AsyncMock()
+    browser.new_context = AsyncMock(return_value="ctx")
+    chromium = Mock(launch=AsyncMock(return_value=browser))
+    cm = AsyncMock()
+    cm.__aenter__.return_value = Mock(chromium=chromium)
+    fake_mod = types.SimpleNamespace(async_playwright=lambda: cm)
+    monkeypatch.setitem(sys.modules, "playwright.async_api", fake_mod)
+    render = AsyncMock()
+    monkeypatch.setattr(qf, "_render", render)
+    asyncio.run(REAL_BROWSER_LADDERS({"C1": 1}, qf.Pace(0), 5, lambda *a: None))
+    browser.new_context.assert_awaited_once_with(user_agent=qf.UA)
+    browser.close.assert_awaited_once()

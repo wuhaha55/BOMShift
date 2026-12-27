@@ -165,6 +165,12 @@ bomshift ui
 
 ### 3. CLI 扫雷、镜像更新与一键自检
 
+**联网取价说明**　仅显式调用 `fetch-quotes` 或 `run --fetch-quotes` 才抓取商城报价。后者默认在报告目录保存 `quotes.csv` 和 `fetch-sources.csv`，部分成功时继续分析并列出失败料号，全部失败时退出。显式 `--quote` 优先，跳过抓取。
+
+默认自动检测 Playwright 和本机 Edge，读取人民币阶梯价。`--ladder` 要求渲染环境可用，`--no-ladder` 只读静态页。公开展示价非结算价，静态回退仅最后一档展示价，非起订价。请核对来源表的 `price_basis`、`warning` 和 `error`，库存缺失留空。
+
+请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。429 按 Retry-After 或有上限的指数退避重试。403、登录或验证码拦截直接失败，请稍后重试或用 `--quote` 导入手动导出的 CSV。
+
 PowerShell
 
 ```powershell
@@ -176,13 +182,11 @@ bomshift sync-basic-db
 
 # 可选：抓取立创商城公开商品页展示价，生成报价 CSV（联网；限速、缓存，可失败回退）
 bomshift fetch-quotes --bom examples/real_stm32_scan/bom.csv --include-candidates --out out/fetch-quotes.csv --sources out/fetch-sources.csv
-bomshift fetch-quotes --codes C25804,C14663 --ladder --out out/quotes-ladder.csv   # 任意料号 + 完整人民币阶梯价（无头 Edge）
+bomshift fetch-quotes --codes C25804,C14663 --out out/quotes-ladder.csv   # 按料号抓取，自动尝试阶梯价
 bomshift fetch-quotes --search "10k 0603" --limit 5 --out out/quotes-search.csv   # 关键词/型号检索
 
-# 可选：抓取立创商城公开商品页展示价，生成报价 CSV（联网；限速、缓存，可失败回退）
-bomshift fetch-quotes --bom examples/real_stm32_scan/bom.csv --include-candidates --out out/fetch-quotes.csv --sources out/fetch-sources.csv
-bomshift fetch-quotes --codes C25804,C14663 --ladder --out out/quotes-ladder.csv   # 任意料号 + 完整人民币阶梯价（无头 Edge）
-bomshift fetch-quotes --search "10k 0603" --limit 5 --out out/quotes-search.csv   # 关键词/型号检索
+# 一步抓取原料号与候选，再生成报告（使用新的空目录）
+bomshift run --bom examples/real_stm32_scan/bom.csv --boards 5 --fetch-quotes --out out/run-fetch
 
 # 全套离线测试（含三厂商记录回放）与六项定点故障注入
 bomshift self-check

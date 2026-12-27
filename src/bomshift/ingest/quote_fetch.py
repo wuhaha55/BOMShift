@@ -1,22 +1,22 @@
 """Optional quote fetcher for public LCSC (szlcsc.com) product pages.
 
-No login, no captcha bypass, no browser automation by default. The product page
-is server-rendered with a ``__NEXT_DATA__`` payload (static display price,
-stock, tier, parameters); ``--ladder`` may additionally render the page in
-headless Edge/Chromium to read the full CNY price ladder (起订量+ / ￥单价) that
-is fetched client-side. Values are page display values at capture time, not
-order settlement prices.
+Static display values may be supplemented by a rendered CNY ladder.
+Stop on access challenges. Display prices are not settlement prices.
 """
+import asyncio
 import csv
 import http.cookiejar
 import json
+import math
 import random
 import re
+import sys
+import tempfile
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from bomshift.ingest.csv_parser import parse_csv
@@ -31,7 +31,7 @@ ITEM = "https://item.szlcsc.com/{pid}.html"
 HOME = "https://www.szlcsc.com/"
 COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "币种", "库存", "最小起订量",
            "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册"]
-SOURCES = ["lcsc", "product_id", "url", "price", "tiers", "stock", "smt_label", "name", "fetched_at", "error"]
+SOURCES = ["lcsc", "product_id", "url", "price", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning"]
 _CACHE = ".bomshift/quotes_cache.json"
 LADDER_JS = r"""() => {
   const sec = document.querySelector('[data-anchor-id="gm"]');
@@ -42,7 +42,7 @@ LADDER_JS = r"""() => {
   }
   const body = document.body.innerText;
   const moq = (body.match(/最小起订量\s*([\d,]+)\s*个/) || [])[1] || (body.match(/起订量：\s*([\d,]+)\s*个/) || [])[1] || null;
-  const stock = (body.match(/现货：\s*([\d,]+)/) || [])[1] || null;
+  const stock = (body.match(/现货\s*[:：]?\s*([\d,]+)/) || [])[1] || null;
   return {rows, moq, stock};
 }"""
 
@@ -51,24 +51,54 @@ def now_cn():
     return datetime.now(CN).replace(microsecond=0).isoformat()
 
 
-class HttpGetter:
-    """Cookie-holding GET client; one home visit gives the item pages a session."""
+class Blocked(ValueError):
+    """Stop the batch without attempting to renew the session."""
 
+
+def _check_access(text, url=""):
+    if re.search(r"/(?:login|signin|captcha)(?:[./?#]|$)", url, re.I) or re.search(
+        r"验证码|滑块验证|安全验证|人机验证|请(?:先)?登录|登录后(?:查看|访问)|captcha|"
+        r"verify you are human|access denied|sign in to continue|<title[^>]*>[^<]*(?:登录|login)",
+        text, re.I
+    ):
+        raise Blocked("ANTI_BOT_OR_LOGIN_REQUIRED")
+
+
+def _backoff(index, headers):
+    value = (headers or {}).get("Retry-After") or (headers or {}).get("retry-after")
+    if value:
+        try:
+            seconds = float(value)
+        except ValueError:
+            try:
+                seconds = parsedate_to_datetime(value).timestamp() - time.time()
+            except (ValueError, TypeError, OverflowError):
+                seconds = None
+        if seconds is not None and math.isfinite(seconds):
+            return min(60, max(0, seconds))
+    return min(60, 2 ** (index + 1) + random.uniform(0, 1))
+
+
+class Pace:
+    """One conservative interval across API, static GETs and page navigations."""
+
+    def __init__(self, delay):
+        self.delay = delay
+        self.next_start = 0
+
+    def remaining(self):
+        return max(0, self.next_start - time.monotonic())
+
+    def started(self):
+        self.next_start = time.monotonic() + self.delay + random.uniform(0, self.delay * .25)
+
+
+class HttpGetter:
     def __init__(self, timeout=30.0):
         self.timeout = timeout
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.warmed = False
 
     def __call__(self, url, referer=None):
-        if not self.warmed:
-            self.warmed = True
-            try:
-                self._get(HOME, None)
-            except (OSError, urllib.error.HTTPError):
-                pass
-        return self._get(url, referer)
-
-    def _get(self, url, referer):
         headers = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9",
                    "Accept": "application/json,text/plain,*/*"}
         if "easyeda.com" in url:
@@ -78,6 +108,7 @@ class HttpGetter:
             headers["Referer"] = referer
         request = urllib.request.Request(url, headers=headers)
         with self.opener.open(request, timeout=self.timeout) as response:
+            _check_access("", response.geturl())
             return response.read()
 
 
@@ -101,13 +132,26 @@ def search_codes(keyword, limit, getter):
     return [item["number"] for item in items if isinstance(item, dict) and item.get("number")]
 
 
+def _count(value):
+    text = str(value).strip()
+    if re.fullmatch(r"[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+", text):
+        return int(text.replace(",", ""))
+    if isinstance(value, float) and value.is_integer() and value >= 0:
+        return int(value)
+    return None
+
+
 def parse_item(html):
+    _check_access(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S | re.I))
     match = re.search(r'<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>', html)
     if not match:
         raise ValueError("商品页缺少 __NEXT_DATA__")
     pp = (json.loads(match.group(1)).get("props") or {}).get("pageProps") or {}
     web = pp.get("webData") or {}
     rec = web.get("productRecord") or {}
+    stock = _count(web.get("totalStockNumber"))
+    if stock is None:
+        stock = _count(rec.get("stockNumber"))
     params = []
     for item in web.get("paramList") or []:
         name, value = item.get("parameterName"), item.get("parameterDetailValue")
@@ -122,7 +166,7 @@ def parse_item(html):
     return {
         "mpn": rec.get("productModel") or "", "brand": (web.get("brandVO") or {}).get("brandName") or "",
         "package": rec.get("encapsulationModel") or "", "catalog": (web.get("currentCatalog") or {}).get("catalogName") or "",
-        "stock": rec.get("stockNumber"), "moq": rec.get("minBuyNumber"),
+        "stock": stock, "moq": rec.get("minBuyNumber"),
         "mpq": rec.get("productMinEncapsulationNumber"), "reel": rec.get("productMinEncapsulationNumber"),
         "smt_label": label, "tier": tier, "price": pp.get("price"), "name": rec.get("productName") or "",
         "params": "; ".join(params), "datasheet": pdf,
@@ -136,37 +180,94 @@ def parse_ladder(raw):
         text = str(price).replace("￥", "").replace("¥", "").replace(",", "").strip()
         if isinstance(qty, int) and qty > 0 and re.fullmatch(r"\d+(?:\.\d+)?", text):
             tiers.append([qty, text])
-    def number(name):
-        text = str(raw.get(name) or "").replace(",", "").strip()
-        return int(text) if text.isdigit() else None
-    return {"tiers": tiers, "moq": number("moq"), "stock": number("stock")}
+
+    return {"tiers": tiers, "moq": _count(raw.get("moq")), "stock": _count(raw.get("stock"))}
 
 
-def browser_ladders(codes, ids, *, timeout=45):
-    """Render each product page once in headless Edge/Chromium and read the CNY ladder."""
+READY_JS = r"""() => Array.from(document.querySelectorAll('[data-anchor-id="gm"] span'))
+    .some(s => /^\d+\+$/.test(s.textContent.trim()) && s.nextElementSibling?.textContent.trim())"""
+
+
+async def _read_page(page, url, timeout, navigate, pace=None):
+    for index in range(4):
+        response = await navigate(page, url)
+        status = response.status if response else 0
+        if status == 403:
+            raise Blocked("HTTP_403")
+        _check_access(await page.inner_text("body", timeout=timeout), page.url)
+        if status != 429:
+            break
+        if index == 3:
+            raise ValueError("HTTP_429")
+        delay = _backoff(index, response.headers)
+        if pace:
+            pace.next_start = max(pace.next_start, time.monotonic() + delay)
+        await asyncio.sleep(delay)
+    if status >= 400:
+        raise ValueError(f"HTTP_{status}")
     try:
-        from playwright.sync_api import sync_playwright
+        await page.wait_for_selector('[data-anchor-id="gm"]', timeout=timeout)
+        await page.wait_for_function(READY_JS, timeout=timeout)
+    except Exception as exc:
+        _check_access(await page.inner_text("body", timeout=timeout), page.url)
+        raise ValueError("LADDER_TIMEOUT") from exc
+    _check_access(await page.inner_text("body", timeout=timeout), page.url)
+    return parse_ladder(await page.evaluate(LADDER_JS))
+
+
+async def _render(context, ids, pace, timeout, done):
+    slots = asyncio.Semaphore(2)
+    lock = asyncio.Lock()
+    blocked = None
+
+    async def navigate(page, url):
+        async with lock:
+            if pace.delay:
+                while not blocked and (remaining := pace.remaining()):
+                    await asyncio.sleep(remaining)
+            else:
+                await asyncio.sleep(0)
+            if blocked:
+                raise blocked
+            pace.started()
+        return await page.goto(url, wait_until="domcontentloaded", timeout=timeout * 1000)
+
+    async def one(code, pid):
+        nonlocal blocked
+        async with slots:
+            if blocked:
+                done(code, {}, str(blocked))
+                return
+            page = None
+            try:
+                page = await context.new_page()
+                data = await _read_page(page, ITEM.format(pid=pid), min(20000, timeout * 1000), navigate, pace)
+            except Blocked as exc:
+                blocked = exc
+                done(code, {}, str(exc))
+            except Exception as exc:
+                done(code, {}, str(exc) if isinstance(exc, ValueError) else f"LADDER_{type(exc).__name__}")
+            else:
+                done(code, data, "")
+            finally:
+                if page:
+                    await page.close()
+
+    await asyncio.gather(*(one(code, pid) for code, pid in ids.items()))
+
+
+async def browser_ladders(ids, pace, timeout, done):
+    try:
+        from playwright.async_api import async_playwright
     except ImportError as exc:
-        raise ValueError("--ladder 需要 playwright 与本机 Edge（pip install playwright）") from exc
-    result = {}
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="msedge", headless=True)
-        page = browser.new_page(user_agent=UA)
+        raise ValueError("PLAYWRIGHT_UNAVAILABLE") from exc
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(channel="msedge", headless=True)
         try:
-            for code in codes:
-                pid = ids.get(code)
-                if not pid:
-                    continue
-                try:
-                    page.goto(ITEM.format(pid=pid), wait_until="domcontentloaded", timeout=timeout * 1000)
-                    page.wait_for_selector('[data-anchor-id="gm"]', timeout=20000)
-                    page.wait_for_timeout(3500)
-                    result[code] = parse_ladder(page.evaluate(LADDER_JS))
-                except Exception:
-                    continue
+            context = await browser.new_context(user_agent=UA)
+            await _render(context, ids, pace, timeout, done)
         finally:
-            browser.close()
-    return result
+            await browser.close()
 
 
 def _load_cache(path):
@@ -189,15 +290,37 @@ def _fresh(entry, hours, now):
     return now - stamp <= timedelta(hours=hours)
 
 
-def _retry(call, attempts=4, sleep=None, waits=(6, 12, 20)):
-    sleep = sleep or time.sleep
-    for index in range(attempts):
+def _request(getter, url, referer, pace, sleep):
+    for index in range(4):
+        wait = pace.remaining()
+        if wait:
+            sleep(wait)
+        pace.started()
         try:
-            return call()
-        except Exception:
-            if index == attempts - 1:
+            raw = getter(url, referer)
+            text = raw.decode("utf-8", "replace")
+            if "__NEXT_DATA__" not in text:
+                _check_access(text)
+            return raw
+        except OSError as exc:
+            status = getattr(exc, "code", None)
+            if status == 403 or (not status and re.search(r"\b403\b", str(exc))):
+                raise Blocked("HTTP_403") from exc
+            if (status and status != 429 and status < 500) or index == 3:
+                if status:
+                    raise ValueError(f"HTTP_{status}") from exc
                 raise
-            sleep(waits[min(index, len(waits) - 1)] + random.uniform(0, 2))
+            sleep(_backoff(index, getattr(exc, "headers", None)))
+
+
+def _save_cache(path, cache):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            json.dump(cache, stream, ensure_ascii=False)
+        Path(stream.name).replace(path)
+    except OSError as exc:
+        print(f"缓存写入失败: {exc}", file=sys.stderr)
 
 
 def _category(part_category, item):
@@ -206,21 +329,26 @@ def _category(part_category, item):
 
 
 def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=None, limit=10, boards=5,
-                 cache_hours=24.0, refresh=False, delay=2.0, timeout=30.0, ladder=False, sources=None,
+                 cache_hours=24.0, refresh=False, delay=2.0, timeout=30.0, ladder="auto", sources=None,
                  getter=None, sleep=None, now=None, cache_path=None, ladder_getter=None):
     """Fetch public product-page quotes for BOM codes, explicit codes and/or a keyword search.
 
-    With ``ladder=True`` the rendered CNY tier ladder is read as well; the
-    output then puts tiers in ``阶梯价`` and leaves ``单价(元)`` empty (BOMShift
-    accepts only one price basis per file). Returns a summary with
-    requested/ok/failed/cached lists and one shared capture timestamp.
+    Auto mode marks static fallbacks per code in the source file and summary.
     """
     if boards <= 0:
         raise ValueError("--boards 须为正整数")
-    if delay < 0:
-        raise ValueError("--delay 不得小于 0")
+    if not math.isfinite(delay) or delay < 0 or not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("--delay 须非负，--timeout 须为正数")
     sleep = sleep or time.sleep
-    getter = getter or HttpGetter(timeout)
+    if getter is None and delay < 1.5:
+        print("--delay 已提高到 1.5 秒", file=sys.stderr)
+        delay = 1.5
+    pace = Pace(delay)
+    client = getter or HttpGetter(timeout)
+
+    def request(url, referer=None):
+        return _request(client, url, referer, pace, sleep)
+
     now = now or datetime.now(CN).replace(microsecond=0)
     wanted = {}
     if bom:
@@ -242,7 +370,11 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         if code:
             wanted.setdefault(code, "unknown")
     if search:
-        for code in search_codes(search, limit, getter):
+        try:
+            matches = search_codes(search, limit, request)
+        except Blocked as exc:
+            raise ValueError(f"{exc}，请稍后重试或改用手动导出的 CSV") from exc
+        for code in matches:
             wanted.setdefault(code, "unknown")
     if not wanted:
         raise ValueError("没有可抓取的 LCSC 料号（给 --bom / --codes / --search 之一）")
@@ -252,49 +384,113 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     cache_file = Path(cache_path) if cache_path else Path.home() / _CACHE
     cache = _load_cache(cache_file)
     items, failed, cached = {}, [], []
-    for code, category in wanted.items():
+    pending, ladders, warnings, bases = {}, {}, {}, {}
+    blocked = None
+
+    def progress(code, message):
+        print(f"[{len(bases) + len(failed)}/{len(wanted)}] {code} {message}", file=sys.stderr, flush=True)
+
+    def fail(code, reason):
+        failed.append(dict(code=code, reason=reason))
+        items.pop(code, None)
+        progress(code, f"FAIL {reason}")
+
+    def finish(code, data, reason=""):
+        if reason in ("HTTP_403", "ANTI_BOT_OR_LOGIN_REQUIRED", "HTTP_429"):
+            fail(code, reason)
+            return
+        item = items[code]
+        notes = []
+        if data:
+            ladders[code] = data
+        if data.get("tiers"):
+            bases[code] = "RENDERED_LADDER"
+            message = f"阶梯{len(data['tiers'])}档"
+        elif item.get("price") in (None, ""):
+            fail(code, "PRICE_MISSING" + (f": {reason}" if reason else ""))
+            return
+        else:
+            bases[code] = "LAST_TIER_STATIC_FALLBACK"
+            notes.append(reason or "LADDER_MISSING")
+            message = "静态回退 仅最后一档展示价，非起订价"
+        stock = data.get("stock")
+        if stock is None:
+            stock = item.get("stock")
+        if stock is None:
+            notes.append("STOCK_MISSING")
+        if notes:
+            warnings[code] = ", ".join(notes)
+        hit = "缓存命中 " if code in cached else ""
+        progress(code, f"{hit}{message} 库存{stock if stock is not None else '未知'} {warnings.get(code, '')}".rstrip())
+
+    for code in wanted:
         entry = cache.get(code) or {}
-        if not refresh and _fresh(entry, cache_hours, now):
+        if not refresh and _fresh(entry, cache_hours, now) and entry.get("item"):
             items[code] = entry["item"]
             cached.append(code)
+        elif blocked:
+            fail(code, blocked)
             continue
+        else:
+            try:
+                pid = product_id(code, request)
+                url = ITEM.format(pid=pid)
+                item = parse_item(request(url, HOME).decode("utf-8", "replace"))
+            except Blocked as exc:
+                blocked = str(exc)
+                fail(code, blocked)
+                continue
+            except (ValueError, OSError, TypeError, AttributeError) as exc:
+                fail(code, str(exc) or type(exc).__name__)
+                continue
+            item.update(product_id=pid, url=url, fetched_at=now.isoformat())
+            items[code] = item
+            entry = cache[code] = {"fetched_at": now.isoformat(), "item": item}
+            _save_cache(cache_file, cache)
+        if not ladder:
+            finish(code, {}, "LADDER_DISABLED")
+        elif (entry.get("ladder") or {}).get("tiers"):
+            finish(code, entry["ladder"])
+        else:
+            pending[code] = items[code]["product_id"]
+            print(f"[{len(items) + len(failed)}/{len(wanted)}] {code} 等待阶梯价", file=sys.stderr, flush=True)
 
-        def one(code=code):
-            pid = product_id(code, getter)
-            html = getter(ITEM.format(pid=pid), HOME).decode("utf-8", "replace")
-            item = parse_item(html)
-            item.update(product_id=pid, url=ITEM.format(pid=pid))
-            return item
+    def done(code, data, reason=""):
+        pending.pop(code)
+        if data.get("tiers"):
+            cache[code]["ladder"] = data
+            _save_cache(cache_file, cache)
+        finish(code, data, reason)
 
+    if pending and not blocked:
         try:
-            item = _retry(one, sleep=sleep)
-        except Exception:
-            failed.append(code)
-            continue
-        item["fetched_at"] = now.isoformat()
-        items[code] = item
-        cache[code] = {"fetched_at": now.isoformat(), "item": item}
-        cached.append(code)
-        if delay:
-            sleep(delay + random.uniform(0, delay * 0.5))
-    ladders = {}
-    if ladder and items:
-        ids = {code: item.get("product_id") for code, item in items.items()}
-        fetch_ladders = ladder_getter or browser_ladders
-        try:
-            ladders = fetch_ladders(list(items), ids) or {}
-        except ValueError:
-            if not ladder_getter:
-                raise
-        for code, data in ladders.items():
-            if code in cache:
-                cache[code].setdefault("ladder", data)
+            if ladder_getter:
+                results = ladder_getter(list(pending), dict(pending)) or {}
+                for code in list(pending):
+                    done(code, results.get(code) or {})
+            else:
+                asyncio.run(browser_ladders(dict(pending), pace, timeout, done))
+        except Blocked as exc:
+            for code in list(pending):
+                done(code, {}, str(exc))
+        except Exception as exc:
+            if ladder is True:
+                raise ValueError(f"--ladder 需要 playwright 与本机 Edge: {exc}") from exc
+            detail = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+            for code in list(pending):
+                done(code, {}, f"RENDER_UNAVAILABLE: {detail}")
+    elif pending:
+        for code in pending:
+            finish(code, {}, "RENDER_SKIPPED_AFTER_" + blocked)
+    if any(f["reason"] in ("HTTP_403", "ANTI_BOT_OR_LOGIN_REQUIRED") for f in failed):
+        print("访问受限，请稍后重试或改用手动导出的 CSV", file=sys.stderr)
+
     rows = []
     for code, category in wanted.items():
         item = items.get(code)
         if item is None:
             continue
-        lad = ladders.get(code) or (cache.get(code) or {}).get("ladder") or {}
+        lad = ladders.get(code, {})
         tiers = lad.get("tiers") or []
         row = {
             "商品编号": code, "型号": item.get("mpn") or "", "品牌": item.get("brand") or "",
@@ -313,19 +509,13 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             "数据手册": item.get("datasheet") or "",
         }
         rows.append(row)
-    try:
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        temp = cache_file.with_suffix(".tmp")
-        temp.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
-        temp.replace(cache_file)
-    except OSError:
-        pass  # cache is an optimisation; a read-only home must not fail the fetch
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
     if sources:
+        Path(sources).parent.mkdir(parents=True, exist_ok=True)
         with Path(sources).open("w", encoding="utf-8-sig", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=SOURCES)
             writer.writeheader()
@@ -334,8 +524,12 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                 writer.writerow(dict(lcsc=row["商品编号"], product_id=item.get("product_id", ""),
                                      url=item.get("url", ""), price=row["单价(元)"], tiers=row["阶梯价"],
                                      stock=row["库存"], smt_label=item.get("smt_label", ""), name=row["描述"],
-                                     fetched_at=row["采集时间"], error=""))
-            for code in failed:
-                writer.writerow(dict(lcsc=code, error="fetch failed"))
-    return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached, ladder=len(ladders),
+                                     fetched_at=row["采集时间"], error="", price_basis=bases[row["商品编号"]],
+                                     warning=warnings.get(row["商品编号"], "")))
+            for failure in failed:
+                writer.writerow(dict(lcsc=failure["code"], error=failure["reason"]))
+    modes = set(bases.values())
+    basis = "MIXED" if len(modes) > 1 else next(iter(modes), "NONE")
+    return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached, ladder=sum(v == "RENDERED_LADDER" for v in bases.values()),
+                ladder_mode=ladder, price_basis=basis, warnings=warnings,
                 captured_at=now.isoformat(), out=str(out))
