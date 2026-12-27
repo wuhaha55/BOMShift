@@ -1,0 +1,112 @@
+{
+  "C4109": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写。与另一电阻共用系列手册，需按本器件 MPN 核对",
+    "fields": {
+      "value_base": null,
+      "power_rating_w": null,
+      "tempco_ppm": null,
+      "temp_min_c": null,
+      "temp_max_c": null,
+      "tolerance_pct": null,
+      "voltage_rating_v": null
+    }
+  },
+  "C11702": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写。与另一电阻共用系列手册，需按本器件 MPN 核对",
+    "fields": {
+      "value_base": null,
+      "power_rating_w": null,
+      "tempco_ppm": null,
+      "temp_min_c": null,
+      "temp_max_c": null,
+      "tolerance_pct": null,
+      "voltage_rating_v": null
+    }
+  },
+  "C1523": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "value_base": null,
+      "dielectric": null,
+      "temp_min_c": null,
+      "temp_max_c": null,
+      "tolerance_pct": null,
+      "voltage_rating_v": null
+    }
+  },
+  "C1525": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "value_base": null,
+      "dielectric": null,
+      "temp_min_c": null,
+      "temp_max_c": null,
+      "tolerance_pct": null,
+      "voltage_rating_v": null
+    }
+  },
+  "C1043": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "value_base": null,
+      "saturation_current_a": null,
+      "current_rating_a": null,
+      "dcr_ohm": null
+    }
+  },
+  "C68035": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "value_base": null,
+      "saturation_current_a": null,
+      "current_rating_a": null,
+      "dcr_ohm": null
+    }
+  },
+  "C28646294": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "forward_voltage_v": null,
+      "current_rating_a": null,
+      "voltage_rating_v": null,
+      "power_rating_w": null
+    }
+  },
+  "C28646298": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "forward_voltage_v": null,
+      "current_rating_a": null,
+      "voltage_rating_v": null,
+      "power_rating_w": null
+    }
+  },
+  "C2286": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "forward_voltage_v": null,
+      "current_rating_a": null,
+      "voltage_rating_v": null,
+      "power_rating_w": null
+    }
+  },
+  "C2290": {
+    "human_verified": false,
+    "notes": "待人工对照 PDF 原文填写",
+    "fields": {
+      "forward_voltage_v": null,
+      "current_rating_a": null,
+      "voltage_rating_v": null,
+      "power_rating_w": null
+    }
+  }
+}

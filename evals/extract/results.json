@@ -1,0 +1,112 @@
+{
+  "status": "PENDING_REAL_RUN",
+  "scope": "按器件计，10 个器件 / 9 份独立 PDF，按器件（lcsc）× 字段汇总",
+  "metrics": {
+    "anchor_pass_rate": null,
+    "field_accuracy": null,
+    "false_fills": null,
+    "recall": null
+  },
+  "rows": [
+    {
+      "lcsc": "C4109",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C11702",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C1523",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C1525",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C1043",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C68035",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C28646294",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C28646298",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C2286",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    },
+    {
+      "lcsc": "C2290",
+      "status": "PENDING_REAL_RUN",
+      "metrics": {
+        "anchor_pass_rate": null,
+        "field_accuracy": null,
+        "false_fills": null,
+        "recall": null
+      }
+    }
+  ]
+}
