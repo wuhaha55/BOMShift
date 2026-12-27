@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bomshift.ingest.catalog_importer import import_catalog
+from bomshift.ingest.passive_defaults import confidence, default_fields
 from bomshift.schemas import CatalogSnapshot, SourceType
 
 
@@ -39,13 +40,14 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
         if (old.mpn != row.mpn or old.manufacturer != row.manufacturer
                 or row.category not in ("unknown", old.category)):
             raise ValueError(f"{row.lcsc} 型号、品牌或类别与工程快照不符")
+        defaults = default_fields(old)
         evidence = {}
         for key in ("footprint", "pin_map", "pin_count", "eol_status", "pads", "default_mux",
                     "exposed_pad", "internal_shorts", "pin1_mark", "tape_rotation_deg", "tape_length_mm"):
             value = getattr(row, key)
             if value is None:
                 continue
-            if getattr(old, key) is not None and value != getattr(old, key):
+            if key not in defaults and getattr(old, key) is not None and value != getattr(old, key):
                 raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
             evidence[key] = value
         specs = old.specs.model_dump()
@@ -55,6 +57,8 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
             specs[key] = value
         fields = ("library_tier", "reel_qty", "price_tiers")
         updates = {k: getattr(row, k) for k in fields if getattr(row, k) is not None}
+        if defaults:
+            updates["param_confidence"] = confidence(old, defaults - evidence.keys())
         updates.update(evidence, specs=specs, moq=row.moq, mpq=row.mpq, stock=row.stock)
         if not row.price_tiers:
             raise ValueError(f"{row.lcsc} 缺少价格")

@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from bomshift.normalize.categories import TIER1_AUTO, TIER2_MANUAL, classify_scan_category, normalize_category
+from .passive_defaults import apply_defaults, default_fields
 from .scan_components import footprint, matches, parse_component, requirements
 from .csv_parser import _ALIASES, _flag
 from .xlsx import read_sheet
@@ -592,6 +593,12 @@ def mirror_part(code, row, *, typed=False):
                 except ValueError:
                     continue  # 不支持的范围或单位留空，其余独立字段仍可使用。
                 specs.update(parsed.model_dump(exclude_none=True))
+    elif typed and row.get("subcategory") == "Inductors (SMD)" and row.get("joints") == "2":
+        component = parse_component(row["subcategory"], attrs, {})
+        if component and passive_package(row["package"]):
+            category = "inductor"
+            specs.update(value_base=component[1]["H"], unit="H")
+    if category != "unknown":
         temp = re.fullmatch(r"([+-]?\d+)(?:℃|°C)\s*~\s*([+-]?\d+)(?:℃|°C)",
                             attrs.get("Operating Temperature") or "")
         if temp and int(temp[1]) < int(temp[2]):
@@ -605,9 +612,10 @@ def mirror_part(code, row, *, typed=False):
             "Crystals": "crystal",
             "Voltage Regulators - Linear, Low Drop Out (LDO) Regulators": "ldo",
         }.get(row.get("subcategory"), normalize_category(row.get("subcategory")))
-    return CatalogPart(lcsc=code, mpn=row["mfr"], manufacturer=row["manufacturer"],
+    part = CatalogPart(lcsc=code, mpn=row["mfr"], manufacturer=row["manufacturer"],
                        footprint=row["package"] or None, category=category, specs=Specs(**specs),
                        datasheet_ref=row["datasheet"] or None, param_confidence="BASIC_REF_DB_PENDING_VERIFY", **pins)
+    return apply_defaults(part) if typed else part
 
 
 def scan_catalog(result):
@@ -627,5 +635,9 @@ def mirror_catalog(db, codes, *, typed):
         raise ValueError("缓存缺少可信 Last-Modified，请重新同步镜像")
     parts = [mirror_part(code, db.records[code], typed=typed) for code in sorted(codes & db.records.keys())
              if db.records[code]["mfr"] and db.records[code].get("manufacturer")]
-    return CatalogSnapshot(snapshot_id="BASIC_REF_DB", source_type="BASIC_REF_DB", currency="CNY",
+    # 清单展示快照标识，区分原始镜像和带同封装参考值的版本。
+    snapshot_id = "BASIC_REF_DB"
+    if any(default_fields(part) for part in parts):
+        snapshot_id += "+STD_DEFAULT（默认值仅供同封装参考，核对数据手册前勿用于跨封装判定）"
+    return CatalogSnapshot(snapshot_id=snapshot_id, source_type="BASIC_REF_DB", currency="CNY",
                            captured_at=parsedate_to_datetime(db.last_modified), parts=parts)
