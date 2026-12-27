@@ -78,7 +78,14 @@ def load_quote(path, captured_at):
     if path.suffix.lower() == ".json":
         if captured_at is not None:
             raise ValueError("--captured-at 仅用于 CSV/XLSX 报价")
-        return CatalogSnapshot.model_validate_json(path.read_bytes())
+        data = json.loads(path.read_bytes())
+        if isinstance(data, dict) and (data.get("schema") == "bomshift.datasheet_draft.v1"
+                                      or data.get("param_confidence") == "DATASHEET_AI_DRAFT"):
+            raise ValueError("未签核草稿不能用作报价")
+        snapshot = CatalogSnapshot.model_validate(data)
+        if any(p.param_confidence == "DATASHEET_AI_DRAFT" for p in snapshot.parts):
+            raise ValueError("报价中包含未签核草稿")
+        return snapshot
     if path.suffix.lower() not in (".csv", ".xlsx"):
         raise ValueError("报价应为 CSV、XLSX 或 catalog.json")
     return FileSnapshotProvider(path, captured_at).snapshot()
@@ -161,9 +168,44 @@ def main(argv=None):
     sync.add_argument("--url", help="GitHub Pages 静态 CSV")
     sync.add_argument("--out", type=Path)
     sync.add_argument("--sha256", help="可选，核对发布方提供的摘要")
+    extract = sub.add_parser("extract-part", help="从文本 PDF 抽取待核规格，发送分页文本至配置的模型")
+    extract.add_argument("--part", required=True)
+    extract.add_argument("--category", required=True, choices=("resistor", "mlcc_cap", "inductor", "diode", "led"))
+    extract.add_argument("--datasheet", type=Path, required=True)
+    extract.add_argument("--out", type=Path, required=True)
+    extract.add_argument("--mpn")
+    extract.add_argument("--footprint")
+    extract.add_argument("--quote", type=Path)
+    accept = sub.add_parser("accept-part", help="人工签核规格草稿")
+    accept.add_argument("--draft", type=Path, required=True)
+    accept.add_argument("--out", type=Path, required=True)
+    accept.add_argument("--yes", action="store_true")
     args = parser.parse_args(argv)
     source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
+        if args.command == "extract-part":
+            from bomshift.ingest.datasheet_extract import extract_part
+            source = args.quote
+            quote = load_quote(source, None) if source else None
+            source = args.datasheet
+            draft = extract_part(args.part, args.category, source, args.out, mpn=args.mpn,
+                                 footprint=args.footprint, quote=quote)
+            print(json.dumps(dict(draft=str(args.out), rejected=draft["rejected"],
+                                  conflicts=draft["conflicts"]), ensure_ascii=False))
+            return 0
+        if args.command == "accept-part":
+            from bomshift.ingest.datasheet_extract import accept_draft
+            source = args.draft
+            approved = args.yes
+            if not approved:
+                print(f"已人工核对 {source} 的规格与原文，确认签核？[y/n]", file=sys.stderr)
+                try:
+                    approved = input().strip().lower() == "y"
+                except (EOFError, KeyboardInterrupt):
+                    approved = False
+            part = accept_draft(source, args.out, approved=approved)
+            print(json.dumps(dict(part=str(args.out), lcsc=part.lcsc), ensure_ascii=False))
+            return 0
         if args.command == "data-status":
             from bomshift.ingest.basic_matcher import data_status
             print(json.dumps(data_status(args.max_age_days), ensure_ascii=False, indent=None if args.json else 2))
@@ -193,6 +235,12 @@ def main(argv=None):
                 raise ValueError("--captured-at 需要 --quote")
             source = args.quote
             quote = load_quote(args.quote, args.captured_at) if args.quote else None
+            # 已签核的纯规格快照只用于判定，不作为价格源或扫描候选。
+            signed_specs = None
+            if args.command == "run" and quote and quote.parts and all(
+                p.param_confidence == "DATASHEET_AI_ACCEPTED" and not p.price_tiers for p in quote.parts
+            ):
+                signed_specs, quote = quote, None
             db = merge_quote(index(), quote) if quote else None
             source = args.bom
             result = scan_basic(args.bom.read_bytes(), db=db, xlsx=args.bom.suffix.lower() == ".xlsx",
@@ -235,6 +283,8 @@ def main(argv=None):
         if args.command == "import-catalog":
             from bomshift.ingest.catalog_importer import export_catalog
             from bomshift.ingest.price_provider import FileSnapshotProvider
+            if args.input.suffix.lower() == ".json":
+                raise ValueError("import-catalog 仅接收 CSV/XLSX，不接收 JSON 草稿")
             snapshot = FileSnapshotProvider(args.input, args.captured_at).snapshot()
             export_catalog(snapshot, args.out)
             levels = {p.param_confidence for p in snapshot.parts}
@@ -264,7 +314,8 @@ def main(argv=None):
         if args.command == "run":
             source = csv_path
             args.qty = [args.boards]
-            project = Project(csv_path, snapshot=catalog_path, rules=args.rules, scan_boards=args.boards)
+            project = Project(csv_path, snapshot=args.quote if signed_specs else catalog_path,
+                              rules=args.rules, scan_boards=args.boards)
         else:
             project = Project(args.bom, snapshot=args.snapshot, rules=args.rules,
                               constraints=args.constraints, spec=args.spec,
@@ -293,7 +344,7 @@ def main(argv=None):
             return int(result["status"] == "MODEL_BLOCKED")
         from bomshift.ui.custom import export_selection
         from bomshift.ingest.catalog_importer import checklist
-        if args.quote:
+        if args.quote and not (args.command == "run" and signed_specs):
             from bomshift.ingest.price_provider import overlay_prices
             source = args.quote
             if args.command != "run":
