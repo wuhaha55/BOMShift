@@ -629,7 +629,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -644,7 +646,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R101",
@@ -747,9 +749,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -759,7 +763,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -774,7 +780,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R102",
@@ -877,9 +883,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -889,7 +897,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -904,7 +914,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R103",
@@ -1007,9 +1017,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -1019,7 +1031,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -1034,7 +1048,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R104",
@@ -1137,9 +1151,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -1149,7 +1165,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -1164,7 +1182,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R105",
@@ -1267,9 +1285,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -1279,7 +1299,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -1294,7 +1316,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R106",
@@ -1397,9 +1419,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
@@ -1409,7 +1433,9 @@
             "group_savings_cny": null,
             "verdict": "INSUFFICIENT_EVIDENCE",
             "reasons": [
+              "G02 功率与电流降额，缺少 power_rating_w",
               "G02 功率与电流降额，缺少 candidate.power_rating_w",
+              "G03 标称值与容差，缺少 tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tolerance_pct",
               "G03 标称值与容差，缺少 candidate.tempco_ppm",
               "G04 介质与温度等级，缺少 candidate.temp_min_c",
@@ -1424,7 +1450,7 @@
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.tape_length_mm",
               "G16 MOQ、MPQ 与最小上机长度，缺少 candidate.library_tier、candidate.price_tiers、candidate.moq、candidate.mpq",
               "G21 必查字段缺失，首次指派：原 BOM 无 LCSC，仅按 BOM 已声明需求与候选完整规格核验",
-              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+              "G21 必查字段缺失，需补齐或核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
               "首次指派：无原件 LCSC/价格，不计算单价差或伪造 savings"
             ],
             "designator": "R107",
@@ -1527,9 +1553,11 @@
               "candidate.temp_max_c",
               "candidate.temp_min_c",
               "candidate.tempco_ppm",
-              "candidate.tolerance_pct"
+              "candidate.tolerance_pct",
+              "power_rating_w",
+              "tolerance_pct"
             ],
-            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct",
+            "next_action": "请依据原始 BOM、数据手册及有效快照核对 candidate.eol_status、candidate.library_tier、candidate.moq、candidate.mpq、candidate.pin_count、candidate.pin_map、candidate.power_rating_w、candidate.price_tiers、candidate.stock、candidate.tape_length_mm、candidate.temp_max_c、candidate.temp_min_c、candidate.tempco_ppm、candidate.tolerance_pct、power_rating_w、tolerance_pct",
             "all_gates_passed": false,
             "evidence_complete": false,
             "benefit": null
