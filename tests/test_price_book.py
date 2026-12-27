@@ -71,7 +71,9 @@ def test_roundtrip_and_stats(tmp_path, monkeypatch):
     put("C1", price_tiers=TIERS)
     assert pb.get_part("C1")["fail_count"] == 0
     with sqlite3.connect(tmp_path / "price_book.db") as db:
-        assert len(db.execute("PRAGMA table_info(parts)").fetchall()) == 21
+        columns = [r[1] for r in db.execute("PRAGMA table_info(parts)")]
+        assert len(columns) == 24
+        assert columns[-3:] == ["reference_sources", "reference_currency", "reference_fetched_at"]
         assert db.execute("SELECT price_tiers FROM parts WHERE lcsc='C2'").fetchone() == (None,)
 
 
@@ -213,6 +215,9 @@ def test_run_local_limit_and_explicit(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(qf.time, "sleep", lambda _: None)
     report = tmp_path / "limited"
     assert main(args + [str(report), "--fetch-limit", "1"]) == 0
-    assert getter.call_count == 2 and "/C2/" in getter.call_args_list[0].args[0]
+    urls = [call.args[0] for call in getter.call_args_list]
+    domestic = [url for url in urls if "/api/products/" in url or "item.szlcsc.com" in url]
+    assert len(domestic) == 2 and "/C2/" in domestic[0]
+    assert not any("C3" in url for url in urls)
     assert [r["商品编号"] for r in read(report / "quotes.csv")] == ["C1", "C2"]
     assert pb.get_part("C2")["price_tiers"] is None and pb.get_part("C3") is None

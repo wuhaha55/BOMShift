@@ -27,6 +27,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS parts (
     stock INTEGER, moq INTEGER, mpq INTEGER, reel INTEGER, params TEXT, description TEXT,
     datasheet_url TEXT, source_url TEXT, fetched_at TEXT, fail_count INTEGER NOT NULL DEFAULT 0,
     last_error TEXT, last_fail_at TEXT,
+    reference_sources TEXT, reference_currency TEXT, reference_fetched_at TEXT,
     CHECK(price_basis != 'LAST_TIER_STATIC_FALLBACK' OR price_tiers IS NULL))"""
 
 
@@ -51,6 +52,10 @@ def _db(book_path):
         with closing(sqlite3.connect(path)) as db, db:
             db.row_factory = sqlite3.Row
             db.execute(SCHEMA)
+            columns = {r["name"] for r in db.execute("PRAGMA table_info(parts)")}
+            for name in ("reference_sources", "reference_currency", "reference_fetched_at"):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE parts ADD COLUMN {name} TEXT")
             yield db
     except sqlite3.Error as exc:
         raise OSError(f"行情库 {path}: {exc}") from exc
@@ -75,7 +80,9 @@ def _save(db, part, now):
     row["price_tiers"] = json.dumps([[int(q), str(p)] for q, p in tiers]) if tiers else None
     if not row["price_basis"]:
         row["price_basis"] = "IMPORTED_LADDER" if tiers else "UNPRICED"
-    db.execute(f"INSERT OR REPLACE INTO parts ({','.join(row)}) VALUES ({','.join('?' for _ in row)})",
+    updates = ",".join(f"{k}=excluded.{k}" for k in row if k != "lcsc")
+    db.execute(f"INSERT INTO parts ({','.join(row)}) VALUES ({','.join('?' for _ in row)}) "
+               f"ON CONFLICT(lcsc) DO UPDATE SET {updates},fail_count=0,last_error=NULL,last_fail_at=NULL",
                tuple(row.values()))
 
 
@@ -83,6 +90,33 @@ def upsert_part(lcsc, *, book_path=None, now=None, **fields):
     part = lcsc if isinstance(lcsc, dict) else dict(lcsc=lcsc, **fields)
     with _db(book_path) as db:
         _save(db, part, now)
+
+
+def upsert_reference(lcsc, data, *, book_path=None, now=None):
+    payload = {key: data.get(key) or [] for key in ("sources", "errors")}
+    currency = "USD" if payload["sources"] else None
+    stamp = _time(now).isoformat()
+    with _db(book_path) as db:
+        db.execute("""INSERT INTO parts(lcsc,reference_sources,reference_currency,reference_fetched_at)
+                      VALUES (?,?,?,?) ON CONFLICT(lcsc) DO UPDATE SET
+                      reference_sources=excluded.reference_sources,
+                      reference_currency=excluded.reference_currency,
+                      reference_fetched_at=excluded.reference_fetched_at""",
+                   (_code(lcsc), json.dumps(payload, ensure_ascii=False), currency, stamp))
+
+
+def cached_reference(row, now, *, book_only=False):
+    if not row or not row["reference_sources"] or not row["reference_fetched_at"]:
+        return None
+    stamp = row["reference_fetched_at"]
+    try:
+        if not book_only and not is_fresh({"fetched_at": stamp}, 24, now):
+            return None
+        payload = json.loads(row["reference_sources"])
+        return dict(sources=payload["sources"], errors=payload["errors"],
+                    currency=row["reference_currency"], fetched_at=stamp)
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def record_failure(lcsc, error, *, book_path=None, now=None):

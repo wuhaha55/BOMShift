@@ -387,6 +387,18 @@ def render(data):
             v.text(f"警告 · {code}：{reason}（静态回退时单价留空，不计入成本核算）")
         for item in (qf.get("failed") or []):
             v.text(f"抓价失败 · {item.get('code')}：{item.get('reason')}")
+        if references := data.get("reference_prices"):
+            v.text("参考价（非人民币报价，未换算，不计入成本核算） · reference_prices", 3)
+            for code, ref in references.items():
+                hints = []
+                for source in ref["sources"]:
+                    qty, price = source["tiers"][0]
+                    hints.append(f"{source['source']} USD {qty}+:{price}（参考，未换算）")
+                detail = "无人民币价；" + "；".join(hints) if hints else "无人民币价，也无国际站参考价"
+                if ref["errors"]:
+                    reasons = (_MONEY.sub("〔未核验金额〕", str(e)).split("\n")[0][:80] for e in ref["errors"])
+                    detail += " · " + "；".join(reasons)
+                v.text(f"{code}：{detail}")
     refs = {p["designator"]: p["source_lcsc"] for p in data["rows"]}
     for batch in data["batches"]:
         _lot(v, batch, refs)

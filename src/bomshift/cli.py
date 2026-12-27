@@ -306,6 +306,7 @@ def main(argv=None):
             return 2 if summary["failed"] else 0
         fetched_files = ()
         fetch_summary = None
+        reference_prices = {}
         quote_meta = None
         fallback_codes = set()
         if args.command in ("scan", "run"):
@@ -343,14 +344,17 @@ def main(argv=None):
                                            book_only=args.book_only, fetch_limit=args.fetch_limit, for_run=True,
                                            boards=args.boards, cache_hours=args.cache_hours, refresh=args.refresh,
                                            delay=args.delay, timeout=args.timeout, ladder=args.ladder, sources=sources)
-                    if args.book_only and not summary["ok"]:
+                    reference_prices = summary.get("reference_prices", {})
+                    if args.book_only and not summary["ok"] and not reference_prices:
                         summary["message"] = "无可用本地记录，请先导入 CSV 或补库"
                     if summary["failed"] or not summary["ok"]:
                         print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
-                    if not summary["ok"]:
-                        return 2
                     fetch_summary = summary
                     fetched_files = (args.quote, sources)
+                    if not summary["ok"]:
+                        if not reference_prices:
+                            return 2
+                        args.quote = None  # Header-only CSV cannot supply a CNY snapshot.
             source = args.quote
             if args.quote and args.quote.suffix.lower() == ".csv" and args.quote.is_file():
                 with args.quote.open("r", encoding="utf-8-sig", newline="") as stream:
@@ -494,6 +498,8 @@ def main(argv=None):
         elif args.captured_at:
             raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
+        if args.command == "run":
+            data = data | {"reference_prices": reference_prices}
         if quote_meta is not None:
             data = data | {"quote_fetch": quote_meta}
         target = args.out / "optimized_bom.csv"
@@ -522,6 +528,7 @@ def main(argv=None):
                     {"INSUFFICIENT_EVIDENCE", "REJECTED"} & batch["verdict_counts"].keys()):
                 status = "FIRST_ASSIGN" if first else "FIRST_ASSIGN_REVIEW"
             summary = dict(scan_summary=result["summary"], recommended_plan=batch["recommended_plan"],
+                           reference_prices=reference_prices,
                            savings_cny=batch["savings_cny"], report=str(args.out / "report.html"),
                            optimized_bom=str(target), scan_csv=str(csv_path), catalog_json=str(catalog_path),
                            first_assignments=first, status=status,

@@ -357,10 +357,35 @@ def _category(part_category, item):
     return value if value != "unknown" else normalize_category(item.get("catalog") or "")
 
 
+def _references(codes, access_book, now, *, offline, refresh, client, pace, sleep):
+    from bomshift.ingest import alt_quotes
+
+    refs, missing = {}, []
+    for code in codes:
+        part = access_book(book.get_part, code)
+        if part and (part["price_tiers"] or part["price_basis"] == "RENDERED_LADDER"):
+            continue
+        cached = book.cached_reference(part, now, book_only=offline)
+        if cached and (offline or not refresh):
+            refs[code] = cached
+        elif not offline:
+            missing.append(code)
+    if missing:
+        results = alt_quotes.reference_quotes(missing, getter=lambda url: client(url, None),
+                                              pace=pace, sleep=sleep)
+        for code, result in results.items():
+            sources = result["sources"]
+            refs[code] = dict(sources=sources, errors=result["errors"],
+                              currency="USD" if sources else None, fetched_at=now.isoformat())
+            access_book(book.upsert_reference, code, result, now=now)
+    return refs
+
+
 def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=None, limit=10, boards=5,
                  cache_hours=24.0, refresh=False, delay=2.0, timeout=30.0, ladder="auto", sources=None,
                  getter=None, sleep=None, now=None, cache_path=None, ladder_getter=None,
-                 book_path=None, book_only=False, fetch_limit=None, for_run=False, pace=None):
+                 book_path=None, book_only=False, fetch_limit=None, for_run=False, pace=None,
+                 include_reference=False):
     """Fetch public product-page quotes for BOM codes, explicit codes and/or a keyword search.
 
     Auto mode marks static fallbacks per code in the source file and summary.
@@ -377,7 +402,11 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         raise ValueError("--fetch-limit 须非负")
     if book_only and search:
         raise ValueError("本地模式不支持联网搜索")
-    pace = pace or Pace(delay)
+    with_references = for_run or include_reference or book_only
+    pace = pace or Pace(max(1.5, delay) if with_references else delay)
+    if with_references:
+        pace.delay = max(1.5, pace.delay)
+        pace.stop_on_429 = True
     client = getter or (None if book_only else HttpGetter(timeout))
 
     def request(url, referer=None):
@@ -556,8 +585,18 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     elif pending:
         for code in pending:
             finish(code, {}, "RENDER_SKIPPED_AFTER_" + blocked)
-    if any(f["reason"] in BLOCK_REASONS for f in failed):
+    stopped = any(f["reason"] in BLOCK_REASONS for f in failed)
+    if stopped:
         print("访问受限，请稍后重试或改用手动导入 CSV", file=sys.stderr)
+
+    references = {}
+    if with_references:
+        skipped = {f["code"] for f in failed if f["reason"] in BLOCK_REASONS or f["reason"] == "FETCH_LIMIT"}
+        candidates = [code for code in wanted if code not in skipped
+                      and bases.get(code) != "RENDERED_LADDER"
+                      and not local.get(code, {}).get("price_tiers")]
+        references = _references(candidates, access_book, now, offline=book_only or stopped,
+                                 refresh=refresh, client=client, pace=pace, sleep=sleep)
 
     rows = []
     for code, category in wanted.items():
@@ -614,5 +653,5 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     modes = set(bases.values())
     basis = "MIXED" if len(modes) > 1 else next(iter(modes), "NONE")
     return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached, ladder=sum(v == "RENDERED_LADDER" for v in bases.values()),
-                ladder_mode=ladder, price_basis=basis, warnings=warnings,
+                ladder_mode=ladder, price_basis=basis, warnings=warnings, reference_prices=references,
                 captured_at=now.isoformat(), out=str(out))

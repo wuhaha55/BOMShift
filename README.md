@@ -186,7 +186,10 @@ bomshift run --bom examples/real_stm32_scan/bom.csv --fetch-quotes --fetch-limit
 
 默认自动检测 Playwright 和本机 Edge，读取人民币阶梯价。`--ladder` 要求渲染环境可用，`--no-ladder` 只读静态页。公开展示价非结算价，静态回退时 `quotes.csv` 会写入 `价格口径=LAST_TIER_STATIC_FALLBACK`、`单价(元)` 留空（末档价仅放 `展示末档参考(非起订)`，不进入 TCO），最小起订量取 `limitNumberEncapPrice`（缺失留空，不用 `minBuyNumber=1` 兜底）。请核对来源表的 `price_basis`、`warning` 和 `error`，库存缺失留空。
 
-请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。429 按 Retry-After 或有上限的指数退避重试。403、登录或验证码拦截直接失败，请稍后重试或用 `--quote` 导入手动导出的 CSV。
+`run --fetch-quotes` 缺人民币阶梯价时自动查询 LCSC 国际站和 EasyEDA 搜索，共用至少 1.5 秒加随机抖动的请求间隔，参考结果缓存 24 小时。`--book-only` 仅读本地缓存。
+报告仅展示 USD 参考价，不换算、不写入人民币报价、不参与 TCO 或推荐。仅有参考查询记录时仍生成缺价报告。
+
+请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。独立 `fetch-quotes` 遇 429 按 Retry-After 或有上限的指数退避重试，`run --fetch-quotes` 遇 429 停批。403、登录或验证码拦截直接失败，请稍后重试或用 `--quote` 导入手动导出的 CSV。
 
 PowerShell
 

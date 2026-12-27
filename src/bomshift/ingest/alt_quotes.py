@@ -108,22 +108,41 @@ def easyeda_search(code, getter=None):
     }
 
 
-def reference_quotes(codes, getter=None, sleep=None, delay=1.5):
+def reference_quotes(codes, getter=None, sleep=None, delay=1.5, *, pace=None):
     """Return reference ladders for codes; never raises for a single missing part."""
+    from bomshift.ingest.quote_fetch import Pace, _block_reason, _check_access
+
     sleep = sleep or time.sleep
-    out = {}
-    for index, code in enumerate(codes):
+    pace = pace or Pace(max(1.5, delay) if getter is None else delay)
+    out, blocked = {}, {}
+
+    def request(url):
+        if wait := pace.remaining():
+            sleep(wait)
+        pace.started()
+        raw = (getter or _getter)(url)
+        text = raw.decode("utf8", "replace") if isinstance(raw, bytes) else raw
+        if "__NEXT_DATA__" in text:
+            text = re.sub(r"<script[^>]*>.*?</script>", "", text, flags=re.S | re.I)
+        _check_access(text)
+        return raw
+
+    for code in codes:
         code = str(code).strip().upper()
         if not code:
             continue
         sources, errors = [], []
         for name, probe in (("LCSC_GLOBAL_USD", lcsc_global), ("EASYEDA_SEARCH_USD", easyeda_search)):
+            if name in blocked:
+                errors.append(f"{name}:{blocked[name]}")
+                continue
             try:
-                sources.append(probe(code, getter))
+                sources.append(probe(code, request))
             except Exception as exc:  # each source is best-effort reference data
-                errors.append(f"{name}:{exc}")
-            if delay and index < len(codes) - 1:
-                sleep(delay)
+                reason = _block_reason(exc)
+                if reason:
+                    blocked[name] = reason
+                errors.append(f"{name}:{reason or exc}")
         out[code] = {"code": code, "sources": sources, "errors": errors}
     return out
 
