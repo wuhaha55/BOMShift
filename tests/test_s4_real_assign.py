@@ -21,11 +21,14 @@ def run(tmp_path, monkeypatch, capsys):
             return cls(2026, 12, 27, tzinfo=tz)
     monkeypatch.setattr("bomshift.report.analysis.datetime", Clock)
 
-    def execute(boards, oriented=False, missing=False, voltage=False, unknown=False):
+    def execute(boards, oriented=False, missing=False, voltage=False, unknown=False, complete=False):
         with BOM.open(encoding="utf8") as stream:
             rows = list(csv.DictReader(stream))
         for row in rows:
             ref = row["Designator"]
+            if complete:
+                row["Value"] = {"R3": "4.7K 1% 0.125W", "C2": "100nF 50V X7R ±10%",
+                                "C3": "1uF 16V X7R ±10%"}.get(ref, row["Value"])
             row["orientation_verified"] = "1" if oriented and ref in ("C2", "C3") else ""
             row["候选料号"] = ""
             if ref == "C2" and voltage:
@@ -55,12 +58,15 @@ def run(tmp_path, monkeypatch, capsys):
 
 def test_review(run):
     ds, rows, summary, out = run(5)
-    assert summary["first_assignments"] == {} and summary["status"] == "FIRST_ASSIGN_REVIEW"
-    assert summary["avoidable_feeder_fee_upper_bound_cny"] == "80.00"
+    assert summary["first_assignments"] == {} and summary["status"] == "INSUFFICIENT_EVIDENCE"
+    assert summary["avoidable_feeder_fee_upper_bound_cny"] == "20.00"  # 仅 R2 满足最小要求集
     assert set(ds) == {"R2", "R3", "C2", "C3"}
+    missing = {"R3": {"tolerance_pct", "power_rating_w"}, "C2": {"tolerance_pct"},
+               "C3": {"dielectric", "tolerance_pct"}}
     for ref, d in ds.items():
-        assert d["assignment_mode"] == "FIRST_ASSIGN" and d["verdict"] == "CONDITIONAL_REVIEW"
-        assert d["missing_fields"] == []
+        assert d["assignment_mode"] == "FIRST_ASSIGN"
+        assert d["verdict"] == ("CONDITIONAL_REVIEW" if ref == "R2" else "INSUFFICIENT_EVIDENCE")
+        assert set(d["missing_fields"]) == missing.get(ref, set())
         assert d["review_gates"] == (["G16"] if ref.startswith("R") else ["G12", "G16"])
         assert not rows[ref]["Applied_LCSC"] and not rows[ref]["Assignment_Mode"]
     notes = (out/"missing_evidence_checklist.md").read_text("utf8")
@@ -72,7 +78,7 @@ def test_review(run):
 
 @pytest.mark.parametrize("oriented", [False, True])
 def test_apply(run, oriented):
-    ds, rows, summary, _ = run(10, oriented=oriented)
+    ds, rows, summary, _ = run(10, oriented=oriented, complete=True)
     expected = {"R2": "C25804", "R3": "C17673"}
     if oriented:
         expected.update(C2="C14663", C3="C28323")

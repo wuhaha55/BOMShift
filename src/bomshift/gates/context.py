@@ -5,10 +5,22 @@ from typing import Annotated, Self
 
 from pydantic import AwareDatetime, Field, StrictBool, model_validator
 
+from bomshift.normalize.categories import normalize_category
 from bomshift.schemas import (
     CatalogPart, Contract, DecisionEnvelope, Exact, FieldProvenance, Nonnegative,
     NormalizedPart, Positive, PositiveCount, PricingRuleSnapshot, Specs, Text, Verdict,
 )
+
+
+_CAP_REQUIREMENTS = {
+    ("G03", "value_base"), ("G01", "voltage_rating_v"),
+    ("G04", "dielectric"), ("G03", "tolerance_pct"),
+}
+_FIRST_ASSIGN_REQUIREMENTS = {
+    "resistor": {("G03", "value_base"), ("G03", "tolerance_pct"), ("G02", "power_rating_w")},
+    "mlcc_cap": _CAP_REQUIREMENTS,
+    "capacitor": _CAP_REQUIREMENTS,
+}
 
 
 class Site(Contract):
@@ -125,8 +137,13 @@ class Check:
         self.mark_checked(gate)
         before = self.original(key)
         after = getattr(self.new.specs, key)
-        if before is None and not self.first_assign:
-            self.lack(gate, key)
+        if before is None:
+            if not self.first_assign:
+                self.lack(gate, key)
+            else:
+                kind = normalize_category(self.part.parsed_specs.category)
+                if (gate, key) in _FIRST_ASSIGN_REQUIREMENTS.get(kind, ()):
+                    self.lack(gate, key)
         if after is None:
             self.lack(gate, "candidate." + key)
         return before, after
