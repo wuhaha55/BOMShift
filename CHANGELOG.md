@@ -2,6 +2,13 @@
 
 按仓库开发阶段整理，版本标题不表示已发布 Git 标签。
 
+## v4.5.0
+
+- 新增 **AI 数据手册抽参器（MVP）**：`bomshift extract-part` 与 `bomshift accept-part`（可选依赖 `[extract]`：`pypdf>=5,<8`），支持 `resistor` / `mlcc_cap` / `inductor` / `diode` / `led` 文本层 PDF 参数草稿抽取，无文本层返回 `NO_TEXT_LAYER`（不做 OCR）。
+- 纯确定性锚点校验（`ds-extract-v1`）：归一化引文子串、页码边界、数值/单位/范围校验；失败字段置 `null` 并记录原因码（`ANCHOR_NOT_FOUND` / `VALUE_NOT_IN_QUOTE` / `UNIT_INVALID` / `OUT_OF_RANGE`），与镜像/报价冲突标 `CONFLICT`。
+- 强制人工签核边界：`accept-part` 校验草稿 SHA-256、schema 与 `verified=true` 后才写出 `DATASHEET_AI_ACCEPTED`；未签核草稿不得被 `run` / `scan` / `import-catalog` 读取；不改动 G01–G22 与 TCO 口径。
+- 新增 `evals/extract/` 评测框架、`manifest.json`（10 个真实器件 / 9 份独立 PDF，`C4109` 与 `C11702` 共用系列手册，PDF 不入仓）、全 `null` 人工真值模板 `truth_template.json`、`run_eval.py` 与 `docs/datasheet_eval.md`；在未提供 `OPENAI_*` 凭证与人工核对真值前保持 `PENDING_REAL_RUN` / `待实跑`。
+
 ## v4.4.1
 
 - `FIRST_ASSIGN` 首次指派强制执行最小要求集：电阻要求标称值/精度/功率，电容要求标称值/耐压/介质/精度；缺任一项判 `INSUFFICIENT_EVIDENCE` 并列明缺失字段。

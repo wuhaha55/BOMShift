@@ -1,7 +1,7 @@
 {
   "status": "PASSED",
   "scope": "W7_OFFLINE",
-  "tests": 566,
+  "tests": 593,
   "mutations": "100%",
   "reports": {
     "case1_passives_reversal": {

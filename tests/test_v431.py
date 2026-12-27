@@ -123,7 +123,7 @@ def test_gate_handoff(tmp_path):
 
 def test_release_contract():
     readme = (ROOT/"README.md").read_text("utf8")
-    assert __version__ == "4.4.1" and __version__ in readme and __version__ in (ROOT/"CHANGELOG.md").read_text("utf8")
+    assert __version__ == "4.5.0" and __version__ in readme and __version__ in (ROOT/"CHANGELOG.md").read_text("utf8")
     assert all(term in readme for term in ("数据来源与许可", "CDFER/jlcpcb-parts-database", "yaqwsx/jlcparts",
                "as_of", "hashlib.sha256", "6 项手选", "情景推演", "单颗电阻/MLCC", "optimized_bom.csv"))
     ci = (ROOT/".github/workflows/ci.yml").read_text("utf8")
