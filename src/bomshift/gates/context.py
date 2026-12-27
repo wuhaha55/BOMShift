@@ -142,7 +142,11 @@ class Check:
                 self.lack(gate, key)
             else:
                 kind = normalize_category(self.part.parsed_specs.category)
-                if (gate, key) in _FIRST_ASSIGN_REQUIREMENTS.get(kind, ()):
+                relax = self.site.relax_tolerance
+                if relax is None:
+                    relax = self.policy["relax_tolerance"]
+                waived = (gate, key) == ("G03", "tolerance_pct") and relax and not self.site.precision
+                if not waived and (gate, key) in _FIRST_ASSIGN_REQUIREMENTS.get(kind, ()):
                     self.lack(gate, key)
         if after is None:
             self.lack(gate, "candidate." + key)
