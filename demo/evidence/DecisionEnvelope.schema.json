@@ -128,6 +128,7 @@
     },
     "SourceType": {
       "enum": [
+        "BASIC_REF_DB",
         "OFFICIAL_API",
         "USER_EXPORT_CSV",
         "USER_EXPORT_XLSX",
@@ -151,6 +152,15 @@
   "additionalProperties": false,
   "description": "校验上游给出的证据摘要。硬拒绝优先，不能用待核或收益掩盖。",
   "properties": {
+    "assignment_mode": {
+      "default": "REPLACE",
+      "enum": [
+        "REPLACE",
+        "FIRST_ASSIGN"
+      ],
+      "title": "Assignment Mode",
+      "type": "string"
+    },
     "group_savings_cny": {
       "anyOf": [
         {

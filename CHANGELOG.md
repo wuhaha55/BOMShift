@@ -2,6 +2,13 @@
 
 按仓库开发阶段整理，版本标题不表示已发布 Git 标签。
 
+## v4.4.0
+
+- 新增无原始 LCSC 位号的 `FIRST_ASSIGN` 首次指派路径与 `bomshift run` 一条命令闭环，自动预填镜像规格并导出含 `Applied_LCSC` / `Assignment_Mode` 的清单（CLI 与网页逐字节一致）。
+- 扫雷覆盖范围从 R/C 扩展至 Tier 1（电感、磁珠、二极管家族、LED、MOSFET、BJT、ESD/TVS，索引 422 → 1,394），Tier 2（连接器、晶振、光耦、按键、IC）仅识别并标人工核对。
+- 支持将用户报价（CSV/XLSX/`catalog.json`）并入扫雷数据源并跑通满料号真实板端到端推荐与节省核算；修复耐压省略、条件额定值与 TVS 保护等边界缺陷。
+- 新增 `skills/bomshift/SKILL.md`、`bomshift data-status --json`、MCP `bomshift_data_status` / `bomshift_refresh_data` 与每日镜像刷新 workflow。
+
 ## v4.3.1
 
 - 扫雷支持回扫已应用料号、逐行原因码、镜像时点及可复现的情景评分。

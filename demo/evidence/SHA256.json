@@ -1,6 +1,7 @@
 {
-  "acceptance.json": "5b2c12e5199e98825ac706442c84f47d38393d2aca779f72091b1c9ebe1cdae0",
-  "benchmark.json": "7fce54d95b88bf2c1fb56b39dfa7c1d4552b51277290831e262ffd8a14b0fdbf",
+  "DecisionEnvelope.schema.json": "7526bc19c65f46f7bb7dafe798cf727018fc639bcb8bf261722667aa2cd82326",
+  "acceptance.json": "79de5a65f941ea1c1559f6e9f0b73f08c4365ce3ee27ecefb742057dee39f80c",
+  "benchmark.json": "715bf8734793c431204f7e6b040b42cf4260af73f64c1f312e33d8d6a066d9a5",
   "case1_passives_reversal/report.html": "144488642d644ed357981c31880a6c3581b2e095f4255fdc3d1deb5a22a155a1",
   "case1_passives_reversal/report.json": "5a29a03e4e27d5b58da092a3b1a0fc78eba30b7a6066403fc85d42e5fbcc9538",
   "case1_passives_reversal/report.md": "dbcdb90c97d57f5c570e10443f7f4fb407bdd52b5979ac9734dd65417dca3b01",
@@ -18,12 +19,11 @@
   "copy-check/L2-500/verification.json": "de45e75c3a0d06923ccd7026d60784e6c95d48520185dd622e05c348be821f73",
   "copy-check/M6-R99/patch.json": "538d2cd3dcc7bb724638cbbcd117cab358228a0853bed023ee01bdb18f559bfa",
   "copy-check/M6-R99/verification.json": "bb193db28fe6be8375d6d0fadcb973521f7d71e429b80a5306ca3481cf43f977",
-  "DecisionEnvelope.schema.json": "6bd6a0d1574d1d575b8b3a094d5eaad03191845a655e1fd4e42d90a4815aff39",
-  "field_board/report.html": "0a92b318684d15b80cfa1dda8d6059d1551d9e2e5a05a6ad327f709eec92909b",
-  "field_board/report.json": "22cd01ae440ce3839a293704ce6a170558286ac799384dd03abdfe0f10ed2637",
-  "field_board/report.md": "454bf5a80542fdead830dcda93f85c80d70b6ad7ec2644bcfb6cd57ae45bbb81",
+  "field_board/report.html": "de08622c81343b861a35e49be74f2dcca2556d381b44bfa659a4eb8a15f7b14e",
+  "field_board/report.json": "3f9c675ea8c3690bbba0cdda96b5b2b9568bd2def381302732efe76a41cdd795",
+  "field_board/report.md": "4dae101285613d6ca5856e23f72d869c44dd6e64933537387cc0737bfff3b757",
   "model-scores.md": "03a0a2da43ebdb8057962604db8ac7dc3b3ff62193c63ae27c01b9280de132a3",
-  "search-benchmark.json": "ab71acc1abdacd6f7f859ea2078ea50fddd8621c475f7aafb325a2b74d7e9602",
-  "self-check.json": "a6dfd04d548ee5cb0f8e98a2c863a58493c90e587b79c23e8b88754477784734",
+  "search-benchmark.json": "30ca09ec8623ef0978f3ad5660874e7efe356f288978238a59dec51d177e46a8",
+  "self-check.json": "7d144e415971cf9edf221e7e5c1ff1ee427bb18398189a811e727e35e9cb2d45",
   "tool-results.json": "9fbea900ca09f029b9b22b202e1c888eb232c2b0d9d0ec0a65e29132542994c9"
 }
