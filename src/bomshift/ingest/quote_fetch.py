@@ -10,6 +10,7 @@ import json
 import math
 import random
 import re
+import sqlite3
 import sys
 import tempfile
 import time
@@ -19,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+from bomshift.ingest import price_book as book
 from bomshift.ingest.csv_parser import parse_csv
 from bomshift.normalize.categories import normalize_category
 
@@ -32,7 +34,7 @@ HOME = "https://www.szlcsc.com/"
 COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "价格口径", "展示末档参考(非起订)", "币种", "库存", "最小起订量",
            "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册"]
 SOURCES = ["lcsc", "product_id", "url", "price", "static_last_tier_ref", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning"]
-_CACHE = ".bomshift/quotes_cache.json"
+_CACHE = "quotes_cache.json"
 LADDER_JS = r"""() => {
   const sec = document.querySelector('[data-anchor-id="gm"]');
   const rows = [];
@@ -47,12 +49,30 @@ LADDER_JS = r"""() => {
 }"""
 
 
+def _cache_file():
+    return book.data_dir() / _CACHE
+
+
 def now_cn():
     return datetime.now(CN).replace(microsecond=0).isoformat()
 
 
+BLOCK_REASONS = {"HTTP_401", "HTTP_403", "HTTP_429", "ANTI_BOT_OR_LOGIN_REQUIRED"}
+
+
 class Blocked(ValueError):
     """Stop the batch without attempting to renew the session."""
+
+
+def _block_reason(exc):
+    if isinstance(exc, Blocked) or str(exc) in BLOCK_REASONS:
+        return str(exc)
+    status = getattr(exc, "code", None)
+    if status in (401, 403, 429):
+        return f"HTTP_{status}"
+    if isinstance(exc, OSError) and (match := re.search(r"\b(401|403|429)\b", str(exc))):
+        return f"HTTP_{match[1]}"
+    return None
 
 
 def _check_access(text, url=""):
@@ -82,15 +102,17 @@ def _backoff(index, headers):
 class Pace:
     """One conservative interval across API, static GETs and page navigations."""
 
-    def __init__(self, delay):
+    def __init__(self, delay, *, jitter=None, stop_on_429=False):
         self.delay = delay
+        self.jitter = delay * .25 if jitter is None else jitter
+        self.stop_on_429 = stop_on_429
         self.next_start = 0
 
     def remaining(self):
         return max(0, self.next_start - time.monotonic())
 
     def started(self):
-        self.next_start = time.monotonic() + self.delay + random.uniform(0, self.delay * .25)
+        self.next_start = time.monotonic() + self.delay + random.uniform(0, self.jitter)
 
 
 class HttpGetter:
@@ -195,8 +217,9 @@ async def _read_page(page, url, timeout, navigate, pace=None):
     for index in range(4):
         response = await navigate(page, url)
         status = response.status if response else 0
-        if status == 403:
-            raise Blocked("HTTP_403")
+        if status in (401, 403) or (status == 429 and pace and pace.stop_on_429):
+            raise Blocked(f"HTTP_{status}")
+        _check_access("", page.url)
         _check_access(await page.inner_text("body", timeout=timeout), page.url)
         if status != 429:
             break
@@ -245,11 +268,12 @@ async def _render(context, ids, pace, timeout, done):
             try:
                 page = await context.new_page()
                 data = await _read_page(page, ITEM.format(pid=pid), min(20000, timeout * 1000), navigate, pace)
-            except Blocked as exc:
-                blocked = exc
-                done(code, {}, str(exc))
             except Exception as exc:
-                done(code, {}, str(exc) if isinstance(exc, ValueError) else f"LADDER_{type(exc).__name__}")
+                if reason := _block_reason(exc):
+                    blocked = Blocked(reason)
+                    done(code, {}, reason)
+                else:
+                    done(code, {}, str(exc) if isinstance(exc, ValueError) else f"LADDER_{type(exc).__name__}")
             else:
                 done(code, data, "")
             finally:
@@ -302,13 +326,15 @@ def _request(getter, url, referer, pace, sleep):
         try:
             raw = getter(url, referer)
             text = raw.decode("utf-8", "replace")
-            if "__NEXT_DATA__" not in text:
-                _check_access(text)
+            if "__NEXT_DATA__" in text:
+                text = re.sub(r"<script[^>]*>.*?</script>", "", text, flags=re.S | re.I)
+            _check_access(text)
             return raw
         except OSError as exc:
             status = getattr(exc, "code", None)
-            if status == 403 or (not status and re.search(r"\b403\b", str(exc))):
-                raise Blocked("HTTP_403") from exc
+            reason = _block_reason(exc)
+            if reason and (reason != "HTTP_429" or pace.stop_on_429):
+                raise Blocked(reason) from exc
             if (status and status != 429 and status < 500) or index == 3:
                 if status:
                     raise ValueError(f"HTTP_{status}") from exc
@@ -333,7 +359,8 @@ def _category(part_category, item):
 
 def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=None, limit=10, boards=5,
                  cache_hours=24.0, refresh=False, delay=2.0, timeout=30.0, ladder="auto", sources=None,
-                 getter=None, sleep=None, now=None, cache_path=None, ladder_getter=None):
+                 getter=None, sleep=None, now=None, cache_path=None, ladder_getter=None,
+                 book_path=None, book_only=False, fetch_limit=None, for_run=False, pace=None):
     """Fetch public product-page quotes for BOM codes, explicit codes and/or a keyword search.
 
     Auto mode marks static fallbacks per code in the source file and summary.
@@ -346,8 +373,12 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     if getter is None and delay < 1.5:
         print("--delay 已提高到 1.5 秒", file=sys.stderr)
         delay = 1.5
-    pace = Pace(delay)
-    client = getter or HttpGetter(timeout)
+    if fetch_limit is not None and fetch_limit < 0:
+        raise ValueError("--fetch-limit 须非负")
+    if book_only and search:
+        raise ValueError("本地模式不支持联网搜索")
+    pace = pace or Pace(delay)
+    client = getter or (None if book_only else HttpGetter(timeout))
 
     def request(url, referer=None):
         return _request(client, url, referer, pace, sleep)
@@ -381,11 +412,30 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             wanted.setdefault(code, "unknown")
     if not wanted:
         raise ValueError("没有可抓取的 LCSC 料号（给 --bom / --codes / --search 之一）")
-    out = Path(out)
-    if bom and out.exists() and out.resolve() == Path(bom).resolve():
+    out = Path(out) if out is not None else None
+    if bom and out and out.exists() and out.resolve() == Path(bom).resolve():
         raise ValueError("--out 不能与 BOM 相同")
-    cache_file = Path(cache_path) if cache_path else Path.home() / _CACHE
-    cache = _load_cache(cache_file)
+    cache_file = Path(cache_path) if cache_path else _cache_file()
+    cache = {} if book_only or for_run or out is None else _load_cache(cache_file)
+    use_book = cache_path is None or book_path is not None or book_only
+    local = {}
+    attempts = 0
+
+    def access_book(fn, *args, **kwargs):
+        nonlocal use_book
+        if use_book:
+            try:
+                return fn(*args, book_path=book_path, **kwargs)
+            except (OSError, sqlite3.Error) as exc:
+                if book_only or out is None:
+                    raise
+                print(f"行情库不可用，请设置 BOMSHIFT_DATA_DIR 到可写目录: {exc}", file=sys.stderr)
+                use_book = False
+
+    def save_cache():
+        if out is not None and not for_run:
+            _save_cache(cache_file, cache)
+
     items, failed, cached = {}, [], []
     pending, ladders, warnings, bases = {}, {}, {}, {}
     blocked = None
@@ -393,13 +443,15 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     def progress(code, message):
         print(f"[{len(bases) + len(failed)}/{len(wanted)}] {code} {message}", file=sys.stderr, flush=True)
 
-    def fail(code, reason):
+    def fail(code, reason, *, attempted=True):
+        if attempted:
+            access_book(book.record_failure, code, reason, now=now)
         failed.append(dict(code=code, reason=reason))
         items.pop(code, None)
         progress(code, f"FAIL {reason}")
 
     def finish(code, data, reason=""):
-        if reason in ("HTTP_403", "ANTI_BOT_OR_LOGIN_REQUIRED", "HTTP_429"):
+        if reason in BLOCK_REASONS:
             fail(code, reason)
             return
         item = items[code]
@@ -427,14 +479,33 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         progress(code, f"{hit}{message} 库存{stock if stock is not None else '未知'} {warnings.get(code, '')}".rstrip())
 
     for code in wanted:
+        if use_book and (book_only or not refresh):
+            part = access_book(book.get_part, code)
+            if book.is_fresh(part, cache_hours, now) and (
+                    part["price_tiers"] or not ladder or book_only or for_run):
+                local[code] = part
+                items[code] = {"url": part["source_url"], "smt_label": part["library_tier"]}
+                bases[code] = part["price_basis"]
+                cached.append(code)
+                notes = [book.STATIC] if part["price_basis"] == book.STATIC else []
+                if part["stock"] is None:
+                    notes.append("STOCK_MISSING")
+                if notes:
+                    warnings[code] = ", ".join(notes)
+                progress(code, "本地行情库命中 " + bases[code])
+                continue
+        if book_only or (fetch_limit is not None and attempts >= fetch_limit):
+            fail(code, "BOOK_MISS" if book_only else "FETCH_LIMIT", attempted=False)
+            continue
         entry = cache.get(code) or {}
         if not refresh and _fresh(entry, cache_hours, now) and entry.get("item"):
             items[code] = entry["item"]
             cached.append(code)
         elif blocked:
-            fail(code, blocked)
+            fail(code, blocked, attempted=False)
             continue
         else:
+            attempts += 1
             try:
                 pid = product_id(code, request)
                 url = ITEM.format(pid=pid)
@@ -449,7 +520,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             item.update(product_id=pid, url=url, fetched_at=now.isoformat())
             items[code] = item
             entry = cache[code] = {"fetched_at": now.isoformat(), "item": item}
-            _save_cache(cache_file, cache)
+            save_cache()
         if not ladder:
             finish(code, {}, "LADDER_DISABLED")
         elif (entry.get("ladder") or {}).get("tiers"):
@@ -462,7 +533,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         pending.pop(code)
         if data.get("tiers"):
             cache[code]["ladder"] = data
-            _save_cache(cache_file, cache)
+            save_cache()
         finish(code, data, reason)
 
     if pending and not blocked:
@@ -473,25 +544,28 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                     done(code, results.get(code) or {})
             else:
                 asyncio.run(browser_ladders(dict(pending), pace, timeout, done))
-        except Blocked as exc:
-            for code in list(pending):
-                done(code, {}, str(exc))
         except Exception as exc:
-            if ladder is True:
+            reason = _block_reason(exc)
+            if not reason and ladder is True:
+                for code in list(pending):
+                    fail(code, f"RENDER_UNAVAILABLE: {exc}")
                 raise ValueError(f"--ladder 需要 playwright 与本机 Edge: {exc}") from exc
             detail = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
             for code in list(pending):
-                done(code, {}, f"RENDER_UNAVAILABLE: {detail}")
+                done(code, {}, reason or f"RENDER_UNAVAILABLE: {detail}")
     elif pending:
         for code in pending:
             finish(code, {}, "RENDER_SKIPPED_AFTER_" + blocked)
-    if any(f["reason"] in ("HTTP_403", "ANTI_BOT_OR_LOGIN_REQUIRED") for f in failed):
-        print("访问受限，请稍后重试或改用手动导出的 CSV", file=sys.stderr)
+    if any(f["reason"] in BLOCK_REASONS for f in failed):
+        print("访问受限，请稍后重试或改用手动导入 CSV", file=sys.stderr)
 
     rows = []
     for code, category in wanted.items():
         item = items.get(code)
         if item is None:
+            continue
+        if code in local:
+            rows.append(book.csv_row(local[code]))
             continue
         lad = ladders.get(code, {})
         tiers = lad.get("tiers") or []
@@ -512,16 +586,16 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                       ("" if item.get("moq") is None else item.get("moq")),
             "最小包装量": "" if item.get("mpq") is None else item.get("mpq"),
             "整盘": "" if item.get("reel") is None else item.get("reel"),
-            "库类型": item.get("tier") or "", "采集时间": now.isoformat(),
+            "库类型": item.get("tier") or "", "采集时间": item.get("fetched_at") or now.isoformat(),
             "描述": item.get("name") or "", "规格参数": item.get("params") or "",
             "数据手册": item.get("datasheet") or "",
         }
+        part = {k: row[v] if row[v] != "" else None for k, v in book.FIELDS.items()}
+        part.update(price_tiers=tiers or None, source_url=item.get("url"))
+        access_book(book.upsert_part, part)
         rows.append(row)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=COLUMNS)
-        writer.writeheader()
-        writer.writerows(rows)
+    if out is not None:
+        book.write_csv(out, rows)
     if sources:
         Path(sources).parent.mkdir(parents=True, exist_ok=True)
         with Path(sources).open("w", encoding="utf-8-sig", newline="") as stream:

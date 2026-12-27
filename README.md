@@ -165,7 +165,24 @@ bomshift ui
 
 ### 3. CLI 扫雷、镜像更新与一键自检
 
-**联网取价说明**　仅显式调用 `fetch-quotes` 或 `run --fetch-quotes` 才抓取商城报价。后者默认在报告目录保存 `quotes.csv` 和 `fetch-sources.csv`，部分成功时继续分析并列出失败料号，全部失败时退出。显式 `--quote` 优先，跳过抓取。
+**本地行情库**　默认目录为 `~/.bomshift`。可用环境变量 `BOMSHIFT_DATA_DIR` 指定可写目录，统一存放 `price_book.db`、`price_book.lock` 和 `quotes_cache.json`。
+
+```sh
+bomshift price-book import quotes.csv
+bomshift price-book show C25804
+bomshift price-book stats --seed common --json
+bomshift price-book export --out out/local.csv --max-age-hours 72
+bomshift run --bom examples/real_stm32_scan/bom.csv --fetch-quotes --book-only --cache-hours 72 --out out/local
+# 以下两条会联网
+bomshift price-book refresh --limit 10 --delay 3 --jitter 2 --max-age-hours 72 --json
+bomshift run --bom examples/real_stm32_scan/bom.csv --fetch-quotes --fetch-limit 3 --out out/limited
+```
+
+`price-book refresh` 按基础库、常见优选类别的顺序分组，组内随机补缺或更新过期记录。默认每批最多 10 个，串行请求间隔至少 1.5 秒并加随机抖动。每个料号立即落库，失败后从 1 小时起指数退避，最长 24 小时。遇到 403、429、登录或验证码立即停批并释放锁，请稍后重试或手动导入 CSV。锁超过 2 小时未更新可回收。覆盖率只计有成功记录的种子。
+
+导入支持现有报价 CSV 和旧版人民币单价列。缺采集时间的旧文件以文件修改时间估算，请核对原始报价日期。导出兼容 `import-catalog`，多时点合并时统一使用最早采集时间，逐条时间见 `show` 或运行时来源表。静态末档参考只存入专用列，单价和阶梯价始终留空。
+
+**联网取价说明**　`fetch-quotes` 优先使用新鲜行情，自动写库。需要阶梯时可再次尝试渲染仅有静态参考的记录。`run --fetch-quotes` 先查 BOM 和候选的本地记录（`--cache-hours` 默认 24），仅补抓缺失或过期项，`--fetch-limit` 默认不限。`--book-only` 完全离线，优先于 `--refresh`。报告目录保存 `quotes.csv` 和 `fetch-sources.csv`，部分命中时其余按缺证处理，全部未命中时退出码为 2。显式 `--quote` 优先，跳过抓取。
 
 默认自动检测 Playwright 和本机 Edge，读取人民币阶梯价。`--ladder` 要求渲染环境可用，`--no-ladder` 只读静态页。公开展示价非结算价，静态回退时 `quotes.csv` 会写入 `价格口径=LAST_TIER_STATIC_FALLBACK`、`单价(元)` 留空（末档价仅放 `展示末档参考(非起订)`，不进入 TCO），最小起订量取 `limitNumberEncapPrice`（缺失留空，不用 `minBuyNumber=1` 兜底）。请核对来源表的 `price_basis`、`warning` 和 `error`，库存缺失留空。
 

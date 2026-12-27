@@ -24,6 +24,7 @@ NOW = qf.datetime(2026, 12, 27, 23, 0, tzinfo=qf.CN)
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch, tmp_path):
+    monkeypatch.setenv("BOMSHIFT_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(qf.HttpGetter, "__call__", lambda *a: pytest.fail("network disabled"))
     monkeypatch.setattr(qf, "_CACHE", tmp_path / "offline.json")
     monkeypatch.setattr(qf, "browser_ladders", AsyncMock(side_effect=ValueError("PLAYWRIGHT_UNAVAILABLE")))

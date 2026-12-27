@@ -91,12 +91,64 @@ def load_quote(path, captured_at):
     return FileSnapshotProvider(path, captured_at).snapshot()
 
 
+def _price_book_parser(sub):
+    book = sub.add_parser("price-book", help="本地行情库与限速补库")
+    commands = book.add_subparsers(dest="action", required=True)
+    commands.add_parser("show").add_argument("lcsc")
+    commands.add_parser("import").add_argument("csv", type=Path)
+    export = commands.add_parser("export")
+    export.add_argument("--out", type=Path, required=True)
+    export.add_argument("--max-age-hours", type=float)
+    refresh = commands.add_parser("refresh")
+    refresh.add_argument("--limit", type=int, default=10)
+    refresh.add_argument("--delay", type=float, default=3.)
+    refresh.add_argument("--jitter", type=float, default=2.)
+    refresh.add_argument("--timeout", type=float, default=30.)
+    refresh.add_argument("--no-ladder", dest="ladder", action="store_const", const=False, default="auto")
+    for cmd in (commands.add_parser("stats"), refresh):
+        cmd.add_argument("--seed", choices=["common"], default="common")
+        cmd.add_argument("--max-age-hours", type=float, default=72)
+        cmd.add_argument("--json", action="store_true")
+
+
+def _price_book(args):
+    from bomshift.ingest import price_book as book
+
+    status = 0
+    if args.action == "show":
+        result = book.get_part(args.lcsc)
+        if not result:
+            result = dict(error="BOOK_MISS", lcsc=args.lcsc.upper(), message="本地无记录，请导入 CSV 或补库")
+            status = 2
+    elif args.action == "import":
+        count = book.import_csv(args.csv)
+        result = dict(imported=count, **book.stats())
+    elif args.action == "export":
+        count = book.export_csv(args.out, max_age_hours=args.max_age_hours)
+        result = dict(exported=count, out=str(args.out))
+    elif args.action == "stats":
+        result = book.stats(args.max_age_hours, args.seed)
+        if not args.json:
+            print("总数 {total} · 有价 {priced} · 静态回退 {static_fallback} · 新鲜 {fresh} · "
+                  "过期 {stale} · 失败 {failed} · 种子覆盖 {seed_covered}/{seed_total} ({coverage_pct}%)".format(**result))
+            return 0
+    else:
+        result = book.refresh(limit=args.limit, delay=args.delay, jitter=args.jitter,
+                              max_age_hours=args.max_age_hours, seed=args.seed,
+                              ladder=args.ladder, timeout=args.timeout)
+        if result["stopped_reason"] or (result["failed"] and not result["ok"]):
+            status = 2
+    print(json.dumps(result, ensure_ascii=False))
+    return status
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     parser = CLIParser(prog="bomshift")
     sub = parser.add_subparsers(dest="command", required=True)
+    _price_book_parser(sub)
     ui = sub.add_parser("ui", help="启动仅监听 127.0.0.1 的本地工作台")
     ui.add_argument("--port", type=int, default=8765)
     ui.add_argument("--no-browser", action="store_true", help="仅显示本地地址")
@@ -173,6 +225,8 @@ def main(argv=None):
     fetch.add_argument("--include-candidates", action="store_true", help="把扫雷候选料号也抓取")
     fetch.add_argument("--boards", type=int, default=5)
     run.add_argument("--fetch-quotes", action="store_true", help="联网抓取 BOM 与候选报价后分析")
+    run.add_argument("--book-only", action="store_true", help="仅用本地新鲜行情，禁止联网")
+    run.add_argument("--fetch-limit", type=int, help="最多补抓多少个缺失或过期料号")
     for command in (run, fetch):
         command.add_argument("--cache-hours", type=float, default=24.0)
         command.add_argument("--refresh", action="store_true", help="忽略缓存重新抓取")
@@ -204,6 +258,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
+        if args.command == "price-book":
+            return _price_book(args)
         if args.command == "extract-part":
             from bomshift.ingest.datasheet_extract import extract_part
             source = args.quote
@@ -249,7 +305,6 @@ def main(argv=None):
             print(json.dumps(summary, ensure_ascii=False, indent=None if args.json else 2))
             return 2 if summary["failed"] else 0
         fetched_files = ()
-        fetched_files = ()
         fetch_summary = None
         quote_meta = None
         fallback_codes = set()
@@ -274,7 +329,7 @@ def main(argv=None):
                 raise ValueError("--captured-at 需要 --quote")
             if args.command == "run" and args.out.exists() and any(args.out.iterdir()):
                 raise ValueError("请提供新的空报告目录，避免覆盖已有文件")
-            if args.command == "run" and args.fetch_quotes:
+            if args.command == "run" and (args.fetch_quotes or args.book_only):
                 if args.quote:
                     print("已提供 --quote，已忽略 --fetch-quotes", file=sys.stderr)
                 else:
@@ -285,8 +340,11 @@ def main(argv=None):
                     if sources.resolve() in (args.bom.resolve(), args.quote.resolve()) or sources.exists():
                         raise ValueError("--sources 需要新的来源文件路径")
                     summary = fetch_quotes(args.bom, out=args.quote, include_candidates=True,
+                                           book_only=args.book_only, fetch_limit=args.fetch_limit, for_run=True,
                                            boards=args.boards, cache_hours=args.cache_hours, refresh=args.refresh,
                                            delay=args.delay, timeout=args.timeout, ladder=args.ladder, sources=sources)
+                    if args.book_only and not summary["ok"]:
+                        summary["message"] = "无可用本地记录，请先导入 CSV 或补库"
                     if summary["failed"] or not summary["ok"]:
                         print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
                     if not summary["ok"]:
