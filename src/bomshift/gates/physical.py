@@ -113,10 +113,13 @@ def physical(c: Check):
             c.note("G11", f"未声明净空，候选高度变化 {height - base} mm")
         else:
             c.note("G11", "未声明净空，高度增量未知")
-    oriented = normalize_category(c.new.category) in CAPS | DIODES | ICS
+    category = normalize_category(c.new.category)
+    oriented = category in CAPS | DIODES | ICS
     if oriented or c.old or c.first_assign:
         c.mark_checked("G12")
-    if oriented:
+    nonpolar_mlcc = (category == "mlcc_cap" and c.new.pin1_mark == "NONPOLAR"
+                     and (c.old is None or c.old.pin1_mark in (None, "NONPOLAR")))
+    if oriented and not nonpolar_mlcc:
         mark_ok = bool(c.new.pin1_mark) and (c.first_assign or (c.old and c.old.pin1_mark == c.new.pin1_mark))
         if not c.site.orientation_verified or not mark_ok:
             c.warn("G12", "需在下单预览核对极性、Pin1 与丝印")

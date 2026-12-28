@@ -1,6 +1,7 @@
 """Text-only PDF extraction. Model output stays separate from engineering snapshots."""
 from datetime import datetime, timezone
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 from http.client import HTTPException
 from io import BytesIO
@@ -29,7 +30,8 @@ FIELDS = {
 _PARSERS = {"Ω": units.parse_resistance, "F": units.parse_capacitance,
             "H": units.parse_inductance, "V": units.parse_voltage}
 _PREFIX = {"": 0, "p": -12, "n": -9, "μ": -6, "u": -6, "m": -3, "k": 3, "K": 3, "M": 6, "G": 9}
-_NUMBER = re.compile(r"(?<![\w.+-])([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)"
+_DIELECTRIC = re.compile(r"\b(?:X5R|X7R|X6S|X8R|C0G|NP0|Y5V|Z5U)\b")
+_NUMBER = re.compile(r"(?<![\w.+-])([+-]?(?:\d+/\d+|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?))"
                      r"(?![\d.])\s*(?:([pnuμmkKMG]?)(Ω|[Oo]hms?|F|H|V|W|A|%|ppm/°C|°C)(?!\w)|(?![a-zA-ZΩμ%°]))")
 _PUNCT = str.maketrans("‐‑‒–—−“”‘’", "------\"\"''")
 
@@ -60,76 +62,152 @@ def _json(raw):
     return json.loads(raw, object_pairs_hook=unique_json_pairs, parse_constant=_invalid)
 
 
-def _request(client, key, payload):
-    conn = client.connection(client.host, client.port, timeout=60)
+def _request(client, key, payload, timeout):
+    conn = client.connection(client.host, client.port, timeout=timeout)
     try:
         conn.request("POST", client.path, json.dumps(payload).encode(),
                      {"Authorization": "Bearer " + key, "Content-Type": "application/json"})
         response = conn.getresponse()
+        if response.status in (408, 429) or response.status >= 500:
+            raise OSError(f"抽参服务 HTTP {response.status}")
         if response.status != 200:
             raise ValueError(f"抽参服务 HTTP {response.status}")
         return response.read()
     except HTTPException as exc:
-        raise ValueError("抽参服务响应异常") from exc
+        raise OSError("抽参服务响应异常") from exc
     finally:
         conn.close()
 
 
-def ask(lcsc, mpn, category, pages):
+def _chunks(pages, budget):
+    """Keep original page numbers. Repeat the last page when the next pair fits."""
+    if budget < 1000:
+        raise ValueError("器件提示过长，无法分页")
+    block = {}
+    size = 0
+    for i, page in enumerate(pages, 1):
+        header = len(f"=== PAGE {i} ===\n") + 1
+        cost = header + len(page)
+        if block and (len(block) == 6 or size + cost > budget):
+            yield block
+            last = i - 1
+            size = len(block[last]) + len(f"=== PAGE {last} ===\n") + 1
+            if size + cost <= budget:
+                block = {last: block[last]}
+            else:
+                # 两页无法同时放下，用前页尾和后页首连接，完整正文仍分别发送。
+                yield {last: block[last][-200:], i: page[:200]}
+                block, size = {}, 0
+        if cost <= budget:
+            block[i] = page
+            size += cost
+            continue
+        limit = budget - header
+        start = 0
+        while len(page) - start > limit:
+            end = start + limit
+            newline = page.rfind("\n", start + limit // 2, end)
+            if newline >= 0:
+                end = newline + 1
+            yield {i: page[start:end]}
+            start = end - 200
+        block = {i: page[start:]}
+        size = header + len(block[i])
+    if block:
+        yield block
+
+
+def ask(lcsc, mpn, category, pages, timeout=120):
+    if timeout <= 0:
+        raise ValueError("--timeout 必须为正数")
     for name in ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL"):
         if not os.getenv(name, "").strip():
             raise ValueError(f"缺少环境变量 {name}")
     client = OpenAICompatModel(os.environ["OPENAI_MODEL"], os.environ["OPENAI_BASE_URL"])
-    text = "\n".join(f"=== PAGE {i} ===\n{page}" for i, page in enumerate(pages, 1))
-    user = USER.format(lcsc=lcsc, mpn=mpn or "", category=category, pages=text)
+    prefix = USER.format(lcsc=lcsc, mpn=mpn or "", category=category, pages="")
+    for block in _chunks(pages, 30000 - len(prefix) - len(SYSTEM)):
+        text = "\n".join(f"=== PAGE {i} ===\n{page}" for i, page in block.items())
+        try:
+            answer = _ask_block(client, prefix + text, timeout)
+        except ValueError as exc:
+            raise ValueError(f"第 {min(block)}–{max(block)} 页：{exc}") from exc
+        yield client.model, {i: normalize(page) for i, page in block.items()}, answer
+
+
+def _ask_block(client, user, timeout):
     payload = dict(model=client.model, temperature=0, response_format={"type": "json_object"},
                    messages=[dict(role="system", content=SYSTEM), dict(role="user", content=user)])
     for _ in range(2):
-        raw = _request(client, os.environ["OPENAI_API_KEY"], payload)
+        try:
+            raw = _request(client, os.environ["OPENAI_API_KEY"], payload, timeout)
+        except OSError as exc:
+            error = f"抽参网络请求失败：{type(exc).__name__} {exc}"
+            continue
+        error = "模型返回无效 JSON"
         try:
             content = _json(raw)["choices"][0]["message"]["content"]
             obj = _json(content)
             if (isinstance(obj, dict) and isinstance(obj.get("fields"), dict)
                     and isinstance(obj.get("conflicts", []), list) and isinstance(obj.get("notes", ""), str)):
-                return client.model, obj
+                return obj
         except (TypeError, KeyError, IndexError, ValueError):
             continue
-    raise ValueError("模型两次返回无效 JSON")
+    raise ValueError(f"重试后仍失败：{error}")
 
 
-def _contains(quote, number, unit):
-    for digits, prefix, suffix in _NUMBER.findall(quote):
+def _numbers(quote, unit):
+    bare = []
+    explicit = False
+    unit = normalize(unit)
+    for match in _NUMBER.finditer(quote):
+        digits, prefix, suffix = match.groups("")
         if suffix.lower() in ("ohm", "ohms"):
             suffix = "Ω"
-        if suffix and suffix != normalize(unit):
+        if suffix and suffix != unit:
             continue
         if prefix and unit not in ("Ω", "F", "H", "V", "W", "A"):
             continue
         try:
-            sign, coeff, exponent = Decimal(digits).as_tuple()
-            if Decimal((sign, coeff, exponent + _PREFIX[prefix])) == number:
-                return True
-        except ArithmeticError:
+            if "/" in digits:
+                value = Fraction(digits) * Fraction(10) ** _PREFIX[prefix]
+            else:
+                sign, coeff, exponent = Decimal(digits).as_tuple()
+                value = Decimal((sign, coeff, exponent + _PREFIX[prefix]))
+        except (ArithmeticError, ValueError):
             continue
-    return False
+        if suffix:
+            explicit = True
+            yield value
+        elif not explicit:
+            bare.append(value)
+    # 仅在没有对应单位时兼容表格中的裸数，避免把封装号等当作额定值。
+    if not explicit:
+        yield from bare
 
 
-def validate(key, item, allowed, pages):
+def _contains(quote, number, unit):
+    return number in _numbers(quote, unit)
+
+
+def validate(key, item, allowed, pages, mpn=None, block=None):
     if key not in allowed or not isinstance(item, dict):
         return "UNIT_INVALID"
     page, quote = item.get("page"), item.get("quote")
     if (type(page) is not int or not 1 <= page <= len(pages) or not isinstance(quote, str)
             or len(quote) > 200 or not (anchor := normalize(quote)) or len(anchor) > 200
-            or anchor not in pages[page-1]):
+            or anchor not in pages[page-1] or (block is not None and anchor not in block.get(page, ""))):
         return "ANCHOR_NOT_FOUND"
     unit, value = allowed[key], item.get("value")
     if (not isinstance(value, str) or not isinstance(item.get("unit", ""), str)
             or normalize(item.get("unit", "")) != normalize(unit)):
         return "UNIT_INVALID"
     if key == "dielectric":
-        if not re.fullmatch("X[5678][A-Z]|C0G|NP0|Y5V|Z5U", value):
+        if not _DIELECTRIC.fullmatch(value):
             return "UNIT_INVALID"
-        if not re.search(r"\b" + value + r"\b", anchor):
+        codes = set(_DIELECTRIC.findall(anchor))
+        if len(codes) >= 2:
+            return "AMBIGUOUS_QUOTE"
+        if value not in codes:
             return "VALUE_NOT_IN_QUOTE"
         return None
     try:
@@ -144,8 +222,14 @@ def validate(key, item, allowed, pages):
                 return "UNIT_INVALID"
         except ValueError:
             return "UNIT_INVALID"
-    if not _contains(anchor, number, unit):
+    values = list(_numbers(anchor, unit))
+    if len(values) >= 2:
+        return "AMBIGUOUS_QUOTE"
+    if number not in values:
         return "VALUE_NOT_IN_QUOTE"
+    if mpn and normalize(mpn).casefold() not in anchor.casefold():
+        if sum(v == number for v in _numbers(pages[page-1], unit)) >= 2:
+            return "AMBIGUOUS_QUOTE"
     return None
 
 
@@ -169,7 +253,47 @@ def _specs(fields):
     return Specs(**values)
 
 
-def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, quote=None):
+def _merge_answers(answers, allowed, pages, mpn):
+    candidates = {key: {} for key in allowed}
+    disputed = set()
+    rejected, notes = [], []
+
+    def record(key, item, block):
+        reason = validate(key, item, allowed, pages, mpn, block)
+        if reason:
+            rejected.append(dict(field=key, reason=reason))
+            return
+        value = item["value"]
+        token = value if key == "dielectric" else Decimal(value)
+        candidates[key].setdefault(token, dict(value=value, unit=allowed[key], page=item["page"],
+                                               quote=item["quote"], verified=True))
+
+    for model, block, answer in answers:
+        if answer.get("notes"):
+            notes.append(answer["notes"])
+        for key, item in answer["fields"].items():
+            if item is not None:
+                record(key, item, block)
+        for conflict in answer.get("conflicts", []):
+            if (not isinstance(conflict, dict) or not isinstance(conflict.get("field"), str)
+                    or conflict["field"] not in allowed or not isinstance(conflict.get("values"), list)):
+                raise ValueError("无效冲突字段或列表")
+            key = conflict["field"]
+            disputed.add(key)
+            for item in conflict["values"]:
+                record(key, item, block)
+
+    fields = dict.fromkeys(allowed)
+    conflicts = []
+    for key, by_value in candidates.items():
+        if key in disputed or len(by_value) > 1:
+            conflicts.append(dict(field=key, reason="CONFLICT", values=list(by_value.values())))
+        elif by_value:
+            fields[key] = next(iter(by_value.values()))
+    return model, fields, rejected, conflicts, "\n".join(notes)
+
+
+def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, quote=None, timeout=120):
     out, datasheet = Path(out), Path(datasheet)
     if out.exists():
         raise ValueError("拒绝覆盖已有草稿")
@@ -187,35 +311,9 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
     identity = dict(lcsc=lcsc, category=category, mpn=mpn or (ref.mpn if ref else None),
                     footprint=footprint or (ref.footprint if ref else None),
                     manufacturer=ref.manufacturer if ref else None)
-    model, answer = ask(lcsc, identity["mpn"], category, pages)
-    allowed = FIELDS[category]
-    pages = list(map(normalize, pages))
-    fields = dict.fromkeys(allowed)
-    rejected, conflicts = [], []
-    for key, item in answer["fields"].items():
-        if item is None:
-            continue
-        reason = validate(key, item, allowed, pages)
-        if reason:
-            rejected.append(dict(field=key, reason=reason))
-        else:
-            fields[key] = dict(value=item["value"], unit=allowed[key], page=item["page"],
-                               quote=item["quote"], verified=True)
-    for conflict in answer.get("conflicts", []):
-        if not isinstance(conflict, dict) or conflict.get("field") not in allowed:
-            raise ValueError("无效冲突字段")
-        key = conflict["field"]
-        fields[key] = None
-        candidates = []
-        if not isinstance(conflict.get("values"), list):
-            raise ValueError("无效冲突列表")
-        for item in conflict["values"]:
-            reason = validate(key, item, allowed, pages)
-            if reason:
-                rejected.append(dict(field=key, reason=reason))
-            else:
-                candidates.append(item)
-        conflicts.append(dict(field=key, reason="CONFLICT", values=candidates))
+    answers = ask(lcsc, identity["mpn"], category, pages, timeout)
+    model, fields, rejected, conflicts, notes = _merge_answers(
+        answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"])
     if fields.get("temp_min_c") and fields.get("temp_max_c"):
         if Decimal(fields["temp_min_c"]["value"]) > Decimal(fields["temp_max_c"]["value"]):
             for key in ("temp_min_c", "temp_max_c"):
@@ -234,13 +332,13 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
     draft = dict(schema=SCHEMA, **identity, source_file=str(datasheet),
                  source_sha256=hashlib.sha256(raw).hexdigest(), model=model, prompt_version=PROMPT_VERSION,
                  extracted_at=datetime.now(timezone.utc).isoformat(), param_confidence=DRAFT,
-                 fields=fields, conflicts=conflicts, rejected=rejected, notes=answer.get("notes", ""))
+                 fields=fields, conflicts=conflicts, rejected=rejected, notes=notes)
     draft["draft_sha256"] = draft_digest(draft)
     _write(out, draft)
     return draft
 
 
-def accept_draft(draft_path, out_path, *, approved=False):
+def accept_draft(draft_path, out_path, *, approved=False, manufacturer=None):
     if approved is not True:
         raise ValueError("未确认签核")
     draft = _json(Path(draft_path).read_bytes())
@@ -260,8 +358,10 @@ def accept_draft(draft_path, out_path, *, approved=False):
             raise ValueError("存在未验证字段")
     if not any(fields.values()):
         raise ValueError("无可签核规格")
+    if manufacturer is not None and draft.get("manufacturer") and manufacturer != draft["manufacturer"]:
+        raise ValueError("--manufacturer 与草稿制造商不符，拒绝覆盖")
     part = CatalogPart(lcsc=draft.get("lcsc"), mpn=draft.get("mpn"), category=draft.get("category"),
-                       manufacturer=draft.get("manufacturer"), footprint=draft.get("footprint"),
+                       manufacturer=draft.get("manufacturer") or manufacturer, footprint=draft.get("footprint"),
                        specs=_specs(fields), param_confidence="DATASHEET_AI_ACCEPTED")
     _write(Path(out_path), part.model_dump(mode="json"))
     return part

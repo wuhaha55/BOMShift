@@ -91,6 +91,39 @@ def load_quote(path, captured_at):
     return FileSnapshotProvider(path, captured_at).snapshot()
 
 
+def _merge_specs(catalog, path):
+    from bomshift.ingest.datasheet_extract import SCHEMA, _json
+    from bomshift.ingest.passive_defaults import confidence, default_fields
+    from bomshift.ingest.price_provider import overlay_prices
+    from bomshift.schemas import CatalogPart, CatalogSnapshot
+
+    files = sorted(path.glob("*.json")) if path.is_dir() else [path]
+    if not files:
+        raise ValueError("--specs 目录中没有签核 JSON")
+    parts = {}
+    for file in files:
+        data = _json(file.read_bytes())
+        if (not isinstance(data, dict) or data.get("schema") == SCHEMA
+                or data.get("param_confidence") != "DATASHEET_AI_ACCEPTED"):
+            raise ValueError(f"--specs 仅接受已签核的 CatalogPart JSON：{file}")
+        part = CatalogPart.model_validate(data)
+        if part.lcsc in parts:
+            raise ValueError(f"--specs 料号重复：{part.lcsc}")
+        # 只取签核身份和规格，商业字段由独立报价提供。
+        parts[part.lcsc] = CatalogPart.model_validate(part.model_dump(include={
+            "lcsc", "mpn", "manufacturer", "category", "footprint", "specs", "param_confidence"}))
+    signed = CatalogSnapshot(snapshot_id="SIGNED_SPECS", captured_at=catalog.captured_at,
+                             source_type=catalog.source_type, currency="CNY", parts=tuple(parts.values()))
+    merged = overlay_prices(catalog, signed, allow_unpriced=parts)
+    rows = []
+    for row in merged.parts:
+        if row.lcsc in parts:
+            mark = confidence(parts[row.lcsc], default_fields(row))
+            row = row.model_copy(update={"param_confidence": mark, "manufacturer": parts[row.lcsc].manufacturer})
+        rows.append(row)
+    return merged.model_copy(update={"parts": tuple(rows)})
+
+
 def _price_book_parser(sub):
     book = sub.add_parser("price-book", help="本地行情库与限速补库")
     commands = book.add_subparsers(dest="action", required=True)
@@ -225,6 +258,7 @@ def main(argv=None):
     fetch.add_argument("--include-candidates", action="store_true", help="把扫雷候选料号也抓取")
     fetch.add_argument("--boards", type=int, default=5)
     run.add_argument("--fetch-quotes", action="store_true", help="联网抓取 BOM 与候选报价后分析")
+    run.add_argument("--specs", type=Path, help="accept-part 已签核的 JSON 文件或目录")
     run.add_argument("--book-only", action="store_true", help="仅用本地新鲜行情，禁止联网")
     run.add_argument("--fetch-limit", type=int, help="最多补抓多少个缺失或过期料号")
     for command in (run, fetch):
@@ -251,10 +285,12 @@ def main(argv=None):
     extract.add_argument("--mpn")
     extract.add_argument("--footprint")
     extract.add_argument("--quote", type=Path)
+    extract.add_argument("--timeout", type=int, default=120, help="单次抽参请求超时秒数（默认 120）")
     accept = sub.add_parser("accept-part", help="人工签核规格草稿")
     accept.add_argument("--draft", type=Path, required=True)
     accept.add_argument("--out", type=Path, required=True)
     accept.add_argument("--yes", action="store_true")
+    accept.add_argument("--manufacturer", help="补全草稿缺失的制造商")
     args = parser.parse_args(argv)
     source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
@@ -266,7 +302,7 @@ def main(argv=None):
             quote = load_quote(source, None) if source else None
             source = args.datasheet
             draft = extract_part(args.part, args.category, source, args.out, mpn=args.mpn,
-                                 footprint=args.footprint, quote=quote)
+                                 footprint=args.footprint, quote=quote, timeout=args.timeout)
             print(json.dumps(dict(draft=str(args.out), rejected=draft["rejected"],
                                   conflicts=draft["conflicts"]), ensure_ascii=False))
             return 0
@@ -280,7 +316,7 @@ def main(argv=None):
                     approved = input().strip().lower() == "y"
                 except (EOFError, KeyboardInterrupt):
                     approved = False
-            part = accept_draft(source, args.out, approved=approved)
+            part = accept_draft(source, args.out, approved=approved, manufacturer=args.manufacturer)
             print(json.dumps(dict(part=str(args.out), lcsc=part.lcsc), ensure_ascii=False))
             return 0
         if args.command == "data-status":
@@ -385,10 +421,17 @@ def main(argv=None):
                     "second_stage_sources": fetch_summary.get("second_stage_sources", []),
                     "eol_warnings": fetch_summary.get("eol_warnings", []),
                 }
+            # accept-part 输出单个 CatalogPart，历史签核快照仍按原路径加载。
+            if (args.command == "run" and not args.specs and args.quote
+                    and args.quote.suffix.lower() == ".json" and args.captured_at is None):
+                data = json.loads(args.quote.read_bytes())
+                if (isinstance(data, dict) and data.get("param_confidence") == "DATASHEET_AI_ACCEPTED"
+                        and not data.get("price_tiers")):
+                    args.specs, args.quote = args.quote, None
             quote = load_quote(args.quote, args.captured_at) if args.quote else None
             # 已签核的纯规格快照只用于判定，不作为价格源或扫描候选。
             signed_specs = None
-            if args.command == "run" and quote and quote.parts and all(
+            if args.command == "run" and not args.specs and quote and quote.parts and all(
                 p.param_confidence == "DATASHEET_AI_ACCEPTED" and not p.price_tiers for p in quote.parts
             ):
                 signed_specs, quote = quote, None
@@ -409,6 +452,9 @@ def main(argv=None):
             if catalog_path.exists() and json.loads(catalog_path.read_bytes()).get("source_type") != "BASIC_REF_DB":
                 raise ValueError("目录中已有其他来源 catalog.json，请另选输出目录")
             catalog = scan_catalog(result)
+            if args.command == "run" and args.specs:
+                source = args.specs
+                catalog = _merge_specs(catalog, args.specs)
             if quote and args.command == "scan":
                 from bomshift.ingest.price_provider import overlay_prices
                 catalog = overlay_prices(catalog, quote, allow_unpriced=fallback_codes)

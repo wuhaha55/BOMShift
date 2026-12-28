@@ -33,6 +33,67 @@ def inputs(folder):
     return bom, quote
 
 
+@pytest.mark.parametrize("mode", ["both", "single", "directory", "legacy", "legacy_part", "draft", "ordinary",
+                                  "mpn", "manufacturer", "temp_max_c"])
+def test_run_specs(tmp_path, monkeypatch, mode, capsys):
+    from bomshift.ingest.price_provider import FileSnapshotProvider
+    from bomshift.schemas import CatalogPart
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 27, tzinfo=tz)
+    monkeypatch.setattr("bomshift.report.analysis.datetime", Clock)
+    bom, quote = inputs(tmp_path)
+    snap = FileSnapshotProvider(quote).snapshot()
+    folder = tmp_path/"specs"
+    folder.mkdir()
+    parts = []
+    for row in snap.parts:
+        part = CatalogPart(lcsc=row.lcsc, manufacturer=row.manufacturer, mpn=row.mpn, category="mlcc_cap",
+                           footprint="0805", specs=row.specs, param_confidence="DATASHEET_AI_ACCEPTED")
+        parts.append(part)
+        path = folder/f"{row.lcsc}.json"
+        path.write_text(part.model_dump_json(), encoding="utf8")
+    if mode in ("both", "single"):
+        lines = quote.read_text("utf8").splitlines(keepends=True)
+        for i in range(1 if mode == "both" else 2, len(lines)):
+            lines[i] = lines[i].replace("200,0,-55,85", "200,0,,")
+        quote.write_text("".join(lines), encoding="utf8")
+    data = json.loads(path.read_bytes())
+    if mode == "draft":
+        data = {"schema": "bomshift.datasheet_draft.v1"}
+    elif mode == "ordinary":
+        data["param_confidence"] = "MANUAL"
+    elif mode in ("mpn", "manufacturer"):
+        data[mode] = "Different"
+    elif mode == "temp_max_c":
+        data["specs"][mode] = 105
+    path.write_text(json.dumps(data), encoding="utf8")
+    out = tmp_path/"out"
+    args = ["run", "--bom", str(bom), "--out", str(out), "--boards", "100"]
+    if mode == "legacy_part":
+        args += ["--quote", str(path)]
+    elif mode == "legacy":
+        path.write_text(snap.model_copy(update={"parts": tuple(parts)}).model_dump_json(), encoding="utf8")
+        args += ["--quote", str(path)]
+    else:
+        args += ["--specs", str(path if mode == "single" else folder)]
+        if mode != "directory":
+            args += ["--quote", str(quote)]
+    if mode in ("draft", "ordinary", "mpn", "manufacturer", "temp_max_c"):
+        with pytest.raises(SystemExit):
+            main(args)
+        assert json.loads(capsys.readouterr().err)["error"]
+        return
+    assert main(args) == 0
+    batch = json.loads((out/"report.json").read_bytes())["batches"][0]
+    if mode in ("directory", "legacy", "legacy_part"):
+        assert batch["savings_cny"] is None
+    else:
+        assert batch["recommended_plan"] == {"C1": "C28233"} and batch["savings_cny"] == "10.00"
+
+
 @pytest.fixture
 def priced(tmp_path, monkeypatch):
     class Clock(datetime):

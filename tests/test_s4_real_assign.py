@@ -67,7 +67,7 @@ def test_review(run):
         assert d["assignment_mode"] == "FIRST_ASSIGN"
         assert d["verdict"] == ("CONDITIONAL_REVIEW" if ref == "R2" else "INSUFFICIENT_EVIDENCE")
         assert set(d["missing_fields"]) == missing.get(ref, set())
-        assert d["review_gates"] == (["G16"] if ref.startswith("R") else ["G12", "G16"])
+        assert d["review_gates"] == ["G16"]
         assert not rows[ref]["Applied_LCSC"] and not rows[ref]["Assignment_Mode"]
     notes = (out/"missing_evidence_checklist.md").read_text("utf8")
     assert all("specs.dielectric" not in line for line in notes.splitlines() if "C25804" in line or "C17673" in line)
@@ -80,8 +80,7 @@ def test_review(run):
 def test_apply(run, oriented):
     ds, rows, summary, _ = run(10, oriented=oriented, complete=True)
     expected = {"R2": "C25804", "R3": "C17673"}
-    if oriented:
-        expected.update(C2="C14663", C3="C28323")
+    expected.update(C2="C14663", C3="C28323")
     assert summary["first_assignments"] == expected and summary["status"] == "FIRST_ASSIGN"
     for ref, code in expected.items():
         d = ds[ref]

@@ -35,7 +35,7 @@ def test_minimal_quote(tmp_path):
     batch = json.loads((out/"report.json").read_bytes())["batches"][0]
     ds = {d["designator"]: d for d in batch["decisions"]["用户候选"]}
     assert ds["R1"]["verdict"] == "APPROVED_CANDIDATE"
-    assert ds["C1"]["review_gates"] == ["G12"]
+    assert ds["C1"]["review_gates"] == []
     assert set(ds["C1"]["missing_fields"]) == {"candidate.temp_min_c", "candidate.temp_max_c"}
     assert "G07" in ds["R2"]["checked_gates"] and ds["R2"]["eco_only"]
     assert "G10" in ds["R2"]["rejected_gates"] + ds["R2"]["review_gates"]

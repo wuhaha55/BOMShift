@@ -47,6 +47,15 @@ def sample():
     return run
 
 
+@pytest.mark.parametrize("old,angle,warn", [(None, 0, False), ("NONPOLAR", 0, False),
+                                            ("POS", 0, True), (None, None, True), (None, 90, True)])
+def test_nonpolar_mlcc(sample, old, angle, warn):
+    d = sample(original=dict(pin1_mark=old, tape_rotation_deg=0),
+               candidate=dict(pin1_mark="NONPOLAR", tape_rotation_deg=angle),
+               settings=dict(orientation_verified=False))
+    assert "G12" in d.checked_gates and ("G12" in d.review_gates) == warn
+
+
 @pytest.mark.parametrize(("gate", "status", "changes"), [
     ("G01", FAIL, dict(settings=dict(operating_voltage_v="13", k_v="2"))),
     ("G01", LACK, dict(settings=dict(operating_voltage_v="5"))),
@@ -82,7 +91,8 @@ def sample():
     ("G11", FAIL, dict(settings=dict(max_height_mm="1.19"))),
     ("G11", LACK, dict(settings=dict(max_height_mm="1.2"), after=dict(height_mm=None))),
     ("G12", REVIEW, dict(candidate=dict(tape_rotation_deg=90))),
-    ("G12", REVIEW, dict(settings=dict(orientation_verified=False))),
+    ("G12", REVIEW, dict(settings=dict(orientation_verified=False), candidate=dict(pin1_mark="POS"),
+                         original=dict(pin1_mark="POS"))),
     ("G13", REVIEW, dict(settings=dict(double_sided_limit=True))),
     ("G13", REVIEW, dict(settings=dict(fine_pitch=True))),
     ("G14", FAIL, dict(candidate=dict(stock=4))),
