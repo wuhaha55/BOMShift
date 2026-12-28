@@ -50,6 +50,104 @@ def field(value="10000", unit="Ω", quote="10kOhm", page=1):
     return dict(value=value, unit=unit, page=page, quote=quote)
 
 
+SERIES = "PARAMETER SYMBOL UNIT SS32 SS33 SS34 SS35 SS36 SS38 SS310 SS315 SS320"
+VOLTAGES = "Maximum Repetitive Peak Reverse Voltage VRRM V 20 30 40 50 60 80 100 150 200"
+CURRENT = "Maximum Average Forward Rectified Current @ 60Hz sinewave, Resistance load,TL (Fig.1) IF(AV) A 3.0"
+STORAGE = "Storage temperature Tstg ℃ -55 ~ +150"
+LIMITS = "最小值 Min. 代表值 Typ. 最大值 Max. 单位 Unit"
+VF = "正向电压 Forward Voltage VF 1.8 2.4 V IF = 20mA"
+
+
+def test_v3_series_and_signoff(local, monkeypatch, tmp_path):
+    from bomshift.ingest.datasheet_extract import accept_draft
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages",
+                        lambda _: ["\n".join([SERIES, VOLTAGES, CURRENT, STORAGE])])
+    draft = local[0]({
+        "voltage_rating_v": dict(field("30", "V", VOLTAGES), header=SERIES),
+        "current_rating_a": dict(field("3.0", "A", CURRENT), header=SERIES),
+        "temp_min_c": field("-55", "℃", STORAGE),
+        "temp_max_c": field("150", "℃", STORAGE),
+    }, cat="diode", code="C28646294", extra=["--mpn", "SS33"])
+    assert draft["rejected"] == []
+    assert draft["prompt_version"] == "ds-extract-v3"
+    for key in ("voltage_rating_v", "current_rating_a"):
+        assert draft["fields"][key]["evidence"] == "MODEL_COLUMN"
+        assert draft["fields"][key]["header"] == SERIES
+    part = accept_draft(local[3], tmp_path/"signed.json", approved=True)
+    assert (part.specs.voltage_rating_v, part.specs.current_rating_a) == (30, 3)
+    assert (part.specs.temp_min_c, part.specs.temp_max_c) == (-55, 150)
+
+
+@pytest.mark.parametrize("header,row,value,reason", [
+    (SERIES, VOLTAGES, "40", "VALUE_NOT_IN_QUOTE"),
+    (None, SERIES + " " + VOLTAGES, "40", "VALUE_NOT_IN_QUOTE"),
+    (SERIES, "VRRM V 20 30", "30", "AMBIGUOUS_QUOTE"),
+    (SERIES.replace("SS33 ", "SS330 "), CURRENT, "3", "AMBIGUOUS_QUOTE"),
+    (None, "SS33 20V 30V", "30", None),
+])
+def test_v3_columns(header, row, value, reason):
+    from bomshift.ingest.datasheet_extract import validate, FIELDS
+    key, unit = ("current_rating_a", "A") if row == CURRENT else ("voltage_rating_v", "V")
+    entry = dict(field(value, unit, row), header=header)
+    assert validate(key, entry, FIELDS["diode"], [(header or "") + " " + row], "SS33") == reason
+
+
+@pytest.mark.parametrize("value", ["1.8", "2.4"])
+def test_v3_limits(local, monkeypatch, value):
+    temp = "Operating Temperature Range Topr -40°C  ~  + 85°C"
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages",
+                        lambda _: ["", "", "\n".join([LIMITS, VF, temp])])
+    draft = local[0]({"forward_voltage_v": dict(field(value, "V", VF, 3), header=LIMITS),
+                      "temp_min_c": field("-40", "℃", temp, 3),
+                      "temp_max_c": field("85", "℃", temp, 3)},
+                     cat="led", code="C2286", extra=["--mpn", "KT-0603R"])
+    assert draft["rejected"] == []
+    assert draft["fields"]["forward_voltage_v"]["evidence"] == "RANGE_TABLE"
+
+
+@pytest.mark.parametrize("row,quote", [
+    ("2.3 7th code: Tolerance. E.g.: D=±0.5% F=±1% G=±2% J=±5%", None),
+    ("7th code: F=±1%", "±1%"),
+    ("Ordering Information F=±1%", None),
+    ("Part Numbering Tolerance 1%", None),
+    ("A ±1% B ±1%", "±1%"),
+    ("Tolerance ±1% ±2%", None),
+])
+def test_v3_c4109(local, monkeypatch, row, quote):
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: ["", row])
+    draft = local[0]({"tolerance_pct": field("1", "%", quote or row, 2)},
+                     code="C4109", extra=["--mpn", "0402WGF2001TCE"])
+    assert draft["fields"]["tolerance_pct"] is None
+    assert draft["rejected"] == [dict(field="tolerance_pct", reason="AMBIGUOUS_QUOTE")]
+
+
+@pytest.mark.parametrize("header,page,block", [
+    ("Min", "2V Min", "2V Min"), ("Min", "Min 2V", "2V"), ("Min", "2V", "Min 2V"),
+    (42, "2V", "2V"), (" ", "2V", "2V"), ("x"*201, "x"*201+" 2V", "x"*201+" 2V"),
+])
+def test_v3_header_anchor(header, page, block):
+    from bomshift.ingest.datasheet_extract import validate, FIELDS
+    entry = dict(field("2", "V", "2V"), header=header)
+    assert validate("forward_voltage_v", entry, FIELDS["led"], [page], block={1: block}) == "ANCHOR_NOT_FOUND"
+
+
+@pytest.mark.parametrize("row,value,reason", [
+    ("-55 to +150 ℃", "150", None),
+    ("-55 至 +150 ℃", "-55", "VALUE_NOT_IN_QUOTE"),
+    ("+150 ℃ ~ -55 ℃", "150", "AMBIGUOUS_QUOTE"),
+])
+def test_v3_temperature_endpoints(row, value, reason):
+    from bomshift.ingest.datasheet_extract import validate, normalize, FIELDS
+    entry = dict(field(value, "℃", row), header=SERIES)
+    assert validate("temp_max_c", entry, FIELDS["diode"], [normalize(SERIES+" "+row)], "SS33") == reason
+
+
+def test_v3_missing_limits_header():
+    from bomshift.ingest.datasheet_extract import validate, FIELDS
+    entry = field("2.4", "V", VF)
+    assert validate("forward_voltage_v", entry, FIELDS["led"], [VF], "KT-0603R") == "AMBIGUOUS_QUOTE"
+
+
 @pytest.mark.parametrize("cat,key,entry", [
     ("resistor", "value_base", field()),
     ("resistor", "power_rating_w", field("0.1", "W", "100mW")),

@@ -36,6 +36,13 @@ _NUMBER = re.compile(r"(?<![\w.+-])([+-]?(?:\d+/\d+|(?:\d+(?:\.\d+)?|\.\d+)(?:[e
 _PUNCT = str.maketrans("‐‑‒–—−“”‘’", "------\"\"''")
 
 
+def _draft_fields(allowed):
+    # FIELDS 也是人工评测模板的固定字段集。v3 草稿另支持二极管和 LED 温度。
+    if allowed == _DIODE:
+        return dict(allowed, temp_min_c="℃", temp_max_c="℃")
+    return allowed
+
+
 def normalize(text):
     return " ".join(unicodedata.normalize("NFKC", text).translate(_PUNCT).split())
 
@@ -155,15 +162,21 @@ def _ask_block(client, user, timeout):
     raise ValueError(f"重试后仍失败：{error}")
 
 
-def _numbers(quote, unit):
+def _numbers(quote, unit, *, table=False):
     bare = []
+    pending = []
+    end = 0
     explicit = False
     unit = normalize(unit)
     for match in _NUMBER.finditer(quote):
+        if quote[end:match.start()].strip():
+            pending.clear()
+        end = match.end()
         digits, prefix, suffix = match.groups("")
         if suffix.lower() in ("ohm", "ohms"):
             suffix = "Ω"
         if suffix and suffix != unit:
+            pending.clear()
             continue
         if prefix and unit not in ("Ω", "F", "H", "V", "W", "A"):
             continue
@@ -176,10 +189,17 @@ def _numbers(quote, unit):
         except (ArithmeticError, ValueError):
             continue
         if suffix:
+            # 表格末尾的单位适用于连续数字，如 VF 1.8 2.4 V。
+            if table:
+                yield from pending
+                pending.clear()
             explicit = True
             yield value
-        elif not explicit:
-            bare.append(value)
+        else:
+            if table:
+                pending.append(value)
+            if not explicit:
+                bare.append(value)
     # 仅在没有对应单位时兼容表格中的裸数，避免把封装号等当作额定值。
     if not explicit:
         yield from bare
@@ -189,7 +209,59 @@ def _contains(quote, number, unit):
     return number in _numbers(quote, unit)
 
 
-def validate(key, item, allowed, pages, mpn=None, block=None):
+_ORDERING = re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+codes?|ordering|part\s+numbering)\b"
+                       r"|e\.g\.\s*:?\s*[a-z]\s*=|订货|编码规则", re.I)
+_MAPPING = re.compile(r"\b[A-Z]\s*=\s*±?\s*\d+(?:\.\d+)?\s*%", re.I)
+_LIMITS = re.compile(r"\b(?:min|typ|max)\b|最小值|代表值|典型值|最大值", re.I)
+# 连续的字母数字型号列，排除数值、单位和参数名。
+_MODEL = r"(?:[A-Za-z]+[-_]?\d|\d+[A-Za-z]+[-_]?\d)[A-Za-z0-9_.-]*"
+_COLUMNS = re.compile(rf"(?<![\w.-]){_MODEL}(?:\s+{_MODEL})+(?![\w.-])")
+
+
+def _check_row(key, number, unit, anchor, header, page, target, named, metadata):
+    # 防止仅截取 F=±1% 中的 ±1% 绕过编码规则。
+    if not named and unit == "%" and any(anchor in m.group() for m in _MAPPING.finditer(page)):
+        return "AMBIGUOUS_QUOTE"
+
+    columns = _COLUMNS.search(header) or _COLUMNS.search(anchor)
+    cols = columns.group().casefold().split() if columns else []
+    limits = _LIMITS.search(header) or _LIMITS.search(anchor)
+    temperature = key in ("temp_min_c", "temp_max_c")
+    interval = temperature and re.search(r"~|\bto\b|至", anchor, re.I)
+    if interval:
+        anchor = re.sub(r"~|\bto\b|至", " ", anchor, flags=re.I)
+        anchor = re.sub(r"([+-])\s+(?=\d)", r"\1", anchor)
+    values = list(_numbers(anchor, unit, table=key != "value_base" or bool(columns or limits)))
+    evidence = None
+    if cols and cols.count(target) != 1:
+        return "AMBIGUOUS_QUOTE"
+    if interval:
+        if len(values) != 2 or values[0] > values[1]:
+            return "AMBIGUOUS_QUOTE"
+        return None if number == values[0 if key == "temp_min_c" else 1] else "VALUE_NOT_IN_QUOTE"
+    if cols:
+        if len(values) not in (1, len(cols)):
+            return "AMBIGUOUS_QUOTE"
+        if number != values[0 if len(values) == 1 else cols.index(target)]:
+            return "VALUE_NOT_IN_QUOTE"
+        evidence = "MODEL_COLUMN"
+    elif limits and 2 <= len(values) <= 3:
+        evidence = "RANGE_TABLE"
+    elif named and len(values) >= 2:
+        evidence = "MODEL_COLUMN"
+    elif len(values) >= 2:
+        return "AMBIGUOUS_QUOTE"
+    elif target and not named and sum(v == number for v in _numbers(page, unit)) >= 2:
+        return "AMBIGUOUS_QUOTE"
+    if number not in values:
+        return "VALUE_NOT_IN_QUOTE"
+    if evidence and metadata is not None:
+        metadata["evidence"] = evidence
+    return None
+
+
+def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
+    allowed = _draft_fields(allowed)
     if key not in allowed or not isinstance(item, dict):
         return "UNIT_INVALID"
     page, quote = item.get("page"), item.get("quote")
@@ -197,6 +269,24 @@ def validate(key, item, allowed, pages, mpn=None, block=None):
             or len(quote) > 200 or not (anchor := normalize(quote)) or len(anchor) > 200
             or anchor not in pages[page-1] or (block is not None and anchor not in block.get(page, ""))):
         return "ANCHOR_NOT_FOUND"
+    heading = ""
+    header = item.get("header")
+    if header is not None:
+        if not isinstance(header, str) or not (heading := normalize(header)) or len(heading) > 200:
+            return "ANCHOR_NOT_FOUND"
+        sources = [pages[page-1]]
+        if block is not None:
+            sources.append(block.get(page, ""))
+        for source in sources:
+            if not 0 <= source.find(heading) < source.find(anchor):
+                return "ANCHOR_NOT_FOUND"
+        if metadata is not None:
+            metadata["header"] = header
+    target = normalize(mpn).casefold() if mpn else ""
+    named = bool(target and re.search(rf"(?<![\w.-]){re.escape(target)}(?![\w.-])", anchor.casefold()))
+    context = heading + " " + anchor
+    if _MAPPING.search(context) or (not named and _ORDERING.search(context)):
+        return "AMBIGUOUS_QUOTE"
     unit, value = allowed[key], item.get("value")
     if (not isinstance(value, str) or not isinstance(item.get("unit", ""), str)
             or normalize(item.get("unit", "")) != normalize(unit)):
@@ -222,15 +312,7 @@ def validate(key, item, allowed, pages, mpn=None, block=None):
                 return "UNIT_INVALID"
         except ValueError:
             return "UNIT_INVALID"
-    values = list(_numbers(anchor, unit))
-    if len(values) >= 2:
-        return "AMBIGUOUS_QUOTE"
-    if number not in values:
-        return "VALUE_NOT_IN_QUOTE"
-    if mpn and normalize(mpn).casefold() not in anchor.casefold():
-        if sum(v == number for v in _numbers(pages[page-1], unit)) >= 2:
-            return "AMBIGUOUS_QUOTE"
-    return None
+    return _check_row(key, number, unit, anchor, heading, pages[page-1], target, named, metadata)
 
 
 def draft_digest(draft):
@@ -254,19 +336,21 @@ def _specs(fields):
 
 
 def _merge_answers(answers, allowed, pages, mpn):
+    allowed = _draft_fields(allowed)
     candidates = {key: {} for key in allowed}
     disputed = set()
     rejected, notes = [], []
 
     def record(key, item, block):
-        reason = validate(key, item, allowed, pages, mpn, block)
+        metadata = {}
+        reason = validate(key, item, allowed, pages, mpn, block, metadata=metadata)
         if reason:
             rejected.append(dict(field=key, reason=reason))
             return
         value = item["value"]
         token = value if key == "dielectric" else Decimal(value)
         candidates[key].setdefault(token, dict(value=value, unit=allowed[key], page=item["page"],
-                                               quote=item["quote"], verified=True))
+                                               quote=item["quote"], verified=True, **metadata))
 
     for model, block, answer in answers:
         if answer.get("notes"):
@@ -350,7 +434,8 @@ def accept_draft(draft_path, out_path, *, approved=False, manufacturer=None):
     if draft.get("conflicts"):
         raise ValueError("CONFLICT: 请核对冲突后重新抽取")
     fields = draft.get("fields")
-    if not isinstance(fields, dict) or set(fields) != set(FIELDS.get(draft.get("category"), {})):
+    allowed = FIELDS[draft["category"]]
+    if not isinstance(fields, dict) or not allowed.keys() <= fields.keys() <= _draft_fields(allowed).keys():
         raise ValueError("草稿字段不完整")
     for item in fields.values():
         if item is not None and (not isinstance(item, dict) or item.get("verified") is not True
