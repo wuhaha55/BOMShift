@@ -383,6 +383,14 @@ def render(data):
     if qf := data.get("quote_fetch"):
         v.text("取价口径与警告", 2)
         v.text(f"价格口径：{qf.get('price_basis') or 'UNKNOWN'}")
+        if "second_stage_candidates" in qf:
+            v.text("二阶段候选 · second_stage_candidates：" + ("、".join(qf["second_stage_candidates"]) or "[]"))
+            v.text("候选来源 · second_stage_sources：" + ("、".join(
+                f"{s['designator']}（{s['for_lcsc']}）→ {s['candidate']}" for s in qf["second_stage_sources"]
+            ) or "[]"))
+        for item in qf.get("eol_warnings", []):
+            name = f"（{item['description']}）" if item["description"] else ""
+            v.text(f"停产风险 · {item['lcsc']}{name}：EOL，请核实替代料并确认库存")
         for code, reason in (qf.get("warnings") or {}).items():
             v.text(f"警告 · {code}：{reason}（静态回退时单价留空，不计入成本核算）")
         for item in (qf.get("failed") or []):

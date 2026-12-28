@@ -189,7 +189,11 @@ bomshift run --bom examples/real_stm32_scan/bom.csv --fetch-quotes --fetch-limit
 `run --fetch-quotes` 缺人民币阶梯价时自动查询 LCSC 国际站和 EasyEDA 搜索，共用至少 1.5 秒加随机抖动的请求间隔，参考结果缓存 24 小时。`--book-only` 仅读本地缓存。
 报告仅展示 USD 参考价，不换算、不写入人民币报价、不参与 TCO 或推荐。仅有参考查询记录时仍生成缺价报告。
 
-请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。独立 `fetch-quotes` 遇 429 按 Retry-After 或有上限的指数退避重试，`run --fetch-quotes` 遇 429 停批。403、登录或验证码拦截直接失败，请稍后重试或用 `--quote` 导入手动导出的 CSV。
+请求间隔默认 2 秒，最低 1.5 秒并加随机延迟，最多同时渲染两个页面。缓存默认 24 小时，`--refresh` 强制更新。遇 403、429、登录或验证码拦截立即停批，请稍后重试或用 `--quote` 导入手动导出的 CSV。
+
+- `run --fetch-quotes` 合并首轮报价后复扫一次，按 `--fetch-limit` 剩余额度补抓新候选，未指定时第二阶段最多联网补抓 10 个料号。
+- 商品标题或描述含“停产”（排除“不停产”）、Discontinued 或 Obsolete 时标记 `EOL`，报告提示核实替代料和库存。
+- 支持 HDR-TH 通孔排针、KEY-SMD 按键、MC-306 / HC-49S 晶振及 TYPE-C-TH 封装名，仅归一名称，不判断焊盘兼容性。
 
 PowerShell
 

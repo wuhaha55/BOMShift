@@ -109,7 +109,7 @@ def domestic(url, referer=None):
                             "productRecord": {"productModel": "R10K", "encapsulationModel": "0603"}}}
         return ('<script id="__NEXT_DATA__">' + json.dumps({"props": {"pageProps": page}}) + "</script>").encode()
     if "lcsc.com" in url:
-        raise OSError("403")
+        raise OSError("HTTP_404")
     return search_json("C1") if "keyword=C1&" in url else b"{}"
 
 
@@ -192,7 +192,7 @@ def test_run_references_isolated(offline, monkeypatch, capsys):
     folder = offline.parent / "online"
     refs = payload["reference_prices"]
     assert refs["C1"]["sources"][0]["tiers"][0] == [100, "0.0014"]
-    assert "HTTP_403" in refs["C1"]["errors"][0]
+    assert "HTTP_404" in refs["C1"]["errors"][0]
     for code in ("C2", "C3", "C4"):
         assert refs[code]["currency"] is None and book.get_part(code)["reference_currency"] is None
         assert len(json.loads(book.get_part(code)["reference_sources"])["errors"]) == 2

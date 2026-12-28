@@ -362,22 +362,28 @@ def main(argv=None):
                     if reader.fieldnames and "价格口径" in reader.fieldnames:
                         found = []
                         warns = {}
+                        eol_warnings = []
                         for r in reader:
                             b = (r.get("价格口径") or "").strip()
                             if b and b not in found:
                                 found.append(b)
                             code = (r.get("商品编号") or "").strip().upper()
+                            if code and (r.get("生命周期") or "").strip().upper() == "EOL":
+                                eol_warnings.append(dict(lcsc=code, description=r.get("描述") or "", eol_status="EOL"))
                             if b == "LAST_TIER_STATIC_FALLBACK" and code:
                                 fallback_codes.add(code)
                                 warns[code] = "LAST_TIER_STATIC_FALLBACK"
                         if found:
                             quote_meta = {"price_basis": "MIXED" if len(found) > 1 else found[0],
-                                          "warnings": warns, "failed": []}
+                                          "warnings": warns, "failed": [], "eol_warnings": eol_warnings}
             if fetch_summary is not None:
                 quote_meta = {
                     "price_basis": fetch_summary.get("price_basis") or (quote_meta["price_basis"] if quote_meta else "UNKNOWN"),
                     "warnings": dict(fetch_summary.get("warnings") or (quote_meta["warnings"] if quote_meta else {})),
                     "failed": list(fetch_summary.get("failed") or []),
+                    "second_stage_candidates": fetch_summary.get("second_stage_candidates", []),
+                    "second_stage_sources": fetch_summary.get("second_stage_sources", []),
+                    "eol_warnings": fetch_summary.get("eol_warnings", []),
                 }
             quote = load_quote(args.quote, args.captured_at) if args.quote else None
             # 已签核的纯规格快照只用于判定，不作为价格源或扫描候选。
@@ -536,6 +542,8 @@ def main(argv=None):
             if quote_meta is not None:
                 summary["price_basis"] = quote_meta["price_basis"]
                 summary["warnings"] = quote_meta["warnings"]
+            for key in ("second_stage_candidates", "second_stage_sources", "eol_warnings"):
+                summary[key] = (quote_meta or {}).get(key, [])
             if args.json:
                 print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
             else:

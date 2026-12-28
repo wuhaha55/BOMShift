@@ -72,7 +72,7 @@ def test_roundtrip_and_stats(tmp_path, monkeypatch):
     assert pb.get_part("C1")["fail_count"] == 0
     with sqlite3.connect(tmp_path / "price_book.db") as db:
         columns = [r[1] for r in db.execute("PRAGMA table_info(parts)")]
-        assert len(columns) == 24
+        assert len(columns) == 25 and "eol_status" in columns
         assert columns[-3:] == ["reference_sources", "reference_currency", "reference_fetched_at"]
         assert db.execute("SELECT price_tiers FROM parts WHERE lcsc='C2'").fetchone() == (None,)
 

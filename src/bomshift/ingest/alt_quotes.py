@@ -141,7 +141,11 @@ def reference_quotes(codes, getter=None, sleep=None, delay=1.5, *, pace=None):
             except Exception as exc:  # each source is best-effort reference data
                 reason = _block_reason(exc)
                 if reason:
-                    blocked[name] = reason
+                    # A fetch batch shares its stop policy across reference providers.
+                    if pace.stop_on_429:
+                        blocked.update(dict.fromkeys(SOURCES, reason))
+                    else:
+                        blocked[name] = reason
                 errors.append(f"{name}:{reason or exc}")
         out[code] = {"code": code, "sources": sources, "errors": errors}
     return out

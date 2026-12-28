@@ -121,7 +121,11 @@ def normalize_footprint(raw: str, *, line: int | None = None) -> str:
         return match[1]
     if package := passive_package(text):
         return package
-    if re.fullmatch(r"HC-49S-SMD|SMD[1-9][0-9]*-[1-9][0-9]*P|HEADER-[12]X[1-9][0-9]*", text):
+    if re.fullmatch(
+        r"HC-49S-SMD|SMD[1-9][0-9]*-[1-9][0-9]*P|HEADER-[12]X[1-9][0-9]*"
+        r"|KEY-SMD_[1-9][0-9]*P|MC-306|HC-49S-[1-9][0-9]*P"
+        r"|HDR-TH_[1-9][0-9]*P(?:-P[0-9]+(?:\.[0-9]+)?)?|TYPE-C-TH-[1-9][0-9]*PIN", text
+    ):
         return text
     if match := _IC.fullmatch(text):
         return f"{match[1]}-{match[2]}"

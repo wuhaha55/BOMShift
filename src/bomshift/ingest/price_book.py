@@ -19,14 +19,14 @@ FIELDS = {
     "category": "分类", "library_tier": "库类型", "price_basis": "价格口径",
     "last_tier_ref": "展示末档参考(非起订)", "stock": "库存", "moq": "最小起订量",
     "mpq": "最小包装量", "reel": "整盘", "params": "规格参数", "description": "描述",
-    "datasheet_url": "数据手册", "fetched_at": "采集时间",
+    "datasheet_url": "数据手册", "fetched_at": "采集时间", "eol_status": "生命周期",
 }
 SCHEMA = """CREATE TABLE IF NOT EXISTS parts (
     lcsc TEXT PRIMARY KEY CHECK(lcsc=upper(lcsc)), mpn TEXT, brand TEXT, package TEXT,
     category TEXT, library_tier TEXT, price_tiers TEXT, price_basis TEXT, last_tier_ref TEXT,
     stock INTEGER, moq INTEGER, mpq INTEGER, reel INTEGER, params TEXT, description TEXT,
     datasheet_url TEXT, source_url TEXT, fetched_at TEXT, fail_count INTEGER NOT NULL DEFAULT 0,
-    last_error TEXT, last_fail_at TEXT,
+    last_error TEXT, last_fail_at TEXT, eol_status TEXT,
     reference_sources TEXT, reference_currency TEXT, reference_fetched_at TEXT,
     CHECK(price_basis != 'LAST_TIER_STATIC_FALLBACK' OR price_tiers IS NULL))"""
 
@@ -56,6 +56,12 @@ def _db(book_path):
             for name in ("reference_sources", "reference_currency", "reference_fetched_at"):
                 if name not in columns:
                     db.execute(f"ALTER TABLE parts ADD COLUMN {name} TEXT")
+            if "eol_status" not in columns:
+                from bomshift.ingest.quote_fetch import detect_eol_status
+
+                db.execute("ALTER TABLE parts ADD COLUMN eol_status TEXT")
+                db.create_function("detect_eol", 1, detect_eol_status)
+                db.execute("UPDATE parts SET eol_status=detect_eol(description) WHERE description IS NOT NULL")
             yield db
     except sqlite3.Error as exc:
         raise OSError(f"行情库 {path}: {exc}") from exc
@@ -68,8 +74,15 @@ def _code(value):
     return code
 
 
+def _lifecycle(part):
+    from bomshift.ingest.quote_fetch import detect_eol_status
+
+    return part.get("eol_status") or detect_eol_status(part.get("description"))
+
+
 def _save(db, part, now):
     row = {k: part.get(k) for k in (*FIELDS, "source_url")}
+    row["eol_status"] = _lifecycle(part)
     row["lcsc"] = _code(row["lcsc"] or "")
     row["fetched_at"] = _time(row["fetched_at"] or now).isoformat()
     tiers = part.get("price_tiers")
@@ -80,10 +93,12 @@ def _save(db, part, now):
     row["price_tiers"] = json.dumps([[int(q), str(p)] for q, p in tiers]) if tiers else None
     if not row["price_basis"]:
         row["price_basis"] = "IMPORTED_LADDER" if tiers else "UNPRICED"
-    updates = ",".join(f"{k}=excluded.{k}" for k in row if k != "lcsc")
+    updates = ",".join(f"{k}=excluded.{k}" for k in row if k not in ("lcsc", "eol_status"))
+    # Explicit evidence wins. A description alone must not replace an existing status.
+    updates += ",eol_status=coalesce(?,nullif(parts.eol_status,''),excluded.eol_status)"
     db.execute(f"INSERT INTO parts ({','.join(row)}) VALUES ({','.join('?' for _ in row)}) "
                f"ON CONFLICT(lcsc) DO UPDATE SET {updates},fail_count=0,last_error=NULL,last_fail_at=NULL",
-               tuple(row.values()))
+               (*row.values(), part.get("eol_status") or None))
 
 
 def upsert_part(lcsc, *, book_path=None, now=None, **fields):
@@ -129,6 +144,7 @@ def record_failure(lcsc, error, *, book_path=None, now=None):
 
 def _decode(record):
     row = dict(record)
+    row["eol_status"] = _lifecycle(row)
     if row["price_tiers"]:
         row["price_tiers"] = json.loads(row["price_tiers"])
     return row
@@ -227,6 +243,7 @@ def import_csv(path, *, book_path=None):
 
 def csv_row(part):
     row = {v: part.get(k) for k, v in FIELDS.items()}
+    row["生命周期"] = _lifecycle(part) or ""
     tiers = [] if part["price_basis"] == STATIC else part["price_tiers"] or []
     row.update({"币种": "CNY", "单价(元)": "", "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers)})
     return row

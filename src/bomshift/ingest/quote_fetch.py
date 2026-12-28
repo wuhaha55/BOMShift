@@ -32,8 +32,8 @@ SEARCH = "https://easyeda.com/api/eda/product/search?keyword={keyword}&page=1&pa
 ITEM = "https://item.szlcsc.com/{pid}.html"
 HOME = "https://www.szlcsc.com/"
 COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "价格口径", "展示末档参考(非起订)", "币种", "库存", "最小起订量",
-           "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册"]
-SOURCES = ["lcsc", "product_id", "url", "price", "static_last_tier_ref", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning"]
+           "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册", "生命周期"]
+SOURCES = ["lcsc", "product_id", "url", "price", "static_last_tier_ref", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning", "eol_status"]
 _CACHE = "quotes_cache.json"
 LADDER_JS = r"""() => {
   const sec = document.querySelector('[data-anchor-id="gm"]');
@@ -163,6 +163,10 @@ def _count(value):
     return None
 
 
+def detect_eol_status(text):
+    return "EOL" if re.search(r"(?<!不)停产|\bdiscontinued\b|\bobsolete\b", text or "", re.I) else None
+
+
 def parse_item(html):
     _check_access(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S | re.I))
     match = re.search(r'<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>', html)
@@ -195,6 +199,8 @@ def parse_item(html):
         "mpq": rec.get("productMinEncapsulationNumber"), "reel": rec.get("productMinEncapsulationNumber"),
         "smt_label": label, "tier": tier, "price": pp.get("price"), "name": rec.get("productName") or "",
         "params": "; ".join(params), "datasheet": pdf,
+        "eol_status": detect_eol_status(" ".join(str(rec.get(k) or "") for k in
+                                               ("productName", "productNameEn", "description"))),
     }
 
 
@@ -404,9 +410,9 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         raise ValueError("本地模式不支持联网搜索")
     with_references = for_run or include_reference or book_only
     pace = pace or Pace(max(1.5, delay) if with_references else delay)
+    pace.stop_on_429 = True
     if with_references:
         pace.delay = max(1.5, pace.delay)
-        pace.stop_on_429 = True
     client = getter or (None if book_only else HttpGetter(timeout))
 
     def request(url, referer=None):
@@ -421,7 +427,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             if part.dnp or not part.source_lcsc:
                 continue
             wanted.setdefault(part.source_lcsc.upper(), normalize_category(part.parsed_specs.category))
-        if include_candidates:
+        if include_candidates or for_run:
             from bomshift.ingest.basic_matcher import scan_basic
             result = scan_basic(bom.read_bytes(), xlsx=bom.suffix.lower() == ".xlsx", boards=boards)
             for row in result["rows"]:
@@ -507,7 +513,8 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         hit = "缓存命中 " if code in cached else ""
         progress(code, f"{hit}{message} 库存{stock if stock is not None else '未知'} {warnings.get(code, '')}".rstrip())
 
-    for code in wanted:
+    def fetch_one(code, budget):
+        nonlocal attempts, blocked
         if use_book and (book_only or not refresh):
             part = access_book(book.get_part, code)
             if book.is_fresh(part, cache_hours, now) and (
@@ -522,17 +529,17 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                 if notes:
                     warnings[code] = ", ".join(notes)
                 progress(code, "本地行情库命中 " + bases[code])
-                continue
-        if book_only or (fetch_limit is not None and attempts >= fetch_limit):
+                return
+        if book_only or (budget is not None and attempts >= budget):
             fail(code, "BOOK_MISS" if book_only else "FETCH_LIMIT", attempted=False)
-            continue
+            return
         entry = cache.get(code) or {}
         if not refresh and _fresh(entry, cache_hours, now) and entry.get("item"):
             items[code] = entry["item"]
             cached.append(code)
         elif blocked:
             fail(code, blocked, attempted=False)
-            continue
+            return
         else:
             attempts += 1
             try:
@@ -542,10 +549,10 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             except Blocked as exc:
                 blocked = str(exc)
                 fail(code, blocked)
-                continue
+                return
             except (ValueError, OSError, TypeError, AttributeError) as exc:
                 fail(code, str(exc) or type(exc).__name__)
-                continue
+                return
             item.update(product_id=pid, url=url, fetched_at=now.isoformat())
             items[code] = item
             entry = cache[code] = {"fetched_at": now.isoformat(), "item": item}
@@ -559,34 +566,98 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             print(f"[{len(items) + len(failed)}/{len(wanted)}] {code} 等待阶梯价", file=sys.stderr, flush=True)
 
     def done(code, data, reason=""):
+        nonlocal blocked
+        if reason in BLOCK_REASONS:
+            blocked = reason
         pending.pop(code)
         if data.get("tiers"):
             cache[code]["ladder"] = data
             save_cache()
         finish(code, data, reason)
 
-    if pending and not blocked:
-        try:
-            if ladder_getter:
-                results = ladder_getter(list(pending), dict(pending)) or {}
+    def collect(batch, budget):
+        for code in batch:
+            fetch_one(code, budget)
+        if pending and not blocked:
+            try:
+                if ladder_getter:
+                    results = ladder_getter(list(pending), dict(pending)) or {}
+                    for code in list(pending):
+                        done(code, results.get(code) or {})
+                else:
+                    asyncio.run(browser_ladders(dict(pending), pace, timeout, done))
+            except Exception as exc:
+                reason = _block_reason(exc)
+                if not reason and ladder is True:
+                    for code in list(pending):
+                        fail(code, f"RENDER_UNAVAILABLE: {exc}")
+                    raise ValueError(f"--ladder 需要 playwright 与本机 Edge: {exc}") from exc
+                detail = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
                 for code in list(pending):
-                    done(code, results.get(code) or {})
-            else:
-                asyncio.run(browser_ladders(dict(pending), pace, timeout, done))
-        except Exception as exc:
-            reason = _block_reason(exc)
-            if not reason and ladder is True:
-                for code in list(pending):
-                    fail(code, f"RENDER_UNAVAILABLE: {exc}")
-                raise ValueError(f"--ladder 需要 playwright 与本机 Edge: {exc}") from exc
-            detail = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+                    done(code, {}, reason or f"RENDER_UNAVAILABLE: {detail}")
+        elif pending:
             for code in list(pending):
-                done(code, {}, reason or f"RENDER_UNAVAILABLE: {detail}")
-    elif pending:
-        for code in pending:
-            finish(code, {}, "RENDER_SKIPPED_AFTER_" + blocked)
-    stopped = any(f["reason"] in BLOCK_REASONS for f in failed)
-    if stopped:
+                done(code, {}, "RENDER_SKIPPED_AFTER_" + blocked)
+
+        for code, category in batch.items():
+            item = items.get(code)
+            if item is None:
+                continue
+            if code in local:
+                rows.append(book.csv_row(local[code]))
+                continue
+            lad = ladders.get(code, {})
+            tiers = lad.get("tiers") or []
+            basis_code = bases[code]
+            static_ref = "" if tiers or item.get("price") is None else str(item.get("price"))
+            row = {
+                "商品编号": code, "型号": item.get("mpn") or "", "品牌": item.get("brand") or "",
+                "封装": item.get("package") or "", "分类": _category(category, item),
+                # 静态回退的 price 仅为末档展示价，不得填入单价列进入 TCO 计算。
+                "单价(元)": "",
+                "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers),
+                "价格口径": basis_code,
+                "展示末档参考(非起订)": static_ref,
+                "币种": "CNY",
+                "库存": lad.get("stock") if lad.get("stock") is not None else
+                        ("" if item.get("stock") is None else item.get("stock")),
+                "最小起订量": lad.get("moq") if lad.get("moq") is not None else
+                          ("" if item.get("moq") is None else item.get("moq")),
+                "最小包装量": "" if item.get("mpq") is None else item.get("mpq"),
+                "整盘": "" if item.get("reel") is None else item.get("reel"),
+                "库类型": item.get("tier") or "", "采集时间": item.get("fetched_at") or now.isoformat(),
+                "描述": item.get("name") or "", "规格参数": item.get("params") or "",
+                "数据手册": item.get("datasheet") or "",
+                "生命周期": item.get("eol_status") or detect_eol_status(item.get("name")) or "",
+            }
+            part = {k: row[v] if row[v] != "" else None for k, v in book.FIELDS.items()}
+            part.update(price_tiers=tiers or None, source_url=item.get("url"))
+            access_book(book.upsert_part, part)
+            rows.append(row)
+        if out is not None:
+            book.write_csv(out, rows)
+
+    rows = []
+    collect(wanted, fetch_limit)
+    extra, origins = {}, []
+    if for_run and bom and out is not None and rows and not blocked:
+        from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic
+        from bomshift.ingest.catalog_importer import parse_catalog
+
+        quote = parse_catalog(out.read_bytes())
+        fallback = {code for code, basis in bases.items() if basis == book.STATIC}
+        db = merge_quote(index(), quote, allow_unpriced=fallback)
+        scan = scan_basic(bom.read_bytes(), xlsx=bom.suffix.lower() == ".xlsx", boards=boards, db=db)
+        for row in scan["rows"]:
+            code = (row.get("suggested_lcsc") or "").upper()
+            if code and code not in wanted:
+                extra.setdefault(code, normalize_category(row.get("category") or ""))
+                origins.append(dict(candidate=code, for_lcsc=row["lcsc"], designator=row["designator"]))
+        if extra:
+            wanted.update(extra)
+            collect(extra, fetch_limit if fetch_limit is not None else attempts + 10)
+
+    if blocked:
         print("访问受限，请稍后重试或改用手动导入 CSV", file=sys.stderr)
 
     references = {}
@@ -595,46 +666,11 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         candidates = [code for code in wanted if code not in skipped
                       and bases.get(code) != "RENDERED_LADDER"
                       and not local.get(code, {}).get("price_tiers")]
-        references = _references(candidates, access_book, now, offline=book_only or stopped,
+        references = _references(candidates, access_book, now, offline=book_only or bool(blocked),
                                  refresh=refresh, client=client, pace=pace, sleep=sleep)
 
-    rows = []
-    for code, category in wanted.items():
-        item = items.get(code)
-        if item is None:
-            continue
-        if code in local:
-            rows.append(book.csv_row(local[code]))
-            continue
-        lad = ladders.get(code, {})
-        tiers = lad.get("tiers") or []
-        basis_code = bases[code]
-        static_ref = "" if tiers or item.get("price") is None else str(item.get("price"))
-        row = {
-            "商品编号": code, "型号": item.get("mpn") or "", "品牌": item.get("brand") or "",
-            "封装": item.get("package") or "", "分类": _category(category, item),
-            # 静态回退的 price 仅为末档展示价，不得填入单价列进入 TCO 计算。
-            "单价(元)": "",
-            "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers),
-            "价格口径": basis_code,
-            "展示末档参考(非起订)": static_ref,
-            "币种": "CNY",
-            "库存": lad.get("stock") if lad.get("stock") is not None else
-                    ("" if item.get("stock") is None else item.get("stock")),
-            "最小起订量": lad.get("moq") if lad.get("moq") is not None else
-                      ("" if item.get("moq") is None else item.get("moq")),
-            "最小包装量": "" if item.get("mpq") is None else item.get("mpq"),
-            "整盘": "" if item.get("reel") is None else item.get("reel"),
-            "库类型": item.get("tier") or "", "采集时间": item.get("fetched_at") or now.isoformat(),
-            "描述": item.get("name") or "", "规格参数": item.get("params") or "",
-            "数据手册": item.get("datasheet") or "",
-        }
-        part = {k: row[v] if row[v] != "" else None for k, v in book.FIELDS.items()}
-        part.update(price_tiers=tiers or None, source_url=item.get("url"))
-        access_book(book.upsert_part, part)
-        rows.append(row)
-    if out is not None:
-        book.write_csv(out, rows)
+    eol_warnings = [dict(lcsc=r["商品编号"], description=r["描述"] or "", eol_status="EOL")
+                    for r in rows if r["生命周期"] == "EOL"]
     if sources:
         Path(sources).parent.mkdir(parents=True, exist_ok=True)
         with Path(sources).open("w", encoding="utf-8-sig", newline="") as stream:
@@ -647,11 +683,12 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                                      static_last_tier_ref=row["展示末档参考(非起订)"], tiers=row["阶梯价"],
                                      stock=row["库存"], smt_label=item.get("smt_label", ""), name=row["描述"],
                                      fetched_at=row["采集时间"], error="", price_basis=bases[row["商品编号"]],
-                                     warning=warnings.get(row["商品编号"], "")))
+                                     warning=warnings.get(row["商品编号"], ""), eol_status=row["生命周期"]))
             for failure in failed:
                 writer.writerow(dict(lcsc=failure["code"], error=failure["reason"]))
     modes = set(bases.values())
     basis = "MIXED" if len(modes) > 1 else next(iter(modes), "NONE")
     return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached, ladder=sum(v == "RENDERED_LADDER" for v in bases.values()),
                 ladder_mode=ladder, price_basis=basis, warnings=warnings, reference_prices=references,
+                second_stage_candidates=list(extra), second_stage_sources=origins, eol_warnings=eol_warnings,
                 captured_at=now.isoformat(), out=str(out))
