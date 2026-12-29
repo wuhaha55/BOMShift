@@ -222,10 +222,6 @@ def _numbers(quote, unit, *, table=False):
         yield from bare
 
 
-def _contains(quote, number, unit):
-    return number in _numbers(quote, unit)
-
-
 _ORDERING = re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+codes?|ordering(?: information)?|part\s+numbering|how to order)\b"
                        r"|e\.g\.\s*:?\s*[a-z]\s*=|订货|编码规则|型号表示法", re.I)
 _MAPPING = re.compile(r"\b[A-Z]\s*=\s*±?\s*\d+(?:\.\d+)?\s*%", re.I)

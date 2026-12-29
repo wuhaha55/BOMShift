@@ -10,10 +10,11 @@ import re
 import unicodedata
 
 from bomshift.ingest.lifecycle import lifecycle_status
+from bomshift.ingest.quote_util import parse_count, parse_prices, require_cny
 from bomshift.ingest.xlsx import read_sheet
 from bomshift.normalize.categories import CAPS, PASSIVES, normalize_category
 from bomshift.normalize.units import parse_capacitance, parse_inductance, parse_resistance, parse_voltage
-from bomshift.schemas import CatalogPart, CatalogSnapshot, PriceTier, SourceType, Specs
+from bomshift.schemas import CatalogPart, CatalogSnapshot, SourceType, Specs
 
 
 def _key(text):
@@ -90,29 +91,10 @@ def _price_header(header):
 def _count(value):
     if not value:
         return None
-    if not re.fullmatch(r"[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+", value):
+    result = parse_count(value)
+    if result is None:
         raise ValueError("数量须为明确的整数")
-    return int(value.replace(",", ""))
-
-
-def _prices(tiers, unit):
-    if tiers and unit:
-        raise ValueError("单价与阶梯价同时有值，请明确唯一报价口径")
-    if not (tiers or unit):
-        return None
-    prices = []
-    text = tiers or unit
-    if not tiers and not re.search("[:：]", text):
-        text = "1+:" + text
-    for token in re.split(r"[;；\r\n]+", text.rstrip(";； \r\n\t")):
-        match = re.fullmatch(r"\s*(?:([1-9]\d*)\s*(?:\+|-\s*([1-9]\d*))|(?:>=|≥)\s*([1-9]\d*))"
-                             r"\s*[:：]\s*[¥￥]?\s*"
-                             r"((?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,2})?)\s*", token)
-        if not match:
-            raise ValueError("阶梯价请用 1+:单价、1-99:单价 或 >=100:单价，分号或换行分档")
-        prices.append(PriceTier(min_qty=int(match[1] or match[3]), max_qty=int(match[2]) if match[2] else None,
-                                unit_price=match[4]))
-    return tuple(prices)
+    return result
 
 
 def _pins(text):
@@ -229,8 +211,7 @@ def _part(fields):
     lib = _key(get("library_tier", ""))
     if lib and lib not in _LIBRARIES:
         raise ValueError("库类型不明确")
-    if get("currency", "CNY").upper() not in {"CNY", "RMB", "人民币", "元"}:
-        raise ValueError("仅支持人民币报价")
+    require_cny(get("currency", "CNY"))
     description = " ".join(get(k, "") for k in ("description", "productName"))
     status = lifecycle_status(get("productCycle"), description, declared=get("eol_status"))
     required = {"voltage", "pin_map", "eol_status", "datasheet_ref"}
@@ -251,7 +232,7 @@ def _part(fields):
         tape_rotation_deg=get("tape_rotation_deg"),
         lcsc=get("lcsc", "").upper(), mpn=get("mpn"), manufacturer=get("manufacturer"),
         category=category, footprint=get("footprint"),
-        library_tier=_LIBRARIES.get(lib), price_tiers=_prices(get("price_tiers"), get("price")),
+        library_tier=_LIBRARIES.get(lib), price_tiers=parse_prices(get("price_tiers"), get("price")),
         specs=catalog_specs(fields, category),
         datasheet_ref=get("datasheet_ref"), eol_status=status,
         pin1_mark=get("pin1_mark"), exposed_pad=get("exposed_pad"),

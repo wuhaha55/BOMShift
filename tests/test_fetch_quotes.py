@@ -1,19 +1,18 @@
 """Offline tests for the optional public-page quote fetcher (no network)."""
 import asyncio
-import csv
+import json
+import re
+from decimal import Decimal
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 from urllib.error import HTTPError
 
 import pytest
-import json
-import re
-from decimal import Decimal
-from io import StringIO
-from pathlib import Path
 
 from bomshift.cli import main
 from bomshift.ingest import quote_fetch as qf
 from bomshift.ingest.catalog_importer import parse_catalog
+from quote_helpers import product_id_response, product_page, read_csv
 
 REAL_BROWSER_LADDERS = qf.browser_ladders
 
@@ -23,25 +22,19 @@ NOW = qf.datetime(2026, 12, 27, 23, 0, tzinfo=qf.CN)
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch, tmp_path):
-    monkeypatch.setenv("BOMSHIFT_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(qf.HttpGetter, "__call__", lambda *a: pytest.fail("network disabled"))
+def offline(offline_quotes, monkeypatch, tmp_path):
     monkeypatch.setattr(qf, "_CACHE", tmp_path / "offline.json")
     monkeypatch.setattr(qf, "browser_ladders", AsyncMock(side_effect=ValueError("PLAYWRIGHT_UNAVAILABLE")))
 
 
 def page(price=0.0043, name="厚膜电阻 10kΩ ±1% 100mW", limit_moq="100"):
-    data = {"props": {"pageProps": {"price": price, "webData": {
-        "limitNumberEncapPrice": limit_moq,
-        "productRecord": {"productModel": "0603WAF1002T5E", "encapsulationModel": "0603",
-                          "stockNumber": 12654929, "minBuyNumber": 1, "productMinEncapsulationNumber": 5000,
-                          "smtLabel": "SMT基础库", "productName": name,
-                          "pdfFileDetailVO": {"fileUrl": "/upload/a.pdf"}},
-        "brandVO": {"brandName": "UNI-ROYAL(厚声)"}, "currentCatalog": {"catalogName": "贴片电阻"},
-        "paramList": [{"parameterName": "阻值", "parameterDetailValue": "10kΩ"},
-                      {"parameterName": "精度", "parameterDetailValue": "±1%"}]}}}}
-    return ('<html><script id="__NEXT_DATA__" type="application/json">'
-            + json.dumps(data, ensure_ascii=False) + "</script></html>")
+    record = {"productModel": "0603WAF1002T5E", "encapsulationModel": "0603",
+              "stockNumber": 12654929, "minBuyNumber": 1, "productMinEncapsulationNumber": 5000,
+              "smtLabel": "SMT基础库", "productName": name, "pdfFileDetailVO": {"fileUrl": "/upload/a.pdf"}}
+    return product_page(record, "UNI-ROYAL(厚声)", price=price, full_html=True, limitNumberEncapPrice=limit_moq,
+                        currentCatalog={"catalogName": "贴片电阻"},
+                        paramList=[{"parameterName": "阻值", "parameterDetailValue": "10kΩ"},
+                                   {"parameterName": "精度", "parameterDetailValue": "±1%"}])
 
 
 def getter(codes=None, price=0.0043):
@@ -54,9 +47,9 @@ def getter(codes=None, price=0.0043):
             code = re.search(r"/products/(C\d+)/", url).group(1)
             if code not in codes:
                 raise OSError("missing")
-            return json.dumps({"result": {"lcsc": {"id": codes[code]}}}).encode()
+            return product_id_response(codes[code])
         if "item.szlcsc.com" in url:
-            pid = re.search(r"/(\d+)\.html", url).group(1)
+            assert re.search(r"/\d+\.html", url)
             return page(price).encode()
         return b"<html></html>"
     return get, calls
@@ -81,7 +74,7 @@ def test_parse_and_write(tmp_path):
     summary, out, _ = run_fetch(tmp_path)
     assert summary["ok"] == 1 and summary["requested"] == ["C1"] and not summary["failed"]
     assert out.read_bytes().startswith(b"\xef\xbb\xbf")
-    rows = list(csv.DictReader(StringIO(out.read_text(encoding="utf-8-sig"))))
+    rows = read_csv(out)
     assert list(rows[0]) == qf.COLUMNS
     row = rows[0]
     assert row["商品编号"] == "C1" and row["型号"] == "0603WAF1002T5E"
@@ -175,7 +168,7 @@ def test_codes_without_bom(tmp_path):
     summary = qf.fetch_quotes(None, out=tmp_path / "q.csv", codes=["C1"], delay=0, cache_hours=0, getter=get,
                               sleep=lambda s: None, now=NOW, cache_path=tmp_path / "c.json")
     assert summary["requested"] == ["C1"] and summary["ok"] == 1
-    row = list(csv.DictReader(StringIO((tmp_path / "q.csv").read_text(encoding="utf-8-sig"))))[0]
+    row = read_csv(tmp_path / "q.csv")[0]
     assert row["分类"] == "resistor" and row["阶梯价"] == ""
 
 
@@ -198,7 +191,7 @@ def test_ladder_mode(tmp_path):
                               sleep=lambda s: None, now=NOW, cache_path=tmp_path / "c.json",
                               ladder=True, ladder_getter=ladder)
     assert summary["ladder"] == 1
-    row = list(csv.DictReader(StringIO((tmp_path / "q.csv").read_text(encoding="utf-8-sig"))))[0]
+    row = read_csv(tmp_path / "q.csv")[0]
     assert row["单价(元)"] == "" and row["阶梯价"] == "100+:0.0083;1000+:0.0063"
     assert row["价格口径"] == "RENDERED_LADDER" and row["展示末档参考(非起订)"] == ""
     assert row["最小起订量"] == "100" and row["库存"] == "123"
@@ -244,7 +237,7 @@ def test_stop_batch(tmp_path, body, reason, monkeypatch):
                              sleep=lambda _: pytest.fail("retry"))
     assert factory.call_count == call.call_count == 1
     assert result["failed"][0] == {"code": "C1", "reason": reason}
-    assert next(csv.DictReader(StringIO(src.read_text("utf-8-sig"))))["error"] == reason
+    assert read_csv(src)[0]["error"] == reason
     qf.browser_ladders.assert_not_called()
 
 
@@ -277,7 +270,7 @@ def test_cache_resume_and_ladder_overwrite(tmp_path):
         result = qf.fetch_quotes(**opts)
         assert result["cached"] == ["C1"] and result["price_basis"] == "RENDERED_LADDER"
     assert len(calls) == n and render.call_count == 1
-    assert next(csv.DictReader(StringIO(opts["out"].read_text("utf-8-sig"))))["库存"] == "0"
+    assert read_csv(opts["out"])[0]["库存"] == "0"
     render.return_value = {"C1": {"tiers": [[1, "0.02"]]}}
     assert qf.fetch_quotes(refresh=True, **opts)["cached"] == []
     assert json.loads(cache.read_text("utf8"))["C1"]["ladder"] == render.return_value["C1"]
@@ -370,7 +363,7 @@ def test_mixed_basis_and_rendered_stock(tmp_path):
                              ladder_getter=lambda codes, ids: data)
     assert result["price_basis"] == "MIXED" and result["ladder"] == 1
     assert result["warnings"] == {"C2": "LADDER_MISSING"}
-    rows = list(csv.DictReader(StringIO(src.read_text("utf-8-sig"))))
+    rows = read_csv(src)
     assert rows[0]["stock"] == "12654929" and rows[1]["stock"] == "9"
     assert rows[1]["price_basis"] == "LAST_TIER_STATIC_FALLBACK"
     assert rows[1]["warning"] == "LADDER_MISSING" and rows[1]["price"] == ""
@@ -436,3 +429,28 @@ def test_run_with_static_fallback_does_not_fail_or_price(tmp_path, capsys):
     assert "LAST_TIER_STATIC_FALLBACK" in (out_dir / "report.md").read_text("utf8")
     assert "LAST_TIER_STATIC_FALLBACK" in (out_dir / "report.html").read_text("utf8")
     assert "C25804" in (out_dir / "report.md").read_text("utf8")
+
+
+def test_request_headers_and_referer():
+    from bomshift.ingest.net import quote_request
+
+    url = "https://easyeda.com/api/eda/product/search"
+    for reference in (False, True):
+        headers = dict(quote_request(url, "ignored", reference=reference).header_items())
+        assert headers["User-agent"] == qf.UA
+        assert headers["Origin"] == "https://easyeda.com"
+        assert headers["Referer"] == "https://easyeda.com/"
+        assert headers["Accept"] == ("application/json,text/html,*/*" if reference else "application/json,text/plain,*/*")
+        assert headers["Accept-language"] == ("zh-CN,zh;q=0.9,en;q=0.8" if reference else "zh-CN,zh;q=0.9")
+    item = quote_request(qf.ITEM.format(pid=1), qf.HOME)
+    assert item.get_header("Referer") == qf.HOME and not item.has_header("Origin")
+
+
+def test_display_currency_and_count_parsing():
+    from bomshift.ingest.alt_quotes import easyeda_search
+
+    rows = [[1, "$3"], [5, "￥1,234.50"], [10, "¥0.20"], [20, "0.10"]]
+    ladder = qf.parse_ladder({"rows": rows, "stock": "1,200", "moq": 5.0})
+    assert ladder == {"tiers": [[5, "1234.50"], [10, "0.20"], [20, "0.10"]], "stock": 1200, "moq": 5}
+    data = {"result": {"productList": [{"number": "C1", "price": rows}]}}
+    assert easyeda_search("C1", getter=lambda _: json.dumps(data))["tiers"] == [[1, "3"], [20, "0.10"]]

@@ -355,6 +355,7 @@ def main(argv=None):
         if args.command in ("scan", "run"):
             from bomshift.ingest.basic_matcher import index, merge_quote, scan_basic, scan_catalog
             from bomshift.ingest.catalog_importer import checklist
+            from bomshift.ingest.quote_util import STATIC, UNKNOWN, summarize_basis
             if args.eval_date is not None:
                 try:
                     if date.fromisoformat(args.eval_date).isoformat() != args.eval_date:
@@ -403,25 +404,25 @@ def main(argv=None):
                 with args.quote.open("r", encoding="utf-8-sig", newline="") as stream:
                     reader = csv.DictReader(stream)
                     if reader.fieldnames and "价格口径" in reader.fieldnames:
-                        found = []
+                        found = set()
                         warns = {}
                         eol_warnings = []
                         for r in reader:
                             b = (r.get("价格口径") or "").strip()
-                            if b and b not in found:
-                                found.append(b)
+                            if b:
+                                found.add(b)
                             code = (r.get("商品编号") or "").strip().upper()
                             if code and (r.get("生命周期") or "").strip().upper() == "EOL":
                                 eol_warnings.append(dict(lcsc=code, description=r.get("描述") or "", eol_status="EOL"))
-                            if b == "LAST_TIER_STATIC_FALLBACK" and code:
+                            if b == STATIC and code:
                                 fallback_codes.add(code)
-                                warns[code] = "LAST_TIER_STATIC_FALLBACK"
+                                warns[code] = STATIC
                         if found:
-                            quote_meta = {"price_basis": "MIXED" if len(found) > 1 else found[0],
+                            quote_meta = {"price_basis": summarize_basis(found),
                                           "warnings": warns, "failed": [], "eol_warnings": eol_warnings}
             if fetch_summary is not None:
                 quote_meta = {
-                    "price_basis": fetch_summary.get("price_basis") or (quote_meta["price_basis"] if quote_meta else "UNKNOWN"),
+                    "price_basis": fetch_summary.get("price_basis") or (quote_meta["price_basis"] if quote_meta else UNKNOWN),
                     "warnings": dict(fetch_summary.get("warnings") or (quote_meta["warnings"] if quote_meta else {})),
                     "failed": list(fetch_summary.get("failed") or []),
                     "second_stage_candidates": fetch_summary.get("second_stage_candidates", []),
@@ -562,7 +563,7 @@ def main(argv=None):
                     if part.eol_status in ("EOL", "OBSOLETE") and part.lcsc not in known:
                         warnings.append(dict(lcsc=part.lcsc, description=part.mpn, eol_status=part.eol_status))
                 if warnings:
-                    quote_meta = quote_meta or dict(price_basis="UNKNOWN", warnings={}, failed=[])
+                    quote_meta = quote_meta or dict(price_basis=UNKNOWN, warnings={}, failed=[])
                     quote_meta["eol_warnings"] = warnings
         elif args.captured_at:
             raise ValueError("--captured-at 需要 --quote")

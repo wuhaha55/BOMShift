@@ -5,7 +5,6 @@ Stop on access challenges. Display prices are not settlement prices.
 """
 import asyncio
 import csv
-import http.cookiejar
 import json
 import math
 import random
@@ -14,26 +13,26 @@ import sqlite3
 import sys
 import tempfile
 import time
-import urllib.parse
-import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from bomshift.ingest import price_book as book
 from bomshift.ingest.csv_parser import parse_csv
-from bomshift.ingest.lifecycle import detect_eol_status, lifecycle_status
+from bomshift.ingest.lifecycle import detect_eol_status as detect_eol_status, lifecycle_status
+from bomshift.ingest.net import (
+    BLOCK_REASONS, UA, Blocked, HttpGetter, Pace, block_reason, check_access,
+    check_response, page_data, product_list, search_url,
+)
+from bomshift.ingest.quote_util import (
+    CN as CN, COLUMNS as COLUMNS, RENDERED, STATIC, csv_row, display_price, now_cn as now_cn,
+    parse_count, part_lifecycle, quote_time, summarize_basis,
+)
 from bomshift.normalize.categories import normalize_category
 
-CN = timezone(timedelta(hours=8))
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 EASYEDA = "https://easyeda.com/api/products/{code}/components?version=6.4.19.5"
-SEARCH = "https://easyeda.com/api/eda/product/search?keyword={keyword}&page=1&pageSize={limit}"
 ITEM = "https://item.szlcsc.com/{pid}.html"
 HOME = "https://www.szlcsc.com/"
-COLUMNS = ["商品编号", "型号", "品牌", "封装", "分类", "单价(元)", "阶梯价", "价格口径", "展示末档参考(非起订)", "币种", "库存", "最小起订量",
-           "最小包装量", "整盘", "库类型", "采集时间", "描述", "规格参数", "数据手册", "生命周期"]
 SOURCES = ["lcsc", "product_id", "url", "price", "static_last_tier_ref", "tiers", "stock", "smt_label", "name", "fetched_at", "error", "price_basis", "warning", "eol_status"]
 _CACHE = "quotes_cache.json"
 LADDER_JS = r"""() => {
@@ -54,37 +53,6 @@ def _cache_file():
     return book.data_dir() / _CACHE
 
 
-def now_cn():
-    return datetime.now(CN).replace(microsecond=0).isoformat()
-
-
-BLOCK_REASONS = {"HTTP_401", "HTTP_403", "HTTP_429", "ANTI_BOT_OR_LOGIN_REQUIRED"}
-
-
-class Blocked(ValueError):
-    """Stop the batch without attempting to renew the session."""
-
-
-def _block_reason(exc):
-    if isinstance(exc, Blocked) or str(exc) in BLOCK_REASONS:
-        return str(exc)
-    status = getattr(exc, "code", None)
-    if status in (401, 403, 429):
-        return f"HTTP_{status}"
-    if isinstance(exc, OSError) and (match := re.search(r"\b(401|403|429)\b", str(exc))):
-        return f"HTTP_{match[1]}"
-    return None
-
-
-def _check_access(text, url=""):
-    if re.search(r"/(?:login|signin|captcha)(?:[./?#]|$)", url, re.I) or re.search(
-        r"验证码|滑块验证|安全验证|人机验证|请(?:先)?登录|登录后(?:查看|访问)|captcha|"
-        r"verify you are human|access denied|sign in to continue|<title[^>]*>[^<]*(?:登录|login)",
-        text, re.I
-    ):
-        raise Blocked("ANTI_BOT_OR_LOGIN_REQUIRED")
-
-
 def _backoff(index, headers):
     value = (headers or {}).get("Retry-After") or (headers or {}).get("retry-after")
     if value:
@@ -98,41 +66,6 @@ def _backoff(index, headers):
         if seconds is not None and math.isfinite(seconds):
             return min(60, max(0, seconds))
     return min(60, 2 ** (index + 1) + random.uniform(0, 1))
-
-
-class Pace:
-    """One conservative interval across API, static GETs and page navigations."""
-
-    def __init__(self, delay, *, jitter=None, stop_on_429=False):
-        self.delay = delay
-        self.jitter = delay * .25 if jitter is None else jitter
-        self.stop_on_429 = stop_on_429
-        self.next_start = 0
-
-    def remaining(self):
-        return max(0, self.next_start - time.monotonic())
-
-    def started(self):
-        self.next_start = time.monotonic() + self.delay + random.uniform(0, self.jitter)
-
-
-class HttpGetter:
-    def __init__(self, timeout=30.0):
-        self.timeout = timeout
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-
-    def __call__(self, url, referer=None):
-        headers = {"User-Agent": UA, "Accept-Language": "zh-CN,zh;q=0.9",
-                   "Accept": "application/json,text/plain,*/*"}
-        if "easyeda.com" in url:
-            headers["Origin"] = "https://easyeda.com"
-            headers["Referer"] = "https://easyeda.com/"
-        elif referer:
-            headers["Referer"] = referer
-        request = urllib.request.Request(url, headers=headers)
-        with self.opener.open(request, timeout=self.timeout) as response:
-            _check_access("", response.geturl())
-            return response.read()
 
 
 def product_id(code, getter):
@@ -149,27 +82,20 @@ def search_codes(keyword, limit, getter):
     """Resolve a keyword/MPN to LCSC codes via the public easyeda search API."""
     if not 1 <= limit <= 50:
         raise ValueError("--limit 须为 1..50")
-    url = SEARCH.format(keyword=urllib.parse.quote(keyword), limit=limit)
-    data = json.loads(getter(url, None).decode("utf-8"))
-    items = ((data.get("result") or {}).get("productList")) or []
+    items = product_list(getter(search_url(keyword, limit), None))
     return [item["number"] for item in items if isinstance(item, dict) and item.get("number")]
 
 
 def _count(value):
-    text = str(value).strip()
-    if re.fullmatch(r"[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+", text):
-        return int(text.replace(",", ""))
     if isinstance(value, float) and value.is_integer() and value >= 0:
         return int(value)
-    return None
+    return parse_count(str(value).strip())
 
 
 def parse_item(html):
-    _check_access(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S | re.I))
-    match = re.search(r'<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>', html)
-    if not match:
-        raise ValueError("商品页缺少 __NEXT_DATA__")
-    pp = (json.loads(match.group(1)).get("props") or {}).get("pageProps") or {}
+    check_access(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S | re.I))
+    data = page_data(html, "商品页缺少 __NEXT_DATA__")
+    pp = (data.get("props") or {}).get("pageProps") or {}
     web = pp.get("webData") or {}
     rec = web.get("productRecord") or {}
     stock = _count(web.get("totalStockNumber"))
@@ -206,8 +132,8 @@ def parse_ladder(raw):
     """Normalise the DOM ladder result: rows [qty, "￥0.0083"] -> [[qty, "0.0083"], ...]."""
     tiers = []
     for qty, price in raw.get("rows") or []:
-        text = str(price).replace("￥", "").replace("¥", "").replace(",", "").strip()
-        if isinstance(qty, int) and qty > 0 and re.fullmatch(r"\d+(?:\.\d+)?", text):
+        text = display_price(price, "￥¥")
+        if isinstance(qty, int) and qty > 0 and text is not None:
             tiers.append([qty, text])
 
     return {"tiers": tiers, "moq": _count(raw.get("moq")), "stock": _count(raw.get("stock"))}
@@ -223,8 +149,8 @@ async def _read_page(page, url, timeout, navigate, pace=None):
         status = response.status if response else 0
         if status in (401, 403) or (status == 429 and pace and pace.stop_on_429):
             raise Blocked(f"HTTP_{status}")
-        _check_access("", page.url)
-        _check_access(await page.inner_text("body", timeout=timeout), page.url)
+        check_access("", page.url)
+        check_access(await page.inner_text("body", timeout=timeout), page.url)
         if status != 429:
             break
         if index == 3:
@@ -239,9 +165,9 @@ async def _read_page(page, url, timeout, navigate, pace=None):
         await page.wait_for_selector('[data-anchor-id="gm"]', timeout=timeout)
         await page.wait_for_function(READY_JS, timeout=timeout)
     except Exception as exc:
-        _check_access(await page.inner_text("body", timeout=timeout), page.url)
+        check_access(await page.inner_text("body", timeout=timeout), page.url)
         raise ValueError("LADDER_TIMEOUT") from exc
-    _check_access(await page.inner_text("body", timeout=timeout), page.url)
+    check_access(await page.inner_text("body", timeout=timeout), page.url)
     return parse_ladder(await page.evaluate(LADDER_JS))
 
 
@@ -273,7 +199,7 @@ async def _render(context, ids, pace, timeout, done):
                 page = await context.new_page()
                 data = await _read_page(page, ITEM.format(pid=pid), min(20000, timeout * 1000), navigate, pace)
             except Exception as exc:
-                if reason := _block_reason(exc):
+                if reason := block_reason(exc):
                     blocked = Blocked(reason)
                     done(code, {}, reason)
                 else:
@@ -313,30 +239,23 @@ def _fresh(entry, hours, now):
     if not hours or hours <= 0:
         return False
     try:
-        stamp = datetime.fromisoformat(entry["fetched_at"])
+        stamp = quote_time(datetime.fromisoformat(entry["fetched_at"]))
     except (KeyError, TypeError, ValueError):
         return False
-    if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=CN)
+    # The resumable JSON cache historically accepts future timestamps, unlike the book.
     return now - stamp <= timedelta(hours=hours)
 
 
 def _request(getter, url, referer, pace, sleep):
     for index in range(4):
-        wait = pace.remaining()
-        if wait:
-            sleep(wait)
-        pace.started()
+        pace.wait(sleep)
         try:
             raw = getter(url, referer)
-            text = raw.decode("utf-8", "replace")
-            if "__NEXT_DATA__" in text:
-                text = re.sub(r"<script[^>]*>.*?</script>", "", text, flags=re.S | re.I)
-            _check_access(text)
+            check_response(raw.decode("utf-8", "replace"))
             return raw
         except OSError as exc:
             status = getattr(exc, "code", None)
-            reason = _block_reason(exc)
+            reason = block_reason(exc)
             if reason and (reason != "HTTP_429" or pace.stop_on_429):
                 raise Blocked(reason) from exc
             if (status and status != 429 and status < 500) or index == 3:
@@ -361,13 +280,35 @@ def _category(part_category, item):
     return value if value != "unknown" else normalize_category(item.get("catalog") or "")
 
 
+def _fetched_part(code, category, item, ladder, basis, now):
+    """Use the same part representation for immediate CSV and later book exports."""
+    tiers = ladder.get("tiers") or None
+    price = item.get("price")
+    part = dict(
+        lcsc=code, mpn=item.get("mpn") or None, brand=item.get("brand") or None,
+        package=item.get("package") or None, category=_category(category, item),
+        price_tiers=tiers, price_basis=basis, last_tier_ref=None if tiers or price is None else str(price),
+        library_tier=item.get("tier") or None, fetched_at=item.get("fetched_at") or now.isoformat(),
+        description=item.get("name") or None,
+        params=item.get("params") or None, datasheet_url=item.get("datasheet") or None,
+        eol_status=item.get("eol_status"), source_url=item.get("url"),
+    )
+    part["eol_status"] = part_lifecycle(part)
+    for field in ("stock", "moq", "mpq", "reel"):
+        value = item.get(field)
+        if field in ("stock", "moq") and ladder.get(field) is not None:
+            value = ladder[field]
+        part[field] = None if value == "" else value
+    return part
+
+
 def _references(codes, access_book, now, *, offline, refresh, client, pace, sleep):
     from bomshift.ingest import alt_quotes
 
     refs, missing = {}, []
     for code in codes:
         part = access_book(book.get_part, code)
-        if part and (part["price_tiers"] or part["price_basis"] == "RENDERED_LADDER"):
+        if part and (part["price_tiers"] or part["price_basis"] == RENDERED):
             continue
         cached = book.cached_reference(part, now, book_only=offline)
         if cached and (offline or not refresh):
@@ -416,7 +357,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     def request(url, referer=None):
         return _request(client, url, referer, pace, sleep)
 
-    now = now or datetime.now(CN).replace(microsecond=0)
+    now = now or quote_time()
     wanted = {}
     if bom:
         bom = Path(bom)
@@ -492,13 +433,13 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         if data:
             ladders[code] = data
         if data.get("tiers"):
-            bases[code] = "RENDERED_LADDER"
+            bases[code] = RENDERED
             message = f"阶梯{len(data['tiers'])}档"
         elif item.get("price") in (None, ""):
             fail(code, "PRICE_MISSING" + (f": {reason}" if reason else ""))
             return
         else:
-            bases[code] = "LAST_TIER_STATIC_FALLBACK"
+            bases[code] = STATIC
             notes.append(reason or "LADDER_MISSING")
             message = "静态回退 仅最后一档展示价，非起订价"
         stock = data.get("stock")
@@ -521,7 +462,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                 items[code] = {"url": part["source_url"], "smt_label": part["library_tier"]}
                 bases[code] = part["price_basis"]
                 cached.append(code)
-                notes = [book.STATIC] if part["price_basis"] == book.STATIC else []
+                notes = [STATIC] if part["price_basis"] == STATIC else []
                 if part["stock"] is None:
                     notes.append("STOCK_MISSING")
                 if notes:
@@ -585,7 +526,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                 else:
                     asyncio.run(browser_ladders(dict(pending), pace, timeout, done))
             except Exception as exc:
-                reason = _block_reason(exc)
+                reason = block_reason(exc)
                 if not reason and ladder is True:
                     for code in list(pending):
                         fail(code, f"RENDER_UNAVAILABLE: {exc}")
@@ -601,37 +542,11 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
             item = items.get(code)
             if item is None:
                 continue
-            if code in local:
-                rows.append(book.csv_row(local[code]))
-                continue
-            lad = ladders.get(code, {})
-            tiers = lad.get("tiers") or []
-            basis_code = bases[code]
-            static_ref = "" if tiers or item.get("price") is None else str(item.get("price"))
-            row = {
-                "商品编号": code, "型号": item.get("mpn") or "", "品牌": item.get("brand") or "",
-                "封装": item.get("package") or "", "分类": _category(category, item),
-                # 静态回退的 price 仅为末档展示价，不得填入单价列进入 TCO 计算。
-                "单价(元)": "",
-                "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers),
-                "价格口径": basis_code,
-                "展示末档参考(非起订)": static_ref,
-                "币种": "CNY",
-                "库存": lad.get("stock") if lad.get("stock") is not None else
-                        ("" if item.get("stock") is None else item.get("stock")),
-                "最小起订量": lad.get("moq") if lad.get("moq") is not None else
-                          ("" if item.get("moq") is None else item.get("moq")),
-                "最小包装量": "" if item.get("mpq") is None else item.get("mpq"),
-                "整盘": "" if item.get("reel") is None else item.get("reel"),
-                "库类型": item.get("tier") or "", "采集时间": item.get("fetched_at") or now.isoformat(),
-                "描述": item.get("name") or "", "规格参数": item.get("params") or "",
-                "数据手册": item.get("datasheet") or "",
-                "生命周期": item.get("eol_status") or detect_eol_status(item.get("name")) or "",
-            }
-            part = {k: row[v] if row[v] != "" else None for k, v in book.FIELDS.items()}
-            part.update(price_tiers=tiers or None, source_url=item.get("url"))
-            access_book(book.upsert_part, part)
-            rows.append(row)
+            part = local.get(code)
+            if part is None:
+                part = _fetched_part(code, category, item, ladders.get(code, {}), bases[code], now)
+                access_book(book.upsert_part, part)
+            rows.append(csv_row(part))
         if out is not None:
             book.write_csv(out, rows)
 
@@ -643,7 +558,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         from bomshift.ingest.catalog_importer import parse_catalog
 
         quote = parse_catalog(out.read_bytes())
-        fallback = {code for code, basis in bases.items() if basis == book.STATIC}
+        fallback = {code for code, basis in bases.items() if basis == STATIC}
         db = merge_quote(index(), quote, allow_unpriced=fallback)
         scan = scan_basic(bom.read_bytes(), xlsx=bom.suffix.lower() == ".xlsx", boards=boards, db=db)
         for row in scan["rows"]:
@@ -662,7 +577,7 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
     if with_references:
         skipped = {f["code"] for f in failed if f["reason"] in BLOCK_REASONS or f["reason"] == "FETCH_LIMIT"}
         candidates = [code for code in wanted if code not in skipped
-                      and bases.get(code) != "RENDERED_LADDER"
+                      and bases.get(code) != RENDERED
                       and not local.get(code, {}).get("price_tiers")]
         references = _references(candidates, access_book, now, offline=book_only or bool(blocked),
                                  refresh=refresh, client=client, pace=pace, sleep=sleep)
@@ -684,9 +599,8 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
                                      warning=warnings.get(row["商品编号"], ""), eol_status=row["生命周期"]))
             for failure in failed:
                 writer.writerow(dict(lcsc=failure["code"], error=failure["reason"]))
-    modes = set(bases.values())
-    basis = "MIXED" if len(modes) > 1 else next(iter(modes), "NONE")
-    return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached, ladder=sum(v == "RENDERED_LADDER" for v in bases.values()),
-                ladder_mode=ladder, price_basis=basis, warnings=warnings, reference_prices=references,
+    return dict(requested=list(wanted), ok=len(rows), failed=failed, cached=cached,
+                ladder=sum(v == RENDERED for v in bases.values()), ladder_mode=ladder,
+                price_basis=summarize_basis(bases.values()), warnings=warnings, reference_prices=references,
                 second_stage_candidates=list(extra), second_stage_sources=origins, eol_warnings=eol_warnings,
                 captured_at=now.isoformat(), out=str(out))

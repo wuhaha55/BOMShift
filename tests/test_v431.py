@@ -11,7 +11,7 @@ from bomshift.cli import main
 from bomshift.ingest.basic_matcher import scan_basic
 from bomshift.ingest.csv_parser import parse_stream
 from bomshift.ui.custom import custom_analyze
-from test_v2_features import ROOT, CASE1, ui, ui_request
+from test_v2_features import ROOT, CASE1, ui_request
 
 DEMO = ROOT / "examples/real_stm32_scan/bom.csv"
 

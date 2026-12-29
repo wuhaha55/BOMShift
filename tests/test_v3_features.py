@@ -19,8 +19,7 @@ from bomshift.ingest.csv_parser import parse_stream
 from bomshift.ingest.price_provider import FileSnapshotProvider, PriceProvider, overlay_prices
 from bomshift.report.analysis import Project
 from bomshift.writeback.mode_a import Plan
-from test_mode_a import client
-from test_v2_features import (CASE1, CASE2, INIT, READY, ROOT, STAMP, request, response, ui, ui_request)
+from test_v2_features import (CASE1, CASE2, INIT, READY, ROOT, STAMP, request, response, ui_request)
 
 
 def xlsx(rows):

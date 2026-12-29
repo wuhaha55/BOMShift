@@ -8,7 +8,7 @@ import pytest
 from bomshift.cli import main
 from bomshift.ingest import basic_matcher as bm
 from bomshift.ingest.price_provider import JLCPCBOfficialProvider, LCSCOfficialProvider
-from test_v2_features import ROOT, STAMP, ui, ui_request
+from test_v2_features import ROOT, STAMP, ui_request
 from test_v3_features import xlsx
 
 DEMO = ROOT / "examples/real_stm32_scan/bom.csv"

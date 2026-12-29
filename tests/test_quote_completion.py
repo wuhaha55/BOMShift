@@ -1,5 +1,4 @@
 """Offline regression coverage for the two-stage run and lifecycle evidence."""
-import csv
 import json
 import sqlite3
 from datetime import datetime, timedelta
@@ -13,44 +12,33 @@ from bomshift.ingest import basic_matcher, price_book as book, quote_fetch as qf
 from bomshift.ingest.catalog_importer import parse_catalog
 from bomshift.ingest.csv_parser import parse_csv
 from bomshift.normalize.units import UnitParseError, normalize_footprint
+from quote_helpers import product_id_response, product_page, read_csv
 
 BOARD = Path(__file__).parent / "fixtures/full_lcsc_board"
 BOM = BOARD / "bom.csv"
 
 
 @pytest.fixture(autouse=True)
-def offline(tmp_path, monkeypatch):
-    monkeypatch.setenv("BOMSHIFT_DATA_DIR", str(tmp_path))
+def offline(offline_quotes, monkeypatch):
     monkeypatch.setattr(qf, "HttpGetter", lambda *_: pytest.fail("unexpected HTTP"))
     monkeypatch.setattr(qf.time, "sleep", lambda _: None)
     monkeypatch.setattr(qf, "browser_ladders", lambda *_: pytest.fail("unexpected browser"))
 
 
-def read(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        return list(csv.DictReader(stream))
-
-
-def page(record, brand=""):
-    web = {"productRecord": record, "brandVO": {"brandName": brand}}
-    data = {"props": {"pageProps": {"price": "0.01", "webData": web}}}
-    return '<script id="__NEXT_DATA__">' + json.dumps(data) + '</script>'
-
-
 @pytest.fixture
 def shop():
-    parts = {row["LCSC"]: row for row in read(BOARD / "quotes.csv")}
+    parts = {row["LCSC"]: row for row in read_csv(BOARD / "quotes.csv")}
     calls = []
 
     def get(url, ref):
         if "/api/products/" in url:
             code = url.split("/")[-2]
             calls.append(code)
-            return json.dumps({"result": {"lcsc": {"id": int(code[1:])}}}).encode()
+            return product_id_response(int(code[1:]))
         assert url.startswith("https://item.szlcsc.com/")
         code = calls[-1]
         row = parts[code]
-        return page(dict(productModel=row["MPN"], encapsulationModel=row["Package"],
+        return product_page(dict(productModel=row["MPN"], encapsulationModel=row["Package"],
                          productName="蓝灯 停产" if code == "C990001001" else row["MPN"],
                          smtLabel="扩展库" if row["Library"] == "extended" else "基础库",
                          stockNumber=row["Stock"]), row["Brand"]).encode()
@@ -89,7 +77,7 @@ def test_run_second_stage_and_book_only(shop, tmp_path, monkeypatch, capsys):
         parts = {p.lcsc: p for p in parse_catalog((out / "quotes.csv").read_bytes()).parts}
         assert parts["C12891"].price_tiers and book.get_part("C12891")["price_tiers"]
         assert parts["C990001001"].eol_status == "EOL"
-        sources = {r["lcsc"]: r for r in read(out / "fetch-sources.csv")}
+        sources = {r["lcsc"]: r for r in read_csv(out / "fetch-sources.csv")}
         assert "C12891" in sources and sources["C990001001"]["eol_status"] == "EOL"
     assert main(["run", "--bom", str(BOM), "--quote", str(out / "quotes.csv"),
                  "--out", str(tmp_path / "replay"), "--json"]) == 0
@@ -99,7 +87,7 @@ def test_run_second_stage_and_book_only(shop, tmp_path, monkeypatch, capsys):
 def test_second_stage_oldest_static_snapshot(tmp_path):
     now = datetime.now(book.CN).replace(microsecond=0)
     older = now - timedelta(hours=2)
-    for row in read(BOARD / "quotes.csv"):
+    for row in read_csv(BOARD / "quotes.csv"):
         code = row["LCSC"]
         book.upsert_part(code, mpn=row["MPN"], brand=row["Brand"], package=row["Package"],
                          category=row["Category"], library_tier=row["Library"], stock=int(row["Stock"]),
@@ -108,7 +96,7 @@ def test_second_stage_oldest_static_snapshot(tmp_path):
     out = tmp_path / "q.csv"
     result = qf.fetch_quotes(BOM, out=out, for_run=True, book_only=True, now=now)
     assert result["second_stage_candidates"] == ["C12891"] and "C12891" in result["cached"]
-    rows = read(out)
+    rows = read_csv(out)
     assert {r["采集时间"] for r in rows} == {older.isoformat()}
     assert all(not r["单价(元)"] and not r["阶梯价"] for r in rows)
 
@@ -182,13 +170,13 @@ def test_second_stage_cap_and_no_recursion(shop, tmp_path, monkeypatch):
 def test_lifecycle(text):
     assert qf.detect_eol_status(text) == "EOL"
     for key in ("productName", "productNameEn", "description"):
-        assert qf.parse_item(page({key: text}))["eol_status"] == "EOL"
+        assert qf.parse_item(product_page({key: text}))["eol_status"] == "EOL"
 
 
 @pytest.mark.parametrize("text", ["不停产", "蓝灯", "notobsolete", None])
 def test_unknown_lifecycle(text):
     assert qf.detect_eol_status(text) is None
-    assert qf.parse_item(page({"productName": text}))["eol_status"] is None
+    assert qf.parse_item(product_page({"productName": text}))["eol_status"] is None
 
 
 @pytest.mark.parametrize("cycle,name,expected", [
@@ -197,7 +185,7 @@ def test_unknown_lifecycle(text):
     ("obsolete", "", "OBSOLETE"), ("unmapped", "100nF", None), ("", "停产", "EOL"),
 ])
 def test_lifecycle_from_shop_and_export(cycle, name, expected):
-    assert qf.parse_item(page(dict(productCycle=cycle, productName=name, stockNumber=500)))["eol_status"] == expected
+    assert qf.parse_item(product_page(dict(productCycle=cycle, productName=name, stockNumber=500)))["eol_status"] == expected
     raw = f"LCSC,MPN,Brand,Price,Stock,productCycle,productName\nC1,A,B,1,500,{cycle},{name}"
     part, = parse_catalog(raw.encode(), captured_at="2026-12-26T00:00:00Z").parts
     assert part.eol_status == expected
@@ -228,7 +216,7 @@ def test_legacy_book(tmp_path):
     book.upsert_part("C482563", description="Discontinued", eol_status="NRND")
     out = tmp_path / "export.csv"
     book.export_csv(out)
-    assert {r["商品编号"]: r["生命周期"] for r in read(out)} == {"C482563": "NRND", "C72041": "EOL"}
+    assert {r["商品编号"]: r["生命周期"] for r in read_csv(out)} == {"C482563": "NRND", "C72041": "EOL"}
     copy = tmp_path / "copy.db"
     book.import_csv(out, book_path=copy)
     assert book.get_part("C482563", book_path=copy)["eol_status"] == "NRND"
@@ -276,9 +264,9 @@ USB1,TYPE-C-2Pin,TYPE-C-TH-2Pin,C2848624,0,connector,1
 """, encoding="utf8")
     parsed = parse_csv(bom)
     assert len(parsed.parts) == 29 and not parsed.issues
-    assembly = {r["LCSC"] for r in read(bom)}
+    assembly = {r["LCSC"] for r in read_csv(bom)}
     assert len(assembly) == 16
-    for row in read(bom):
+    for row in read_csv(bom):
         if row["Designator"].startswith(("SW", "X", "H", "USB")):
             assert normalize_footprint(row["Footprint"]) == row["Footprint"].upper()
     result = qf.fetch_quotes(bom, out=tmp_path / "q.csv", for_run=True, book_only=True)

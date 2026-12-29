@@ -7,7 +7,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from threading import Thread
 import uuid
 from zipfile import ZipFile
 from unittest.mock import Mock
@@ -23,7 +22,6 @@ from bomshift.ingest.catalog_importer import import_catalog, parse_catalog
 from bomshift.report.analysis import Project
 from bomshift.report.renderer import export, render, verify_amounts
 from bomshift.schemas import CatalogSnapshot
-from bomshift.ui.server import Workbench
 
 ROOT = Path(__file__).resolve().parents[1]
 CASE1 = ROOT / "examples/case1_passives_reversal/bom.csv"
@@ -372,18 +370,6 @@ def test_cli_hash_confirmation_and_interactive_compatible(monkeypatch, capsys):
     assert token in result.err and json.loads(result.out) == expected
     with pytest.raises(SystemExit):
         main(args + ["--confirm", token, "--interactive"])
-
-
-@pytest.fixture(scope="module")
-def ui():
-    with Workbench(0) as server:
-        worker = Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        try:
-            yield server
-        finally:
-            server.shutdown()
-            worker.join(timeout=5)
 
 
 def ui_request(ui, path, body=None, **headers):

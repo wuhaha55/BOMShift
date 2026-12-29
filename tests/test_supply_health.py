@@ -9,7 +9,7 @@ import pytest
 from bomshift.cli import main
 from bomshift.ingest import basic_matcher as bm
 from bomshift.ingest.supply_health import supply_health
-from test_v2_features import ROOT, ui, ui_request
+from test_v2_features import ROOT, ui_request
 
 DEMO = ROOT / "examples/real_stm32_scan"
 BOM = (DEMO / "bom.csv").read_bytes()

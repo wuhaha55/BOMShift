@@ -90,6 +90,7 @@ def scan_frontier(engine: TCOEngine, plans: tuple[CostPlan, ...], start: int, en
                 previous = current
     segments, switches, strict_switches = [], [], []
     last_strict = None
+    first = start
     previous_best = ()
     for i, n in enumerate(range(start, end + 1)):
         lowest = min(curve[i] for curve in curves.values())

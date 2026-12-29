@@ -91,12 +91,6 @@ class Client:
         return result, folder
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr("bomshift.ingest.lceda_bridge.time.sleep", lambda _: None)
-    return Client(tmp_path)
-
-
 def test_export_only(client):
     result, folder = client.run(apply=False)
     assert result["status"] == "EXPORTED"

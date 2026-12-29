@@ -1,5 +1,4 @@
 """Offline integration tests for the local CNY price book."""
-import csv
 import json
 import os
 import sqlite3
@@ -13,35 +12,29 @@ from bomshift.cli import main
 from bomshift.ingest import price_book as pb, quote_fetch as qf
 from bomshift.ingest.basic_matcher import index
 from bomshift.ingest.catalog_importer import parse_catalog
+from quote_helpers import product_id_response, product_page, read_csv
 
 NOW = datetime(2026, 12, 27, 12, tzinfo=pb.CN)
 TIERS = [[100, "0.0083"], [500, "0.0065"]]
 
 
 @pytest.fixture(autouse=True)
-def offline(tmp_path, monkeypatch):
+def offline(offline_quotes, tmp_path, monkeypatch):
     monkeypatch.setenv("BOMSHIFT_DATA_DIR", f"  {tmp_path}  ")
-    monkeypatch.setattr(qf.HttpGetter, "__call__", lambda *a: pytest.fail("network"))
     monkeypatch.setattr(qf, "browser_ladders", AsyncMock(side_effect=AssertionError("browser")))
 
 
 def get(url, ref=None):
     if "/api/products/" in url:
-        return b'{"result":{"lcsc":{"id":1}}}'
-    props = {"price": "0.0043", "webData": {"limitNumberEncapPrice": 100,
-             "productRecord": {"stockNumber": 0, "productModel": "R10K", "encapsulationModel": "0603"},
-             "brandVO": {"brandName": "ABC"}, "currentCatalog": {"catalogName": "贴片电阻"}}}
-    return ('<script id="__NEXT_DATA__">' + json.dumps({"props": {"pageProps": props}}) + "</script>").encode()
+        return product_id_response(1)
+    record = {"stockNumber": 0, "productModel": "R10K", "encapsulationModel": "0603"}
+    return product_page(record, "ABC", price="0.0043", limitNumberEncapPrice=100,
+                        currentCatalog={"catalogName": "贴片电阻"}).encode()
 
 
 def put(code, now=NOW, **kw):
     pb.upsert_part(code, now=now, mpn="R10K", brand="ABC", category="resistor",
                    package="0603", moq=100, stock=0, **kw)
-
-
-def read(path):
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        return list(csv.DictReader(stream))
 
 
 def test_roundtrip_and_stats(tmp_path, monkeypatch):
@@ -56,7 +49,7 @@ def test_roundtrip_and_stats(tmp_path, monkeypatch):
     path = tmp_path / "quotes.csv"
     assert pb.export_csv(path) == 2
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
-    a, b = read(path)
+    a, b = read_csv(path)
     assert list(a) == qf.COLUMNS and a["阶梯价"] == "100+:0.0083;500+:0.0065"
     assert b["单价(元)"] == b["阶梯价"] == "" and b["展示末档参考(非起订)"] == "0.0043"
     p, s = parse_catalog(path.read_bytes()).parts
@@ -103,8 +96,12 @@ def test_fetch_hits_sqlite_without_json(tmp_path, ladder):
               delay=0, codes=["C25804"], now=NOW)
     assert qf.fetch_quotes(**kw)["ok"] == 1
     assert (tmp_path / "price_book.db").is_file()
+    original = kw["out"].read_bytes()
+    assert pb.export_csv(tmp_path / "export.csv") == 1
+    assert (tmp_path / "export.csv").read_bytes() == original
     (tmp_path / "quotes_cache.json").unlink()
     assert qf.fetch_quotes(**kw)["cached"] == ["C25804"]
+    assert kw["out"].read_bytes() == original
     assert getter.call_count == 2 and render.call_count == int(bool(ladder))
     assert pb.get_part("c25804")["price_tiers"] == (TIERS if ladder else None)
 
@@ -208,7 +205,7 @@ def test_run_local_limit_and_explicit(tmp_path, monkeypatch, capsys):
     assert main(args + [str(local), "--book-only"]) == 0
     assert json.loads(capsys.readouterr().out)["price_basis"] == pb.STATIC
     quote = local / "quotes.csv"
-    assert [r["商品编号"] for r in read(quote)] == ["C1"]
+    assert [r["商品编号"] for r in read_csv(quote)] == ["C1"]
     assert main(args + [str(tmp_path / "explicit"), "--quote", str(quote)]) == 0
     getter = Mock(side_effect=get)
     monkeypatch.setattr(qf, "HttpGetter", lambda timeout: getter)
@@ -219,5 +216,19 @@ def test_run_local_limit_and_explicit(tmp_path, monkeypatch, capsys):
     domestic = [url for url in urls if "/api/products/" in url or "item.szlcsc.com" in url]
     assert len(domestic) == 2 and "/C2/" in domestic[0]
     assert not any("C3" in url for url in urls)
-    assert [r["商品编号"] for r in read(report / "quotes.csv")] == ["C1", "C2"]
+    assert [r["商品编号"] for r in read_csv(report / "quotes.csv")] == ["C1", "C2"]
     assert pb.get_part("C2")["price_tiers"] is None and pb.get_part("C3") is None
+
+
+def test_cache_time_boundaries():
+    stamp = NOW.replace(tzinfo=None)
+    entry = {"fetched_at": stamp.isoformat()}
+    for check in (qf._fresh, pb.is_fresh):
+        assert check(entry, 24, NOW + timedelta(hours=24))
+        assert not check(entry, 24, NOW + timedelta(hours=24, microseconds=1))
+        assert not check(entry, 0, NOW)
+    earlier = NOW - timedelta(seconds=1)
+    assert qf._fresh(entry, 24, earlier)
+    assert not pb.is_fresh(entry, 24, earlier)
+    assert pb.is_fresh(entry, None, earlier)
+    assert not qf._fresh({"fetched_at": "invalid"}, 24, NOW)

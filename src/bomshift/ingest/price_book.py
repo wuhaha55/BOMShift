@@ -7,41 +7,29 @@ import random
 import sqlite3
 import time
 from contextlib import closing, contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
+from bomshift.ingest.lifecycle import detect_eol_status
+from bomshift.ingest.quote_util import (
+    CN, COLUMNS, FIELDS, IMPORTED_LADDER, STATIC, UNPRICED, csv_row, part_from_csv,
+    part_lifecycle, quote_time as _time, summarize_basis,
+)
 from bomshift.normalize.categories import normalize_category
 
-CN = timezone(timedelta(hours=8))
-STATIC = "LAST_TIER_STATIC_FALLBACK"
-FIELDS = {
-    "lcsc": "商品编号", "mpn": "型号", "brand": "品牌", "package": "封装",
-    "category": "分类", "library_tier": "库类型", "price_basis": "价格口径",
-    "last_tier_ref": "展示末档参考(非起订)", "stock": "库存", "moq": "最小起订量",
-    "mpq": "最小包装量", "reel": "整盘", "params": "规格参数", "description": "描述",
-    "datasheet_url": "数据手册", "fetched_at": "采集时间", "eol_status": "生命周期",
-}
-SCHEMA = """CREATE TABLE IF NOT EXISTS parts (
+SCHEMA = f"""CREATE TABLE IF NOT EXISTS parts (
     lcsc TEXT PRIMARY KEY CHECK(lcsc=upper(lcsc)), mpn TEXT, brand TEXT, package TEXT,
     category TEXT, library_tier TEXT, price_tiers TEXT, price_basis TEXT, last_tier_ref TEXT,
     stock INTEGER, moq INTEGER, mpq INTEGER, reel INTEGER, params TEXT, description TEXT,
     datasheet_url TEXT, source_url TEXT, fetched_at TEXT, fail_count INTEGER NOT NULL DEFAULT 0,
     last_error TEXT, last_fail_at TEXT, eol_status TEXT,
     reference_sources TEXT, reference_currency TEXT, reference_fetched_at TEXT,
-    CHECK(price_basis != 'LAST_TIER_STATIC_FALLBACK' OR price_tiers IS NULL))"""
+    CHECK(price_basis != '{STATIC}' OR price_tiers IS NULL))"""
 
 
 def data_dir():
     value = os.getenv("BOMSHIFT_DATA_DIR", "").strip()
     return Path(value) if value else Path.home() / ".bomshift"
-
-
-def _time(value=None):
-    if value is None:
-        return datetime.now(CN).replace(microsecond=0)
-    if isinstance(value, str):
-        value = datetime.fromisoformat(value)
-    return value if value.tzinfo else value.replace(tzinfo=CN)
 
 
 @contextmanager
@@ -57,8 +45,6 @@ def _db(book_path):
                 if name not in columns:
                     db.execute(f"ALTER TABLE parts ADD COLUMN {name} TEXT")
             if "eol_status" not in columns:
-                from bomshift.ingest.quote_fetch import detect_eol_status
-
                 db.execute("ALTER TABLE parts ADD COLUMN eol_status TEXT")
                 db.create_function("detect_eol", 1, detect_eol_status)
                 db.execute("UPDATE parts SET eol_status=detect_eol(description) WHERE description IS NOT NULL")
@@ -74,15 +60,9 @@ def _code(value):
     return code
 
 
-def _lifecycle(part):
-    from bomshift.ingest.quote_fetch import detect_eol_status
-
-    return part.get("eol_status") or detect_eol_status(part.get("description"))
-
-
 def _save(db, part, now):
     row = {k: part.get(k) for k in (*FIELDS, "source_url")}
-    row["eol_status"] = _lifecycle(part)
+    row["eol_status"] = part_lifecycle(part)
     row["lcsc"] = _code(row["lcsc"] or "")
     row["fetched_at"] = _time(row["fetched_at"] or now).isoformat()
     tiers = part.get("price_tiers")
@@ -92,7 +72,7 @@ def _save(db, part, now):
         tiers = json.loads(tiers)
     row["price_tiers"] = json.dumps([[int(q), str(p)] for q, p in tiers]) if tiers else None
     if not row["price_basis"]:
-        row["price_basis"] = "IMPORTED_LADDER" if tiers else "UNPRICED"
+        row["price_basis"] = IMPORTED_LADDER if tiers else UNPRICED
     updates = ",".join(f"{k}=excluded.{k}" for k in row if k not in ("lcsc", "eol_status"))
     # Explicit evidence wins. A description alone must not replace an existing status.
     updates += ",eol_status=coalesce(?,nullif(parts.eol_status,''),excluded.eol_status)"
@@ -144,7 +124,7 @@ def record_failure(lcsc, error, *, book_path=None, now=None):
 
 def _decode(record):
     row = dict(record)
-    row["eol_status"] = _lifecycle(row)
+    row["eol_status"] = part_lifecycle(row)
     if row["price_tiers"]:
         row["price_tiers"] = json.loads(row["price_tiers"])
     return row
@@ -213,8 +193,6 @@ def stats(max_age_hours=72, seed="common", now=None, *, book_path=None):
 
 
 def import_csv(path, *, book_path=None):
-    from bomshift.ingest.catalog_importer import _prices
-
     count = 0
     stamp = datetime.fromtimestamp(Path(path).stat().st_mtime, CN).replace(microsecond=0)
     with Path(path).open(encoding="utf-8-sig", newline="") as stream, _db(book_path) as db:
@@ -222,36 +200,12 @@ def import_csv(path, *, book_path=None):
         if "商品编号" not in (reader.fieldnames or []):
             raise ValueError("缺少商品编号列")
         for row in reader:
-            if (row.get("币种") or "CNY").strip().upper() not in {"CNY", "RMB", "人民币", "元"}:
-                raise ValueError("仅支持人民币报价")
-            part = {k: (row.get(v) or "").strip() or None for k, v in FIELDS.items()}
-            for k in ("stock", "moq", "mpq", "reel"):
-                if part[k]:
-                    part[k] = int(part[k].replace(",", ""))
-            if part["price_basis"] != STATIC:
-                unit = (row.get("单价(元)") or "").strip()
-                tiers = _prices((row.get("阶梯价") or "").strip(), unit) or ()
-                if any(t.max_qty is not None for t in tiers):
-                    raise ValueError("请使用 N+:单价 格式，不能丢弃数量上限")
-                part["price_tiers"] = [[t.min_qty, str(t.unit_price)] for t in tiers]
-                if unit and not part["price_basis"]:
-                    part["price_basis"] = "IMPORTED_UNIT"
-            _save(db, part, stamp)
+            _save(db, part_from_csv(row), stamp)
             count += 1
     return count
 
 
-def csv_row(part):
-    row = {v: part.get(k) for k, v in FIELDS.items()}
-    row["生命周期"] = _lifecycle(part) or ""
-    tiers = [] if part["price_basis"] == STATIC else part["price_tiers"] or []
-    row.update({"币种": "CNY", "单价(元)": "", "阶梯价": ";".join(f"{q}+:{p}" for q, p in tiers)})
-    return row
-
-
 def write_csv(out, rows):
-    from bomshift.ingest.quote_fetch import COLUMNS
-
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     # parse_catalog accepts one snapshot time. Never make older evidence appear newer.
@@ -348,4 +302,4 @@ def refresh(*, limit=10, delay=3., jitter=2., max_age_hours=72, seed="common", l
         return dict(requested=requested, ok=len(requested)-len(failed), failed=failed,
                     stopped_reason=stop, skipped_backoff=skipped, seed_total=counts["seed_total"],
                     coverage_pct=counts["coverage_pct"],
-                    price_basis="MIXED" if len(modes) > 1 else next(iter(modes), "NONE"))
+                    price_basis=summarize_basis(modes))
