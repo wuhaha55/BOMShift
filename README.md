@@ -34,7 +34,7 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
 ![version 4.6.0](https://img.shields.io/badge/version-4.6.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
-![tests 815 passed](https://img.shields.io/badge/tests-815%20passed-2ea043?style=flat-square)
+![tests 840 passed](https://img.shields.io/badge/tests-840%20passed-2ea043?style=flat-square)
 ![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
@@ -301,7 +301,7 @@ python evals/llm_bench/run.py --provider openai --base-url "$OPENAI_BASE_URL" --
 
 - **实测规模上限**：单板 **200 行** BOM（`scan` `2.07s` / `run` `2.51s`）与 **500 行** BOM（`scan` `2.25s` / `run` `2.68s`）均已端到端压测通过。组合优化耗时取决于“存在候选的独立换料组数”，而非原始 BOM 总行数。
 - **固定人工复核交付物**：`bomshift scan`、`bomshift run` 与 `import-catalog` 均**固定导出 `missing_evidence_checklist.md`**（含逐料号/逐位号缺失字段与补证责任方）及 `scan.csv` 逐行原因码；本地工作台提供一键下载「缺证清单」按钮。能自动判定的由确定性内核完成，需要人工确认的明确列清、绝不静默跳过。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`815 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`840 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
 
 | 场景 | 是否适用 | 说明 |
 |---|---|---|

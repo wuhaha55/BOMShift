@@ -50,6 +50,46 @@ def field(value="10000", unit="Ω", quote="10kOhm", page=1):
     return dict(value=value, unit=unit, page=page, quote=quote)
 
 
+@pytest.mark.parametrize("medium", ["X7R", "X7S"])
+def test_quote_selects_family_row_and_signed_lifecycle(local, monkeypatch, tmp_path, medium):
+    from bomshift.cli import _merge_specs
+    from bomshift.ingest.catalog_importer import import_catalog
+    from bomshift.ingest.price_provider import overlay_prices
+
+    run, conn, _, draft = local
+    quote = tmp_path/"prices.csv"
+    quote.write_text("LCSC,MPN,Brand,Category,Package,Price,规格参数,生命周期,captured_at\n"
+                     "C990001001,0603B104K500NT,FH,mlcc_cap,0603,1,容值=100nF; 温度系数=X7R,UNKNOWN,"
+                     "2026-12-25T00:00:00Z\n", encoding="utf8")
+    header, row = "工作温度范围 Operation Temperature Range", f"{medium} 25°C ±15% -55℃～125℃"
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: [header + "\n" + row])
+    result = run({key: dict(field(value, "℃", row), header=header)
+                  for key, value in (("temp_min_c", "-55"), ("temp_max_c", "125"))},
+                 cat="mlcc_cap", code="C990001001", extra=["--quote", str(quote)])
+    content = json.loads(conn.request.call_args.args[2])["messages"][-1]["content"]
+    assert "目录介质 X7R" in content and not result["conflicts"]
+    if medium != "X7R":
+        assert {r["field"] for r in result["rejected"]} == {"temp_min_c", "temp_max_c"}
+        assert not any(result["fields"].values())
+        return
+    assert not result["rejected"]
+    signed = tmp_path/"signed.json"
+    args = ["accept-part", "--yes", "--draft", str(draft), "--out", str(signed), "--eol-status", "ACTIVE"]
+    with pytest.raises(SystemExit):
+        main(args)
+    assert main(args + ["--eol-source", "productCycle=normal"]) == 0
+    prices = import_catalog(quote)
+    base = _merge_specs(prices.model_copy(update={"parts": ()}), signed)
+    part, = overlay_prices(base, prices).parts
+    assert part.eol_status == "ACTIVE" and part.eol_source == "productCycle=normal"
+    assert result["source_sha256"] in part.datasheet_ref
+    assert (part.specs.temp_min_c, part.specs.temp_max_c) == (-55, 125)
+    assert part.pin_count == 2 and part.pin_map == {"1": "PASSIVE", "2": "PASSIVE"}
+    other = prices.parts[0].model_copy(update={"eol_status": "EOL"})
+    with pytest.raises(ValueError, match="eol_status"):
+        overlay_prices(base, prices.model_copy(update={"parts": (other,)}))
+
+
 SERIES = "PARAMETER SYMBOL UNIT SS32 SS33 SS34 SS35 SS36 SS38 SS310 SS315 SS320"
 VOLTAGES = "Maximum Repetitive Peak Reverse Voltage VRRM V 20 30 40 50 60 80 100 150 200"
 CURRENT = "Maximum Average Forward Rectified Current @ 60Hz sinewave, Resistance load,TL (Fig.1) IF(AV) A 3.0"

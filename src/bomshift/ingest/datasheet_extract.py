@@ -485,7 +485,7 @@ def _specs(fields):
     return Specs(**values)
 
 
-def _merge_answers(answers, allowed, pages, mpn):
+def _merge_answers(answers, allowed, pages, mpn, *, dielectric=None):
     allowed = _draft_fields(allowed)
     candidates = {key: {} for key in allowed}
     disputed = set()
@@ -494,6 +494,11 @@ def _merge_answers(answers, allowed, pages, mpn):
     def record(key, item, block):
         metadata = {}
         reason = validate(key, item, allowed, pages, mpn, block, metadata=metadata)
+        if not reason and dielectric and key in ("temp_min_c", "temp_max_c"):
+            # 其他介质行同样可能有合法页码和区间，不能把它的温度移给目标介质。
+            codes = set(_DIELECTRIC.findall(normalize(item["quote"])))
+            if codes and codes != {dielectric}:
+                reason = "AMBIGUOUS_QUOTE"
         if reason:
             rejected.append(dict(field=key, reason=reason))
             return
@@ -546,11 +551,19 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
                     footprint=footprint or (ref.footprint if ref else None),
                     manufacturer=ref.manufacturer if ref else None)
     selector = ""
-    if row and ref.mpn == identity["mpn"] and ref.category == category:
+    dielectric = None
+    if ref and ref.mpn == identity["mpn"] and ref.category == category:
         if category == "resistor" and ref.specs.value_base is not None:
             selector = f"（仅用于温度系数分档，目录阻值 {ref.specs.value_base:f}Ω）"
-        elif category == "mlcc_cap" and ref.specs.dielectric:
-            selector = f"（仅用于定位温度特性行，目录介质 {ref.specs.dielectric}）"
+        elif category == "mlcc_cap":
+            # 镜像未收录的料号也可用同型号报价定位系列表，温度仍须通过 PDF 原文锚点。
+            codes = {p.specs.dielectric for p in refs if p.mpn == ref.mpn
+                     and p.category == category and p.specs.dielectric}
+            if len(codes) == 1 and _DIELECTRIC.fullmatch(code := codes.pop()):
+                dielectric = code
+                selector = (f"（仅用于定位温度特性行，目录介质 {code}。查找 Operation Temperature Range"
+                            f" 或工作温度范围列，按 {code} 整行抄录，保留参考温度、百分比和区间。"
+                            "不得使用温度循环测试条件。）")
     model = identity["mpn"] or ""
     if category == "mlcc_cap" and re.fullmatch(r"CL\d{2}[A-Z0-9]{11}", model):
         stem = model[:-1]
@@ -558,7 +571,7 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
             selector += f"（Product Lineup 省略包装尾码，目标行型号为 {stem}，该行可取电压、公差）"
     answers = ask(lcsc, identity["mpn"], category, pages, timeout, selector=selector)
     model, fields, rejected, conflicts, notes = _merge_answers(
-        answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"])
+        answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"], dielectric=dielectric)
     if fields.get("temp_min_c") and fields.get("temp_max_c"):
         if Decimal(fields["temp_min_c"]["value"]) > Decimal(fields["temp_max_c"]["value"]):
             for key in ("temp_min_c", "temp_max_c"):
@@ -583,7 +596,7 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
     return draft
 
 
-def accept_draft(draft_path, out_path, *, approved=False, manufacturer=None):
+def accept_draft(draft_path, out_path, *, approved=False, manufacturer=None, eol_status=None, eol_source=None):
     if approved is not True:
         raise ValueError("未确认签核")
     draft = _json(Path(draft_path).read_bytes())
@@ -606,8 +619,12 @@ def accept_draft(draft_path, out_path, *, approved=False, manufacturer=None):
         raise ValueError("无可签核规格")
     if manufacturer is not None and draft.get("manufacturer") and manufacturer != draft["manufacturer"]:
         raise ValueError("--manufacturer 与草稿制造商不符，拒绝覆盖")
+    if (eol_status is None) != (eol_source is None):
+        raise ValueError("人工签核生命周期需同时提供 --eol-status 和 --eol-source")
     part = CatalogPart(lcsc=draft.get("lcsc"), mpn=draft.get("mpn"), category=draft.get("category"),
                        manufacturer=draft.get("manufacturer") or manufacturer, footprint=draft.get("footprint"),
+                       eol_status=eol_status, eol_source=eol_source,
+                       datasheet_ref=f"{draft['source_file']}#sha256={draft['source_sha256']}",
                        specs=_specs(fields), param_confidence="DATASHEET_AI_ACCEPTED")
     _write(Path(out_path), part.model_dump(mode="json"))
     return part

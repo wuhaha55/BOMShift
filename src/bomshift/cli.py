@@ -109,17 +109,21 @@ def _merge_specs(catalog, path):
         part = CatalogPart.model_validate(data)
         if part.lcsc in parts:
             raise ValueError(f"--specs 料号重复：{part.lcsc}")
-        # 只取签核身份和规格，商业字段由独立报价提供。
+        # 保留签核的工程证据和生命周期，价格、库存和采购量仍由独立报价提供。
         parts[part.lcsc] = CatalogPart.model_validate(part.model_dump(include={
-            "lcsc", "mpn", "manufacturer", "category", "footprint", "specs", "param_confidence"}))
+            "lcsc", "mpn", "manufacturer", "category", "footprint", "specs", "param_confidence",
+            "datasheet_ref", "eol_status", "eol_source", "pin_count", "pin_map", "pin1_mark",
+            "exposed_pad", "internal_shorts", "default_mux", "pads", "tape_rotation_deg", "tape_length_mm"}))
     signed = CatalogSnapshot(snapshot_id="SIGNED_SPECS", captured_at=catalog.captured_at,
                              source_type=catalog.source_type, currency="CNY", parts=tuple(parts.values()))
     merged = overlay_prices(catalog, signed, allow_unpriced=parts)
     rows = []
     for row in merged.parts:
         if row.lcsc in parts:
-            mark = confidence(parts[row.lcsc], default_fields(row))
-            row = row.model_copy(update={"param_confidence": mark, "manufacturer": parts[row.lcsc].manufacturer})
+            signed_part = parts[row.lcsc]
+            mark = confidence(signed_part, default_fields(row))
+            row = row.model_copy(update={"param_confidence": mark, "manufacturer": signed_part.manufacturer,
+                                         "datasheet_ref": signed_part.datasheet_ref or row.datasheet_ref})
         rows.append(row)
     return merged.model_copy(update={"parts": tuple(rows)})
 
@@ -291,6 +295,8 @@ def main(argv=None):
     accept.add_argument("--out", type=Path, required=True)
     accept.add_argument("--yes", action="store_true")
     accept.add_argument("--manufacturer", help="补全草稿缺失的制造商")
+    accept.add_argument("--eol-status", help="人工核对的生命周期，使用 CatalogPart 枚举值")
+    accept.add_argument("--eol-source", help="生命周期核对来源，建议注明链接、字段和日期")
     args = parser.parse_args(argv)
     source = getattr(args, "bom", None) or getattr(args, "input", None)
     try:
@@ -316,7 +322,8 @@ def main(argv=None):
                     approved = input().strip().lower() == "y"
                 except (EOFError, KeyboardInterrupt):
                     approved = False
-            part = accept_draft(source, args.out, approved=approved, manufacturer=args.manufacturer)
+            part = accept_draft(source, args.out, approved=approved, manufacturer=args.manufacturer,
+                                eol_status=args.eol_status, eol_source=args.eol_source)
             print(json.dumps(dict(part=str(args.out), lcsc=part.lcsc), ensure_ascii=False))
             return 0
         if args.command == "data-status":
@@ -547,6 +554,16 @@ def main(argv=None):
             project = project.with_catalog(
                 overlay_prices(project.gates.catalog, quote, eval_clock=project.cfg.eval_clock,
                                allow_unpriced=fallback_codes))
+            if args.command == "run":
+                # 旧导出表没有“价格口径”或“生命周期”列，仍应报告描述中明确的停产信号。
+                warnings = list((quote_meta or {}).get("eol_warnings", []))
+                known = {w["lcsc"] for w in warnings}
+                for part in project.gates.catalog.parts:
+                    if part.eol_status in ("EOL", "OBSOLETE") and part.lcsc not in known:
+                        warnings.append(dict(lcsc=part.lcsc, description=part.mpn, eol_status=part.eol_status))
+                if warnings:
+                    quote_meta = quote_meta or dict(price_basis="UNKNOWN", warnings={}, failed=[])
+                    quote_meta["eol_warnings"] = warnings
         elif args.captured_at:
             raise ValueError("--captured-at 需要 --quote")
         data = project.analyze(args.qty)
@@ -580,6 +597,7 @@ def main(argv=None):
                     {"INSUFFICIENT_EVIDENCE", "REJECTED"} & batch["verdict_counts"].keys()):
                 status = "FIRST_ASSIGN" if first else "FIRST_ASSIGN_REVIEW"
             summary = dict(scan_summary=result["summary"], recommended_plan=batch["recommended_plan"],
+                           verdict_counts=batch["verdict_counts"], missing_prices=batch.get("missing_prices", []),
                            reference_prices=reference_prices,
                            savings_cny=batch["savings_cny"], report=str(args.out / "report.html"),
                            optimized_bom=str(target), scan_csv=str(csv_path), catalog_json=str(catalog_path),

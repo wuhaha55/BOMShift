@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import unicodedata
 
+from bomshift.ingest.lifecycle import lifecycle_status
 from bomshift.ingest.xlsx import read_sheet
 from bomshift.normalize.categories import CAPS, PASSIVES, normalize_category
 from bomshift.normalize.units import parse_capacitance, parse_inductance, parse_resistance, parse_voltage
@@ -36,6 +37,9 @@ _COLUMNS = {
     "currency": "币种|货币",
     "source_type": "来源类型|数据来源",
     "description": "描述|商品描述|产品描述",
+    "productName": "商品名称",
+    "productCycle": "商品生命周期",
+    "operating_temperature": "工作温度|工作温度范围|Operating Temperature Range",
     "规格": "规格参数",
     "参数": "参数描述",
     "value": "标称值|阻值|容值|电感量|Resistance|Capacitance|Inductance",
@@ -48,6 +52,9 @@ _COLUMNS = {
     "eol_status": "生命周期|Lifecycle|Life Cycle Status",
     "pin_count": "引脚数|引脚数量|Pins",
     "pin_map": "引脚图|引脚映射|Pin Mapping",
+    "pin1_mark": "Pin1标记",
+    "exposed_pad": "散热焊盘",
+    "internal_shorts": "内部短接",
 }
 for field in ("pad_length_mm", "pad_width_mm", "pad_pitch_mm", "tape_length_mm", "tape_rotation_deg",
               "temp_min_c", "temp_max_c"):
@@ -166,14 +173,37 @@ def _extract(fields, key, description, pattern, parse):
     return values.pop() if len(values) == 1 else None
 
 
+def _temperature_range(fields):
+    # 仅接受有标签且单位明确的工作温度。储存、回流焊、温循条件不作额定值。
+    raw = [fields["operating_temperature"]] if "operating_temperature" in fields else []
+    for key in ("规格", "参数", "description"):
+        for item in re.split(r"[;；]", fields.get(key, "")):
+            match = re.fullmatch(r"\s*(?:工作温度(?:范围)?|Operating Temperature(?: Range)?)\s*[=:：]\s*(.*)",
+                                 item, re.I)
+            if match:
+                raw.append(match[1])
+    ranges = set()
+    for item in raw:
+        item = unicodedata.normalize("NFKC", item).replace("−", "-")
+        match = re.fullmatch(rf"\s*([+-]?{_NUMBER})\s*(?:°C)?\s*(?:~|至|to)\s*([+-]?{_NUMBER})\s*°C\s*",
+                             item, re.I)
+        if not match or Decimal(match[1]) >= Decimal(match[2]):
+            return {}
+        ranges.add((Decimal(match[1]), Decimal(match[2])))
+    if len(ranges) != 1:
+        return {}
+    low, high = ranges.pop()
+    return {"temp_min_c": low, "temp_max_c": high}
+
+
 def catalog_specs(fields, category):
-    text = " ".join(fields.get(k, "") for k in ("description", "规格", "参数"))
+    text = " ".join(fields.get(k, "") for k in ("description", "productName", "规格", "参数"))
     text = re.sub(r"\s*([~～–—−-])\s*", r"\1", text)
     if category in CAPS and "tempco" in fields and re.fullmatch(
             r"X7R|X5R|C0G|NP0|Y5V|Z5U", fields["tempco"], re.I):
         fields = fields.copy()
         fields.setdefault("dielectric", fields.pop("tempco").upper())
-    data = {}
+    data = _temperature_range(fields)
     if category in PASSIVES:
         pattern, parser, unit = _NOMINAL["capacitor" if category in CAPS else category]
         nominal = _extract(fields, "value", text, pattern, parser)
@@ -201,7 +231,8 @@ def _part(fields):
         raise ValueError("库类型不明确")
     if get("currency", "CNY").upper() not in {"CNY", "RMB", "人民币", "元"}:
         raise ValueError("仅支持人民币报价")
-    status = get("eol_status")
+    description = " ".join(get(k, "") for k in ("description", "productName"))
+    status = lifecycle_status(get("productCycle"), description, declared=get("eol_status"))
     required = {"voltage", "pin_map", "eol_status", "datasheet_ref"}
     category = normalize_category(get("category"))
     if category in CAPS or category == "unknown":
@@ -222,7 +253,9 @@ def _part(fields):
         category=category, footprint=get("footprint"),
         library_tier=_LIBRARIES.get(lib), price_tiers=_prices(get("price_tiers"), get("price")),
         specs=catalog_specs(fields, category),
-        datasheet_ref=get("datasheet_ref"), eol_status=status.upper().replace(" ", "_") if status else None,
+        datasheet_ref=get("datasheet_ref"), eol_status=status,
+        pin1_mark=get("pin1_mark"), exposed_pad=get("exposed_pad"),
+        internal_shorts=json.loads(get("internal_shorts")) if get("internal_shorts") else None,
         pin_map=_pins(get("pin_map")), param_confidence=confidence,
         **{name: _count(get(name)) for name in ("stock", "moq", "mpq", "reel_qty", "pin_count")})
 
@@ -325,7 +358,8 @@ def checklist(snapshot):
         else:
             fields.append("dielectric")
         missing.extend(f"specs.{k}" for k in fields if getattr(p.specs, k) is None)
-        lines.append(f"- [ ] {p.lcsc}  核实适用项 " + "、".join(f"`{k}`" for k in missing))
+        if missing:
+            lines.append(f"- [ ] {p.lcsc}  核实适用项 " + "、".join(f"`{k}`" for k in missing))
     return "\n".join(lines) + "\n"
 
 

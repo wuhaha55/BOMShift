@@ -191,6 +191,30 @@ def test_unknown_lifecycle(text):
     assert qf.parse_item(page({"productName": text}))["eol_status"] is None
 
 
+@pytest.mark.parametrize("cycle,name,expected", [
+    ("normal", "100nF", "ACTIVE"), ("normal", "停售", "EOL"), ("normal", "未停产", "ACTIVE"),
+    ("NRND", "100nF", "NRND"), ("last time buy", "", "LAST_TIME_BUY"),
+    ("obsolete", "", "OBSOLETE"), ("unmapped", "100nF", None), ("", "停产", "EOL"),
+])
+def test_lifecycle_from_shop_and_export(cycle, name, expected):
+    assert qf.parse_item(page(dict(productCycle=cycle, productName=name, stockNumber=500)))["eol_status"] == expected
+    raw = f"LCSC,MPN,Brand,Price,Stock,productCycle,productName\nC1,A,B,1,500,{cycle},{name}"
+    part, = parse_catalog(raw.encode(), captured_at="2026-12-26T00:00:00Z").parts
+    assert part.eol_status == expected
+
+
+def test_operating_temperature():
+    from bomshift.ingest.catalog_importer import catalog_specs
+    other = "储存温度=-55℃~+150℃; 工作电压=1.8V~5V"
+    def temps(text):
+        specs = catalog_specs({"规格": text}, "mlcc_cap")
+        return specs.temp_min_c, specs.temp_max_c
+    assert temps(other) == (None, None)
+    assert temps(other + "; 工作温度=-55℃～+125℃") == (-55, 125)
+    assert temps("工作温度=-55~125°C; 工作温度=-40~85°C") == (None, None)
+    assert temps("工作温度=-55~125") == (None, None)
+
+
 def test_legacy_book(tmp_path):
     path = tmp_path / "price_book.db"
     with sqlite3.connect(path) as db:

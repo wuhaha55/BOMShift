@@ -603,7 +603,9 @@ def mirror_part(code, row, *, typed=False):
                             attrs.get("Operating Temperature") or "")
         if temp and int(temp[1]) < int(temp[2]):
             specs.update(temp_min_c=int(temp[1]), temp_max_c=int(temp[2]))
-        if row.get("joints") == "2":
+        if typed and (joints := row.get("joints") or "").isdigit() and int(joints) > 0:
+            pins = dict(pin_count=int(joints))
+        elif row.get("joints") == "2":
             pins = dict(pin_count=2, pin_map={"1": "PASSIVE", "2": "PASSIVE"},
                         pin1_mark="NONPOLAR", exposed_pad="NONE", internal_shorts=[])
     if typed and category == "unknown":

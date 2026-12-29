@@ -204,9 +204,18 @@ class CatalogPart(Contract):
     mpq: PositiveCount | None = None
     reel_qty: PositiveCount | None = None
     eol_status: Literal["ACTIVE", "EOL", "OBSOLETE", "NRND", "LAST_TIME_BUY", "UNKNOWN"] | None = None
+    eol_source: Text | None = None
     price_tiers: tuple[PriceTier, ...] | None = None
     datasheet_ref: Text | None = None
     param_confidence: Text | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler):
+        # 未记录生命周期来源的旧快照保持原来的证据指纹。
+        data = handler(self)
+        if self.eol_source is None:
+            data.pop("eol_source", None)
+        return data
 
     @model_validator(mode="after")
     def check_tiers(self) -> Self:

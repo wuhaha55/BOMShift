@@ -390,7 +390,7 @@ def render(data):
             ) or "[]"))
         for item in qf.get("eol_warnings", []):
             name = f"（{item['description']}）" if item["description"] else ""
-            v.text(f"停产风险 · {item['lcsc']}{name}：EOL，请核实替代料并确认库存")
+            v.text(f"停产风险 · {item['lcsc']}{name}：{item['eol_status']}，请核实替代料并确认库存")
         for code, reason in (qf.get("warnings") or {}).items():
             v.text(f"警告 · {code}：{reason}（静态回退时单价留空，不计入成本核算）")
         for item in (qf.get("failed") or []):

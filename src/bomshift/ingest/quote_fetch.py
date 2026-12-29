@@ -22,6 +22,7 @@ from pathlib import Path
 
 from bomshift.ingest import price_book as book
 from bomshift.ingest.csv_parser import parse_csv
+from bomshift.ingest.lifecycle import detect_eol_status, lifecycle_status
 from bomshift.normalize.categories import normalize_category
 
 CN = timezone(timedelta(hours=8))
@@ -163,10 +164,6 @@ def _count(value):
     return None
 
 
-def detect_eol_status(text):
-    return "EOL" if re.search(r"(?<!不)停产|\bdiscontinued\b|\bobsolete\b", text or "", re.I) else None
-
-
 def parse_item(html):
     _check_access(re.sub(r"<script[^>]*>.*?</script>", "", html, flags=re.S | re.I))
     match = re.search(r'<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>', html)
@@ -199,8 +196,9 @@ def parse_item(html):
         "mpq": rec.get("productMinEncapsulationNumber"), "reel": rec.get("productMinEncapsulationNumber"),
         "smt_label": label, "tier": tier, "price": pp.get("price"), "name": rec.get("productName") or "",
         "params": "; ".join(params), "datasheet": pdf,
-        "eol_status": detect_eol_status(" ".join(str(rec.get(k) or "") for k in
-                                               ("productName", "productNameEn", "description"))),
+        "eol_status": lifecycle_status(rec.get("productCycle") or web.get("productCycle"),
+                                     " ".join(str(rec.get(k) or "") for k in
+                                              ("productName", "productNameEn", "description"))),
     }
 
 
@@ -669,8 +667,8 @@ def fetch_quotes(bom=None, *, out, include_candidates=False, codes=None, search=
         references = _references(candidates, access_book, now, offline=book_only or bool(blocked),
                                  refresh=refresh, client=client, pace=pace, sleep=sleep)
 
-    eol_warnings = [dict(lcsc=r["商品编号"], description=r["描述"] or "", eol_status="EOL")
-                    for r in rows if r["生命周期"] == "EOL"]
+    eol_warnings = [dict(lcsc=r["商品编号"], description=r["描述"] or "", eol_status=r["生命周期"])
+                    for r in rows if r["生命周期"] in ("EOL", "OBSOLETE")]
     if sources:
         Path(sources).parent.mkdir(parents=True, exist_ok=True)
         with Path(sources).open("w", encoding="utf-8-sig", newline="") as stream:

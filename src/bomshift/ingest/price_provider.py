@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from bomshift.ingest.catalog_importer import import_catalog
-from bomshift.ingest.passive_defaults import confidence, default_fields
+from bomshift.ingest.passive_defaults import apply_defaults, confidence, default_fields
 from bomshift.schemas import CatalogSnapshot, SourceType
 
 
@@ -75,18 +75,26 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
     for row in quote.parts:
         old = parts.get(row.lcsc)
         if old is None:
-            parts[row.lcsc] = row
+            parts[row.lcsc] = apply_defaults(row)
             continue
         if (old.mpn != row.mpn or not brands_match(old.manufacturer, row.manufacturer)
                 or row.category not in ("unknown", old.category)):
             raise ValueError(f"{row.lcsc} 型号、品牌或类别与工程快照不符")
         defaults = default_fields(old)
+        row_defaults = default_fields(row)
         evidence = {}
         for key in ("footprint", "pin_map", "pin_count", "eol_status", "pads", "default_mux",
                     "exposed_pad", "internal_shorts", "pin1_mark", "tape_rotation_deg", "tape_length_mm"):
             value = getattr(row, key)
-            if value is None:
+            if value is None or key in row_defaults:
                 continue
+            if key == "eol_status":
+                if value == "UNKNOWN" and old.eol_status:
+                    continue
+                if old.eol_status in (None, "UNKNOWN", value):
+                    evidence[key] = value
+                    evidence["eol_source"] = row.eol_source or old.eol_source
+                    continue
             if key not in defaults and getattr(old, key) is not None and value != getattr(old, key):
                 raise ValueError(f"{row.lcsc} {key} 与工程快照不符，请先核实")
             evidence[key] = value
@@ -98,14 +106,16 @@ def overlay_prices(base: CatalogSnapshot, quote: CatalogSnapshot, *, eval_clock=
         fields = ("library_tier", "reel_qty", "price_tiers")
         updates = {k: getattr(row, k) for k in fields if getattr(row, k) is not None}
         if defaults:
-            updates["param_confidence"] = confidence(old, defaults - evidence.keys())
+            # 先撤销推定项再按合并后的真实引脚重新计算，避免多脚/极性覆盖后遗留默认值。
+            updates.update(dict.fromkeys(defaults))
+            updates["param_confidence"] = confidence(old, set())
         updates.update(evidence, specs=specs, moq=row.moq, mpq=row.mpq, stock=row.stock)
         if not row.price_tiers:
             if row.lcsc.upper() in unpriced_ok:
                 updates["price_tiers"] = None
             else:
                 raise ValueError(f"{row.lcsc} 缺少价格")
-        parts[row.lcsc] = type(old).model_validate(old.model_dump() | updates)
+        parts[row.lcsc] = apply_defaults(type(old).model_validate(old.model_dump() | updates))
     # 部分更新不延长其余工程证据的有效期，也不将演示数据升级为实价。
     source = SourceType.DEMO_SYNTHETIC if base.source_type == SourceType.DEMO_SYNTHETIC else quote.source_type
     return CatalogSnapshot(snapshot_id=f"{base.snapshot_id}+{quote.snapshot_id}", source_type=source,
