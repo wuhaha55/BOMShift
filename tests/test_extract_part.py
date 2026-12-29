@@ -69,7 +69,7 @@ def test_v3_series_and_signoff(local, monkeypatch, tmp_path):
         "temp_max_c": field("150", "℃", STORAGE),
     }, cat="diode", code="C28646294", extra=["--mpn", "SS33"])
     assert draft["rejected"] == []
-    assert draft["prompt_version"] == "ds-extract-v3"
+    assert draft["prompt_version"] == "ds-extract-v4"
     for key in ("voltage_rating_v", "current_rating_a"):
         assert draft["fields"][key]["evidence"] == "MODEL_COLUMN"
         assert draft["fields"][key]["header"] == SERIES
@@ -93,7 +93,7 @@ def test_v3_columns(header, row, value, reason):
 
 
 @pytest.mark.parametrize("value", ["1.8", "2.4"])
-def test_v3_limits(local, monkeypatch, value):
+def test_v4_limits(local, monkeypatch, value):
     temp = "Operating Temperature Range Topr -40°C  ~  + 85°C"
     monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages",
                         lambda _: ["", "", "\n".join([LIMITS, VF, temp])])
@@ -101,8 +101,139 @@ def test_v3_limits(local, monkeypatch, value):
                       "temp_min_c": field("-40", "℃", temp, 3),
                       "temp_max_c": field("85", "℃", temp, 3)},
                      cat="led", code="C2286", extra=["--mpn", "KT-0603R"])
-    assert draft["rejected"] == []
-    assert draft["fields"]["forward_voltage_v"]["evidence"] == "RANGE_TABLE"
+    if value == "2.4":
+        assert draft["rejected"] == []
+        assert draft["fields"]["forward_voltage_v"]["evidence"] == "RANGE_TABLE"
+    else:
+        assert draft["fields"]["forward_voltage_v"] is None
+        assert draft["rejected"] == [dict(field="forward_voltage_v", reason="VALUE_NOT_IN_QUOTE")]
+
+
+@pytest.mark.parametrize("header,row", [
+    (LIMITS, "Forward Voltage VF 2.6 3.1 V IF = 5mA"),
+    ("Min Typ Max", "VF 2.6 3.1 3.5 V"),
+    ("Min / Typ", "VF 2.6V 3.1V"),
+    ("典型值 最小值 最大值", "VF 3.1 2.6 3.5 V"),
+    (None, "VF Min 2.6 V Typ 3.1 V Max 3.5 V"),
+    (None, "VF Min 2.6 Typ 3.1 Max 3.5 V"),
+    ("Min Typ Max", "VF -- 3.1 3.5 V"),
+])
+def test_v4_typ_column(header, row):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    pages = [(header or "") + " " + row]
+    for value in ("2.6", "3.1", "3.5"):
+        entry = dict(field(value, "V", row), header=header)
+        meta = {}
+        reason = validate("forward_voltage_v", entry, FIELDS["led"], pages, "KT-0603W", metadata=meta)
+        if value == "3.1":
+            assert reason is None and meta["evidence"] == "RANGE_TABLE"
+        else:
+            assert reason == "VALUE_NOT_IN_QUOTE"
+
+
+@pytest.mark.parametrize("header,row", [
+    ("Min Max", "VF 2.6 3.5 V"),
+    ("Min Typ Max", "VF 2.6 -- 3.5 V"),
+    ("Min Typ", "VF 2.6 3.1 3.5 V"),
+    ("Min Typ Max", "VF 2.6 V"),
+])
+def test_v4_ambiguous_limits(header, row):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    entry = dict(field("2.6", "V", row), header=header)
+    assert validate("forward_voltage_v", entry, FIELDS["led"], [header+" "+row]) == "AMBIGUOUS_QUOTE"
+
+
+@pytest.mark.parametrize("header,row,value,unit,key,reason", [
+    ("Type Power Rating", "0402 1/16W", "0.0625", "W", "power_rating_w", None),
+    ("0402", "Power Rating 1/16 W", "0.0625", "W", "power_rating_w", None),
+    ("Type Power Rating", "0603 1/16W", "0.0625", "W", "power_rating_w", "AMBIGUOUS_QUOTE"),
+    ("Max. Working Voltage Max. Overload Voltage", "0402 50V 100V", "50", "V", "voltage_rating_v", None),
+    ("Max. Working Voltage Max. Overload Voltage", "0402 50V 100V", "100", "V", "voltage_rating_v", "VALUE_NOT_IN_QUOTE"),
+    ("Type", "0402 50V 100V", "50", "V", "voltage_rating_v", "AMBIGUOUS_QUOTE"),
+    ("Type", "0402 50 100V", "100", "V", "voltage_rating_v", "AMBIGUOUS_QUOTE"),
+    ("Resistance Range", "0402 1/16W 1Ω-10MΩ", "1", "Ω", "value_base", "AMBIGUOUS_QUOTE"),
+    ("Dimensions", "0402 50", "50", "V", "voltage_rating_v", "AMBIGUOUS_QUOTE"),
+    ("Type", "0402 50V 100V 100V <50mΩ 1A 2A -55℃~155℃", "-55", "℃", "temp_min_c", None),
+    ("0402:", ">10Ω: ±100PPM/℃", "100", "ppm/℃", "tempco_ppm", None),
+])
+def test_v4_package_rating(header, row, value, unit, key, reason):
+    from bomshift.ingest.datasheet_extract import FIELDS, normalize, validate
+    pages = [normalize(header+" "+row+" 0805 1/16W 50V ±100PPM/℃")]
+    entry = dict(field(value, unit, row), header=header)
+    assert validate(key, entry, FIELDS["resistor"], pages, "0402WGF2001TCE") == reason
+
+
+@pytest.mark.parametrize("header,row", [
+    ("Ordering", "0402 1/16W"), ("Part Numbering", "0402WGF2001TCE 1/16W"),
+    ("0402", "7th code 1/16W"), ("0402", "D=±0.5% F=±1% 1/16W"),
+])
+def test_v4_ordering_wins_over_model(header, row):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    entry = dict(field("0.0625", "W", row), header=header)
+    assert validate("power_rating_w", entry, FIELDS["resistor"], [header+" "+row],
+                    "0402WGF2001TCE") == "AMBIGUOUS_QUOTE"
+
+
+@pytest.mark.parametrize("mpn,row,key,value,unit", [
+    ("CL05B104KO5NNNC", "CL05 X7R 16V", "voltage_rating_v", "16", "V"),
+    ("0402B102K500NT", "X7R 25°C ±15% -55℃～125℃", "temp_min_c", "-55", "℃"),
+    ("CMI201209U2R2KT", "CMI201209U 2.2μH", "value_base", "0.0000022", "H"),
+    ("MLF2012C101KT000", "MLF2012 100μH", "value_base", "0.0001", "H"),
+])
+def test_v4_series_rows(mpn, row, key, value, unit):
+    from bomshift.ingest.datasheet_extract import FIELDS, normalize, validate
+    cat = "inductor" if unit == "H" else "mlcc_cap"
+    assert validate(key, field(value, unit, row), FIELDS[cat], [normalize(row+" "+row)], mpn) is None
+
+
+def test_v4_clipped_ordering():
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    entry = field("0.0625", "W", "0402 1/16W")
+    assert validate("power_rating_w", entry, FIELDS["resistor"], ["Ordering: 0402 1/16W"],
+                    "0402WGF2001TCE") == "AMBIGUOUS_QUOTE"
+    entry["header"] = "0402:"
+    assert validate("power_rating_w", entry | {"quote": "1/16W"}, FIELDS["resistor"],
+                    ["0402: 1/32W 0603: 1/16W"], "0402WGF2001TCE") == "AMBIGUOUS_QUOTE"
+
+
+def test_v4_column_major_product_lineup():
+    from bomshift.ingest.datasheet_extract import FIELDS, _page_text, normalize, validate
+    header = "Part Number (mm) Capacitance Voltage Tolerance Max.(mm) (Vdc)"
+    models = [f"CL05B10{i}KO5NNN" for i in range(5)]
+    rows = [f"{i}   {model}   100ʇ  16  \x0110%   0.55" for i, model in enumerate(models)]
+    page = MagicMock()
+    page.extract_text.side_effect = ["Rated Voltage\n" + "\n".join(models), "\n".join([header, *rows])]
+    source = normalize(_page_text(page))
+    row = "4 CL05B104KO5NNN 100ʇ 16 10% 0.55"
+    for key, value, unit, reason in [
+        ("voltage_rating_v", "16", "V", None), ("tolerance_pct", "10", "%", None),
+        ("tolerance_pct", "16", "%", "VALUE_NOT_IN_QUOTE"),
+    ]:
+        entry = dict(field(value, unit, row), header=header)
+        assert validate(key, entry, FIELDS["mlcc_cap"], [source], "CL05B104KO5NNNC") == reason
+
+
+def test_v4_inductor_trailing_model():
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    row = "100 ±10%±20% 25 45 1 0.1 7 12 3.10 2.50 2 1.25 MLF2012C101 ɗ T000"
+    pages = ["(μH) min. typ. (MHz) (mA) " + row]
+    entry = dict(field("0.0001", "H", row), header="(μH)")
+    assert validate("value_base", entry, FIELDS["inductor"], pages, "MLF2012C101KT000") is None
+    entry["value"] = "0.000025"
+    assert validate("value_base", entry, FIELDS["inductor"], pages, "MLF2012C101KT000") == "VALUE_NOT_IN_QUOTE"
+
+
+def test_v4_inductor_units_and_column_alignment():
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    header = "Tolerance (%) Inductance (μH) Q (min) RDC (Ω)max Test (MHz) Test (mV) SRF (MHz) Rated current (mA)"
+    row = "CMI201209U2R2KT ±10 2.2 35 0.60 10 50 50 40"
+    for key, value, unit, reason in [
+        ("value_base", "0.0000022", "H", None), ("dcr_ohm", "0.60", "Ω", None),
+        ("current_rating_a", "0.04", "A", None), ("current_rating_a", "0.05", "A", "VALUE_NOT_IN_QUOTE"),
+    ]:
+        entry = dict(field(value, unit, row), header=header)
+        assert validate(key, entry, FIELDS["inductor"], [header+" "+row], "CMI201209U2R2KT") == reason
+        assert validate(key, entry, FIELDS["inductor"], [header+" "+row], "CMI201209U2R7KT") == "AMBIGUOUS_QUOTE"
 
 
 @pytest.mark.parametrize("row,quote", [

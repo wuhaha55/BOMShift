@@ -33,11 +33,12 @@ _PREFIX = {"": 0, "p": -12, "n": -9, "μ": -6, "u": -6, "m": -3, "k": 3, "K": 3,
 _DIELECTRIC = re.compile(r"\b(?:X5R|X7R|X6S|X8R|C0G|NP0|Y5V|Z5U)\b")
 _NUMBER = re.compile(r"(?<![\w.+-])([+-]?(?:\d+/\d+|(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?))"
                      r"(?![\d.])\s*(?:([pnuμmkKMG]?)(Ω|[Oo]hms?|F|H|V|W|A|%|ppm/°C|°C)(?!\w)|(?![a-zA-ZΩμ%°]))")
-_PUNCT = str.maketrans("‐‑‒–—−“”‘’", "------\"\"''")
+# Symbol-font Omega, plus/minus and degree signs in legacy PDF text layers.
+_PUNCT = str.maketrans("‐‑‒–—−“”‘’\uf057\uf0b1\uf0b0", "------\"\"''Ω±°")
 
 
 def _draft_fields(allowed):
-    # FIELDS 也是人工评测模板的固定字段集。v3 草稿另支持二极管和 LED 温度。
+    # FIELDS 也是人工评测模板的固定字段集。草稿另支持二极管和 LED 温度。
     if allowed == _DIODE:
         return dict(allowed, temp_min_c="℃", temp_max_c="℃")
     return allowed
@@ -47,13 +48,26 @@ def normalize(text):
     return " ".join(unicodedata.normalize("NFKC", text).translate(_PUNCT).split())
 
 
+def _page_text(page):
+    text = page.extract_text() or ""
+    # Some product tables serialize a whole column of part numbers before any values.
+    models = re.findall(r"(?m)^([A-Z]{2,}\d[A-Z0-9-]{6,})[ \t]*$", text)
+    if len(models) >= 5 and re.search(r"Rated\s+Voltage", text, re.I):
+        layout = page.extract_text(extraction_mode="layout")
+        rows = [re.sub(r"[\x00-\x20]+", " ", line.strip()) for line in layout.splitlines()]
+        aligned = {token for row in rows if "%" in row for token in row.split()}
+        if aligned.issuperset(models):
+            return "\n".join(rows)
+    return text
+
+
 def pdf_pages(raw):
     try:
         from pypdf import PdfReader
     except ImportError as exc:
         raise ValueError("请先安装 bomshift[extract]") from exc
     try:
-        pages = [p.extract_text() or "" for p in PdfReader(BytesIO(raw)).pages]
+        pages = [_page_text(p) for p in PdfReader(BytesIO(raw)).pages]
     except Exception as exc:
         raise ValueError("PDF 无法读取或提取文本") from exc
     if not any(page.strip() for page in pages):
@@ -124,16 +138,19 @@ def _chunks(pages, budget):
         yield block
 
 
-def ask(lcsc, mpn, category, pages, timeout=120):
+def ask(lcsc, mpn, category, pages, timeout=120, *, selector=""):
     if timeout <= 0:
         raise ValueError("--timeout 必须为正数")
     for name in ("OPENAI_BASE_URL", "OPENAI_API_KEY", "OPENAI_MODEL"):
         if not os.getenv(name, "").strip():
             raise ValueError(f"缺少环境变量 {name}")
     client = OpenAICompatModel(os.environ["OPENAI_MODEL"], os.environ["OPENAI_BASE_URL"])
-    prefix = USER.format(lcsc=lcsc, mpn=mpn or "", category=category, pages="")
+    prefix = USER.format(lcsc=lcsc, mpn=mpn or "", category=category, pages="", selector=selector)
     for block in _chunks(pages, 30000 - len(prefix) - len(SYSTEM)):
         text = "\n".join(f"=== PAGE {i} ===\n{page}" for i, page in block.items())
+        # Broken PDF fonts may emit raw controls that make copied JSON invalid.
+        # Keep the original block for verification so substitutions cannot be evidence.
+        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "�", text)
         try:
             answer = _ask_block(client, prefix + text, timeout)
         except ValueError as exc:
@@ -209,29 +226,113 @@ def _contains(quote, number, unit):
     return number in _numbers(quote, unit)
 
 
-_ORDERING = re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+codes?|ordering|part\s+numbering)\b"
-                       r"|e\.g\.\s*:?\s*[a-z]\s*=|订货|编码规则", re.I)
+_ORDERING = re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+codes?|ordering(?: information)?|part\s+numbering|how to order)\b"
+                       r"|e\.g\.\s*:?\s*[a-z]\s*=|订货|编码规则|型号表示法", re.I)
 _MAPPING = re.compile(r"\b[A-Z]\s*=\s*±?\s*\d+(?:\.\d+)?\s*%", re.I)
-_LIMITS = re.compile(r"\b(?:min|typ|max)\b|最小值|代表值|典型值|最大值", re.I)
+_LIMITS = re.compile(r"(?P<min>\bmin\b|最小值)|(?P<typ>\btyp(?:ical)?\b|代表值|典型值)"
+                     r"|(?P<max>\bmax\b|最大值)", re.I)
+_SIZES = r"(?:01005|0201|0402|0603|0805|1206|1210|1812|2512)"
+_PACKAGE = re.compile(rf"\b{_SIZES}\b")
+_FAMILY = re.compile(r"\b(?:CL\d{2}|CMI\d{6}[a-z]|MLF\d{4})[a-z0-9]*", re.I)
 # 连续的字母数字型号列，排除数值、单位和参数名。
 _MODEL = r"(?:[A-Za-z]+[-_]?\d|\d+[A-Za-z]+[-_]?\d)[A-Za-z0-9_.-]*"
 _COLUMNS = re.compile(rf"(?<![\w.-]){_MODEL}(?:\s+{_MODEL})+(?![\w.-])")
 
 
-def _check_row(key, number, unit, anchor, header, page, target, named, metadata):
+def _series_row(target, context):
+    """Match standalone package or series tokens, never a sibling part number."""
+    package = re.search(rf"(?:^|[-_])({_SIZES})(?!\d)", target)
+    sizes = set(_PACKAGE.findall(context))
+    if package and sizes:
+        return sizes == {package[1]}
+    models = {m.group().casefold() for m in _FAMILY.finditer(context)}
+    if models and _FAMILY.match(target):
+        return len(models) == 1 and target.startswith(next(iter(models)))
+    return None
+
+
+def _limit_order(text):
+    order = []
+    for match in _LIMITS.finditer(text):
+        # Bilingual headings repeat each label, e.g. "代表值 Typ."
+        if not order or order[-1] != match.lastgroup:
+            order.append(match.lastgroup)
+    return order
+
+
+def _typ_value(order, values, anchor, unit, key):
+    if "typ" not in order or len(order) != len(set(order)):
+        return None
+    # A placeholder occupies a column. Never shift Max into an empty Typ.
+    cells = re.split(r"(?<!\S)-+(?!\S)", anchor)
+    if len(cells) > 1:
+        values = []
+        for i, cell in enumerate(cells):
+            if i:
+                values.append(None)
+            values.extend(_numbers(cell, unit, table=True))
+    if len(order) != len(values):
+        # LED VF rows can omit the trailing Max entirely in the text layer.
+        if not (key == "forward_voltage_v" and order == ["min", "typ", "max"] and len(values) == 2):
+            return None
+    return values[order.index("typ")]
+
+
+def _inductor_value(key, header, anchor):
+    """Resolve bare cells only when header units account for the data columns."""
+    cells = anchor.split()
+    if len(cells) < 2:
+        return None
+    if (key == "value_base" and (first := re.match(r"^(?:L\b[^(]*)?\(([μunm]?H)\)", header))
+            and re.fullmatch(r"\d+(?:\.\d+)?", cells[0]) and _FAMILY.search(anchor)
+            and re.match(r"±\d+%", cells[1])):
+        # Some tables put the part number last and L first.
+        return next(_numbers(cells[0] + first[1], "H"), None)
+    columns = re.findall(r"\((%|[μunm]?H|[mμ]?Ω|[mμ]?A|[Mk]?Hz|m?V)\)|\b(Q)\b", header)
+    units_by_col = [u or q for u, q in columns]
+    if len(cells) - 1 != len(units_by_col):
+        return None
+    base = {"value_base": "H", "dcr_ohm": "Ω", "current_rating_a": "A"}.get(key)
+    if not base or (base == "A" and not re.search(r"rated current|额定\s*电流", header, re.I)):
+        return None
+    indices = [i for i, u in enumerate(units_by_col) if u.endswith(base)]
+    if len(indices) == 1:
+        i = indices[0]
+        return next(_numbers(cells[i+1] + units_by_col[i], base), None)
+    return None
+
+
+def _check_row(key, number, unit, anchor, header, page, target, named, metadata, series):
     # 防止仅截取 F=±1% 中的 ±1% 绕过编码规则。
-    if not named and unit == "%" and any(anchor in m.group() for m in _MAPPING.finditer(page)):
+    if unit == "%" and any(anchor in m.group() for m in _MAPPING.finditer(page)):
         return "AMBIGUOUS_QUOTE"
 
     columns = _COLUMNS.search(header) or _COLUMNS.search(anchor)
+    if columns and series and _DIELECTRIC.search(columns.group()):
+        columns = None  # "CL05 X7R" is one series and a dielectric, not two models.
     cols = columns.group().casefold().split() if columns else []
-    limits = _LIMITS.search(header) or _LIMITS.search(anchor)
+    limits = _limit_order(header) or _limit_order(anchor)
+    if "typ" in limits:
+        anchor = _LIMITS.sub(" ", anchor)
+    if series:
+        anchor = _PACKAGE.sub("", anchor)
+    if key == "tempco_ppm":
+        anchor = re.sub(r"PPM(?:/°C)?\b", "ppm/°C", anchor, flags=re.I)
     temperature = key in ("temp_min_c", "temp_max_c")
     interval = temperature and re.search(r"~|\bto\b|至", anchor, re.I)
     if interval:
         anchor = re.sub(r"~|\bto\b|至", " ", anchor, flags=re.I)
         anchor = re.sub(r"([+-])\s+(?=\d)", r"\1", anchor)
-    values = list(_numbers(anchor, unit, table=key != "value_base" or bool(columns or limits)))
+        # A reference temperature may precede the actual operating range.
+        if _DIELECTRIC.search(anchor):
+            anchor = re.sub(r"^.*% ", "", anchor)
+    # In a Voltage / Tolerance row ("16 10%"), 16 is not a second percentage.
+    shared = key != "value_base" or bool(columns or limits)
+    if series and key == "tolerance_pct" and "Voltage Tolerance" in header:
+        shared = False
+    if series and key == "value_base" and re.search(r"Ω\s*[-~≤<>]|Resistance Range", anchor, re.I):
+        return "AMBIGUOUS_QUOTE"
+    values = list(_numbers(anchor, unit, table=shared))
     evidence = None
     if cols and cols.count(target) != 1:
         return "AMBIGUOUS_QUOTE"
@@ -239,25 +340,60 @@ def _check_row(key, number, unit, anchor, header, page, target, named, metadata)
         if len(values) != 2 or values[0] > values[1]:
             return "AMBIGUOUS_QUOTE"
         return None if number == values[0 if key == "temp_min_c" else 1] else "VALUE_NOT_IN_QUOTE"
-    if cols:
+    if (series or named) and unit in ("H", "A", "Ω") and re.search(r"\([μunm]?H\)", header):
+        selected = _inductor_value(key, header, anchor)
+        if selected is None:
+            return "AMBIGUOUS_QUOTE"
+        values = [selected]
+        evidence = "MODEL_COLUMN"
+    elif cols and "typ" in limits:
+        return "AMBIGUOUS_QUOTE"
+    elif cols:
         if len(values) not in (1, len(cols)):
             return "AMBIGUOUS_QUOTE"
         if number != values[0 if len(values) == 1 else cols.index(target)]:
             return "VALUE_NOT_IN_QUOTE"
         evidence = "MODEL_COLUMN"
-    elif limits and 2 <= len(values) <= 3:
+    elif "typ" in limits or (len(limits) >= 2 and len(values) >= 2):
+        selected = _typ_value(limits, values, anchor, unit, key)
+        if selected is None:
+            return "AMBIGUOUS_QUOTE"
+        values = [selected]
         evidence = "RANGE_TABLE"
-    elif named and len(values) >= 2:
+    elif series and key == "voltage_rating_v" and re.search(r"Working Voltage", header, re.I):
+        if re.search(r"Voltage.*Working Voltage", header, re.I):
+            return "AMBIGUOUS_QUOTE"
+        values = values[:1]
+        evidence = "MODEL_COLUMN"
+    elif (series and key == "voltage_rating_v" and "Voltage Tolerance" in header
+          and "(Vdc)" in header and (v := re.search(r"\s(\d+(?:\.\d+)?)\s+±?\d+(?:\.\d+)?%", anchor))):
+        values = [Decimal(v[1])]
+        evidence = "MODEL_COLUMN"
+    elif named and not series and len(values) >= 2:
         evidence = "MODEL_COLUMN"
     elif len(values) >= 2:
         return "AMBIGUOUS_QUOTE"
+    elif series:
+        # A package next to bare numbers (e.g. dimensions) isn't unit evidence.
+        if (not any(m[3] for m in _NUMBER.finditer(anchor))
+                and not re.search(rf"(?<!\w){re.escape(normalize(unit))}(?!\w)", header)):
+            return "AMBIGUOUS_QUOTE"
+        evidence = "MODEL_COLUMN"
     elif target and not named and sum(v == number for v in _numbers(page, unit)) >= 2:
-        return "AMBIGUOUS_QUOTE"
+        # A labelled VR rating can also occur as a test condition (VR = ...).
+        rating = (key == "voltage_rating_v" and re.search(r"(?:Backward|Reverse) Voltage VR \d", anchor, re.I))
+        if not rating or page.count(anchor) != 1:
+            return "AMBIGUOUS_QUOTE"
     if number not in values:
         return "VALUE_NOT_IN_QUOTE"
     if evidence and metadata is not None:
         metadata["evidence"] = evidence
     return None
+
+
+def _header_text(text):
+    # Column labels may be split across PDF lines. Preserve spaces between numbers.
+    return re.sub(r"(?<=[一-鿿]) (?=[一-鿿])| (?=\()", "", text)
 
 
 def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
@@ -278,18 +414,32 @@ def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
         if block is not None:
             sources.append(block.get(page, ""))
         for source in sources:
-            if not 0 <= source.find(heading) < source.find(anchor):
+            before = _header_text(source[:source.find(anchor)])
+            _, matched, gap = before.rpartition(_header_text(heading))
+            if not matched:
                 return "ANCHOR_NOT_FOUND"
+            if _PACKAGE.search(heading) and _PACKAGE.search(gap):
+                return "AMBIGUOUS_QUOTE"
         if metadata is not None:
             metadata["header"] = header
     target = normalize(mpn).casefold() if mpn else ""
     named = bool(target and re.search(rf"(?<![\w.-]){re.escape(target)}(?![\w.-])", anchor.casefold()))
     context = heading + " " + anchor
-    if _MAPPING.search(context) or (not named and _ORDERING.search(context)):
+    if _MAPPING.search(context) or _ORDERING.search(context):
         return "AMBIGUOUS_QUOTE"
+    series = _series_row(target, context)
+    if series is False:
+        return "AMBIGUOUS_QUOTE"
+    if series and not heading:
+        # A clipped row must not hide a directly preceding ordering label.
+        before = pages[page-1].partition(anchor)[0].rstrip(" :.-")
+        if any(m.end() == len(before) for m in _ORDERING.finditer(before)):
+            return "AMBIGUOUS_QUOTE"
     unit, value = allowed[key], item.get("value")
-    if (not isinstance(value, str) or not isinstance(item.get("unit", ""), str)
-            or normalize(item.get("unit", "")) != normalize(unit)):
+    supplied_unit = item.get("unit", "")
+    if key == "dielectric" and supplied_unit is None:
+        supplied_unit = ""
+    if not isinstance(value, str) or not isinstance(supplied_unit, str) or normalize(supplied_unit) != normalize(unit):
         return "UNIT_INVALID"
     if key == "dielectric":
         if not _DIELECTRIC.fullmatch(value):
@@ -312,7 +462,7 @@ def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
                 return "UNIT_INVALID"
         except ValueError:
             return "UNIT_INVALID"
-    return _check_row(key, number, unit, anchor, heading, pages[page-1], target, named, metadata)
+    return _check_row(key, number, unit, anchor, heading, pages[page-1], target, named, metadata, series)
 
 
 def draft_digest(draft):
@@ -395,7 +545,18 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
     identity = dict(lcsc=lcsc, category=category, mpn=mpn or (ref.mpn if ref else None),
                     footprint=footprint or (ref.footprint if ref else None),
                     manufacturer=ref.manufacturer if ref else None)
-    answers = ask(lcsc, identity["mpn"], category, pages, timeout)
+    selector = ""
+    if row and ref.mpn == identity["mpn"] and ref.category == category:
+        if category == "resistor" and ref.specs.value_base is not None:
+            selector = f"（仅用于温度系数分档，目录阻值 {ref.specs.value_base:f}Ω）"
+        elif category == "mlcc_cap" and ref.specs.dielectric:
+            selector = f"（仅用于定位温度特性行，目录介质 {ref.specs.dielectric}）"
+    model = identity["mpn"] or ""
+    if category == "mlcc_cap" and re.fullmatch(r"CL\d{2}[A-Z0-9]{11}", model):
+        stem = model[:-1]
+        if any(re.search(rf"(?m)^\d+\s+{stem}\s+", page) for page in pages):
+            selector += f"（Product Lineup 省略包装尾码，目标行型号为 {stem}，该行可取电压、公差）"
+    answers = ask(lcsc, identity["mpn"], category, pages, timeout, selector=selector)
     model, fields, rejected, conflicts, notes = _merge_answers(
         answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"])
     if fields.get("temp_min_c") and fields.get("temp_max_c"):

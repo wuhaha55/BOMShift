@@ -1,8 +1,8 @@
 {
   "scope": "W6_OFFLINE",
   "ok": true,
-  "tests": 781,
-  "passed": 781,
+  "tests": 815,
+  "passed": 815,
   "coverage": {
     "tc01": true,
     "tc02": true,

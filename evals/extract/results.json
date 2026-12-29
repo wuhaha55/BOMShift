@@ -3,49 +3,49 @@
   "scope": "按器件计，10 个器件 / 9 份独立 PDF，按器件（lcsc）× 字段汇总",
   "metrics": {
     "anchor_pass_rate": 1.0,
-    "field_accuracy": 0.32608695652173914,
-    "false_fills": 1,
-    "recall": 0.24390243902439024
+    "field_accuracy": 0.7608695652173914,
+    "false_fills": 0,
+    "recall": 0.7317073170731707
   },
   "rows": [
     {
       "lcsc": "C4109",
       "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": 0.0,
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.7142857142857143,
         "false_fills": 0,
-        "recall": 0.0
+        "recall": 0.7142857142857143
       }
     },
     {
       "lcsc": "C11702",
       "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": 0.0,
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.7142857142857143,
         "false_fills": 0,
-        "recall": 0.0
+        "recall": 0.7142857142857143
       }
     },
     {
       "lcsc": "C1523",
       "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": 0.0,
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.5,
         "false_fills": 0,
-        "recall": 0.0
+        "recall": 0.5
       }
     },
     {
       "lcsc": "C1525",
       "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": 0.0,
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.3333333333333333,
         "false_fills": 0,
-        "recall": 0.0
+        "recall": 0.3333333333333333
       }
     },
     {
@@ -53,9 +53,9 @@
       "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": 1.0,
-        "field_accuracy": 0.5,
+        "field_accuracy": 1.0,
         "false_fills": 0,
-        "recall": 0.3333333333333333
+        "recall": 1.0
       }
     },
     {
@@ -93,9 +93,9 @@
       "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": 1.0,
-        "field_accuracy": 0.75,
+        "field_accuracy": 1.0,
         "false_fills": 0,
-        "recall": 0.75
+        "recall": 1.0
       }
     },
     {
@@ -103,9 +103,9 @@
       "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": 1.0,
-        "field_accuracy": 0.5,
-        "false_fills": 1,
-        "recall": 0.5
+        "field_accuracy": 1.0,
+        "false_fills": 0,
+        "recall": 1.0
       }
     }
   ]

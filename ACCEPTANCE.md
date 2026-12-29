@@ -1,4 +1,4 @@
-# BOMShift v4.5.1 · 验收指标与边界说明
+# BOMShift v4.6.0 · 验收指标与边界说明
 
 [离线工作台](demo/workbench.html) · [案例放映页](demo/index.html) · [验收摘要](demo/evidence/acceptance.json) · [测试记录](demo/evidence/self-check.json) · [变更记录](CHANGELOG.md)
 
