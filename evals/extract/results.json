@@ -2,60 +2,60 @@
   "status": "PENDING_REAL_RUN",
   "scope": "按器件计，10 个器件 / 9 份独立 PDF，按器件（lcsc）× 字段汇总",
   "metrics": {
-    "anchor_pass_rate": null,
-    "field_accuracy": null,
-    "false_fills": null,
-    "recall": null
+    "anchor_pass_rate": 1.0,
+    "field_accuracy": 0.32608695652173914,
+    "false_fills": 1,
+    "recall": 0.24390243902439024
   },
   "rows": [
     {
       "lcsc": "C4109",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "field_accuracy": 0.0,
+        "false_fills": 0,
+        "recall": 0.0
       }
     },
     {
       "lcsc": "C11702",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "field_accuracy": 0.0,
+        "false_fills": 0,
+        "recall": 0.0
       }
     },
     {
       "lcsc": "C1523",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "field_accuracy": 0.0,
+        "false_fills": 0,
+        "recall": 0.0
       }
     },
     {
       "lcsc": "C1525",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
         "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "field_accuracy": 0.0,
+        "false_fills": 0,
+        "recall": 0.0
       }
     },
     {
       "lcsc": "C1043",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.5,
+        "false_fills": 0,
+        "recall": 0.3333333333333333
       }
     },
     {
@@ -70,42 +70,42 @@
     },
     {
       "lcsc": "C28646294",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 1.0,
+        "false_fills": 0,
+        "recall": 1.0
       }
     },
     {
       "lcsc": "C28646298",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 1.0,
+        "false_fills": 0,
+        "recall": 1.0
       }
     },
     {
       "lcsc": "C2286",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.75,
+        "false_fills": 0,
+        "recall": 0.75
       }
     },
     {
       "lcsc": "C2290",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.5,
+        "false_fills": 1,
+        "recall": 0.5
       }
     }
   ]

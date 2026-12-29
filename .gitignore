@@ -10,3 +10,5 @@ dist/
 out/
 .bomshift_work/
 private/
+
+.env.deepseek

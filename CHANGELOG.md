@@ -2,6 +2,12 @@
 
 按仓库开发阶段整理，版本标题不表示已发布 Git 标签。
 
+## v4.5.1
+
+- 新增可选 `fetch-quotes`（默认自动阶梯价、`run --fetch-quotes` 一步取价与二阶段候选补抓、停产 `EOL` 风险提示、HK32 常见封装归一、`403`/`429`/验证码快速失败，静态回退留空单价且 `moq` 取 `limitNumberEncapPrice`）。
+- 新增 SQLite 本地行情知识库 `bomshift price-book`（`BOMSHIFT_DATA_DIR`、`show`/`stats`/`import`/`export`/`refresh`、`--book-only`）与缺 CNY 价时的 `alt_quotes` 纯 USD 参考提示（24h 缓存、共用 `>=1.5s` 限速、不进 TCO）。
+- 修复 `ds-extract-v3` 数据手册抽参 6 缺陷：`run --specs` 与 `--quote` 并存算价、`AMBIGUOUS_QUOTE` 防假过 + 多型号 `header` 列序对齐/`Min/Typ/Max` 范围表、分数功率 `1/16W`、84 页分块与 `120s` 超时、`NONPOLAR mlcc_cap` G12 豁免、`accept-part --manufacturer`、8 码介质白名单，并完成 9/10 器件真实 DeepSeek 评测。
+
 ## v4.5.0
 
 - 新增 **AI 数据手册抽参器（MVP）**：`bomshift extract-part` 与 `bomshift accept-part`（可选依赖 `[extract]`：`pypdf>=5,<8`），支持 `resistor` / `mlcc_cap` / `inductor` / `diode` / `led` 文本层 PDF 参数草稿抽取，无文本层返回 `NO_TEXT_LAYER`（不做 OCR）。
