@@ -1,11 +1,11 @@
 {
-  "status": "PENDING_REAL_RUN",
+  "status": "SCORED",
   "scope": "按器件计，10 个器件 / 9 份独立 PDF，按器件（lcsc）× 字段汇总",
   "metrics": {
     "anchor_pass_rate": 1.0,
-    "field_accuracy": 0.7608695652173914,
+    "field_accuracy": 0.74,
     "false_fills": 0,
-    "recall": 0.7317073170731707
+    "recall": 0.7045454545454546
   },
   "rows": [
     {
@@ -60,12 +60,12 @@
     },
     {
       "lcsc": "C68035",
-      "status": "PENDING_REAL_RUN",
+      "status": "SCORED",
       "metrics": {
-        "anchor_pass_rate": null,
-        "field_accuracy": null,
-        "false_fills": null,
-        "recall": null
+        "anchor_pass_rate": 1.0,
+        "field_accuracy": 0.5,
+        "false_fills": 0,
+        "recall": 0.3333333333333333
       }
     },
     {
