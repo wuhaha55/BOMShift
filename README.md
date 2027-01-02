@@ -32,14 +32,14 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 - **默认离线、可选在线取价、AI 只读不越权** —— 离线用镜像与用户导出；`fetch-quotes` 可选抓取立创商城公开商品页展示价（限速、缓存、带来源与采集时间，失败回退手动导出），不绕过登录/验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.6.0](https://img.shields.io/badge/version-4.6.0-0969da?style=flat-square)
+![version 4.8.0](https://img.shields.io/badge/version-4.8.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
 ![tests 843 passed](https://img.shields.io/badge/tests-843%20passed-2ea043?style=flat-square)
 ![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本 v4.6.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/) · [抽参评测表](docs/datasheet_eval.md) · [HK32 真实板报告](docs/hk32_real_board_eval.md)
+**当前版本 v4.8.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/) · [抽参评测表](docs/datasheet_eval.md) · [HK32 真实板报告](docs/hk32_real_board_eval.md)
 
 下载后双击体验 [demo/workbench.html](demo/workbench.html) · [demo/index.html](demo/index.html)
 

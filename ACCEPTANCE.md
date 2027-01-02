@@ -1,8 +1,10 @@
-# BOMShift v4.6.0 · 验收指标与边界说明
+# BOMShift v4.8.0 · 验收指标与边界说明
 
 [离线工作台](demo/workbench.html) · [案例放映页](demo/index.html) · [验收摘要](demo/evidence/acceptance.json) · [测试记录](demo/evidence/self-check.json) · [变更记录](CHANGELOG.md)
 
 下载仓库后保留目录结构，双击 HTML 查看内置样本。上传自己的 BOM、导入报价和运行供应链评分需要启动本地工作台。金额采用演示快照，不能当作下单报价。
+
+全量离线测试 **`843 passed`**，M1–M6 定点故障注入 **6/6 检出**，3 份模型记录回放通过。
 
 ## 如何复核结果
 
