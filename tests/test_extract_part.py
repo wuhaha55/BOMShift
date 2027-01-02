@@ -109,7 +109,7 @@ def test_v3_series_and_signoff(local, monkeypatch, tmp_path):
         "temp_max_c": field("150", "℃", STORAGE),
     }, cat="diode", code="C28646294", extra=["--mpn", "SS33"])
     assert draft["rejected"] == []
-    assert draft["prompt_version"] == "ds-extract-v4"
+    assert draft["prompt_version"] == "ds-extract-v5"
     for key in ("voltage_rating_v", "current_rating_a"):
         assert draft["fields"][key]["evidence"] == "MODEL_COLUMN"
         assert draft["fields"][key]["header"] == SERIES
@@ -532,3 +532,195 @@ def test_accept_manufacturer(local, code):
     name = draft["manufacturer"] or "Acme"
     assert main(args + [name]) == 0
     assert json.loads(out.read_bytes())["manufacturer"] == name
+
+
+MLCC_CODES = (
+    "How To Order Size Code 0402 Dielectric Code B X7R X X5R "
+    "Nominal Capacitance (pF) 102 10×102 Note: the first two digits are significant; "
+    "third digit denotes number of zeros; Capacitance Tolerance D ±0.5pF K ±10% J ±5% "
+    "Rated Voltage (unit):V 500 50×100 Note: the first two digits are significant; "
+    "third digit denotes number of zeros; Terminal Material Styles N Package Styles T D"
+)
+
+
+@pytest.mark.parametrize("mpn,values", [
+    ("0402B102K500NT", ("X7R", "0.000000001", "10", "50")),
+    ("0402X104J201NT", ("X5R", "0.0000001", "5", "200")),
+])
+def test_mpn_code_mlcc(local, monkeypatch, mpn, values):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    pages = ["", MLCC_CODES]
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: pages)
+    draft = local[0]({}, cat="mlcc_cap", code="C990001001", extra=["--mpn", mpn])
+    assert not draft["conflicts"] and not draft["rejected"]
+    keys = ("dielectric", "value_base", "tolerance_pct", "voltage_rating_v")
+    for key, value, code in zip(keys, values, (mpn[4], mpn[5:8], mpn[8], mpn[9:12])):
+        item = draft["fields"][key]
+        assert item["verified"] and item["evidence"] == "MPN_CODE"
+        assert (item["value"], item["code"], item["page"]) == (value, code, 2)
+        assert item["quote"] in MLCC_CODES
+        assert validate(key, item, FIELDS["mlcc_cap"], pages, mpn) is None
+
+
+def test_mpn_code_parameter_table_wins(local, monkeypatch):
+    mpn = "0402B102K500NT"
+    row = f"{mpn} ±5%"
+    pages = [MLCC_CODES, "", "", "", "", "", "Tolerance " + row]
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: pages)
+    code = dict(field("10", "%", "K ±10%"), evidence="MPN_CODE", code="K")
+    draft = local[0]({"tolerance_pct": code}, {"tolerance_pct": field("5", "%", row, 7)},
+                     cat="mlcc_cap", code="C990001001", extra=["--mpn", mpn])
+    assert not draft["conflicts"] and not draft["rejected"]
+    assert draft["fields"]["tolerance_pct"] == dict(field("5", "%", row, 7), verified=True, evidence="MODEL_COLUMN")
+
+
+@pytest.mark.parametrize("mpn,change", [
+    (None, {}),
+    ("0402B102J500NT", {}),
+    ("0402B102K500NT", {"value": "5"}),
+    ("0402B102K500NT", {"code": "J"}),
+    ("0402B102K500NT", {"quote": "J ±5%"}),
+    ("0402B102K500NT", {"quote": "K ±9%"}),
+    ("0402B102D500NT", {"code": "D", "quote": "D ±0.5pF", "value": "0.5"}),
+])
+def test_mpn_code_rejects_misuse(mpn, change):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    item = dict(field("10", "%", "K ±10%"), evidence="MPN_CODE", code="K")
+    assert validate("tolerance_pct", item | change, FIELDS["mlcc_cap"], [MLCC_CODES], mpn)
+
+
+def test_mpn_code_resistor(local, monkeypatch):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    page = ("Part No. includes 14 codes 1st~4th codes: Part name. 0402 5th~6th codes: Power rating. WG "
+            "7th code: Tolerance. E.g.: D=±0.5% F=±1% G=±2% J=±5% 8th~11th codes: Resistance Value. "
+            "If value belongs to standard value of ≤2% series, 8th~10th codes are significant figures "
+            "of the resistance, and 11th code is the power of ten.")
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: [page])
+    mpn = "0402WGF2001TCE"
+    draft = local[0]({}, code="C990001001", extra=["--mpn", mpn])
+    assert draft["fields"]["value_base"]["value"] == "2000"
+    tolerance = draft["fields"]["tolerance_pct"]
+    assert (tolerance["code"], tolerance["value"], tolerance["quote"]) == ("F", "1", "F=±1%")
+    assert validate("tolerance_pct", tolerance, FIELDS["resistor"], [page], mpn) is None
+    wrong = dict(field("0.5", "%", "D=±0.5%"), evidence="MPN_CODE", code="D")
+    for target in (mpn, "0402WGF2001TDE"):  # D in packaging is not the tolerance code.
+        assert validate("tolerance_pct", wrong, FIELDS["resistor"], [page], target)
+    assert validate("tolerance_pct", wrong, FIELDS["resistor"], ["Part Numbering D=±0.5%"], mpn)
+
+
+def test_mpn_code_numbered_columns():
+    from bomshift.ingest.datasheet_codes import code_candidates
+    page = ("Part Numbering System CL 10 A 106 M P 8 N N N C 1 2 3 4 5 6 7 8 9 10 11 "
+            "1. SERIES CODE CL = Ceramic Capacitors 2. SIZE CODE 05 = 0402 "
+            "3. DIELECTRIC CODE B = X7R 6. RATED VOLTAGE CODE O = 16V B = 50V "
+            "4. CAPACITANCE CODE Capacitance expressed in . 2 significant digits plus number of zeros. "
+            "5. TOLERANCE CODE K = 10%")
+    result = dict(code_candidates("CL05B104KO5NNNC", "mlcc_cap", [page]))
+    assert result["voltage_rating_v"]["quote"] == "O = 16V"
+    assert result["dielectric"]["value"] == "X7R"
+    assert "value_base" not in result  # Missing capacitance unit.
+
+
+@pytest.mark.parametrize("label,row,quote,key,value,unit", [
+    ("Part Numbering", "104 = 100nF", "100nF", "value_base", "1e-7", "F"),
+    ("Part Numbering", "250 = 25V", "250 = 25V", "voltage_rating_v", "25", "V"),
+    ("Tolerance Code", "D 0.5%", "D 0.5%", "tolerance_pct", "0.5", "%"),
+    ("Dielectric Code", "B X7R", "B X7R", "dielectric", "X7R", ""),
+    ("0402", "0402B104K500NT 100nF", "0402B104K500NT 100nF", "value_base", "1e-7", "F"),
+    (None, "D ±0.5% F ±1%", "D ±0.5%", "tolerance_pct", "0.5", "%"),
+    (None, "D ±0.5% F ±1%", "±0.5%", "tolerance_pct", "0.5", "%"),
+    (None, "104 = 100nF", "100nF", "value_base", "1e-7", "F"),
+])
+def test_unmarked_codes_and_sibling_cannot_override_table(label, row, quote, key, value, unit):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    entry = dict(field(value, unit, quote), header=label)
+    page = label+" "+row if label else row
+    assert validate(key, entry, FIELDS["mlcc_cap"], [page], "0402X102K500NT") == "AMBIGUOUS_QUOTE"
+
+
+def ocr_page(monkeypatch, damaged, boxes):
+    """Exercise rendering, OCR box alignment and page numbering without an OCR installation."""
+    import sys
+    from bomshift.ingest import datasheet_tables as tables
+
+    pdfium = MagicMock()
+    monkeypatch.setitem(sys.modules, "pypdfium2", pdfium)
+    page = pdfium.PdfDocument.return_value.__getitem__.return_value
+    page.get_width.return_value, page.get_height.return_value = 600, 840
+    layer = page.get_textpage.return_value
+    layer.search.return_value.get_next.return_value = (100, 5)
+    layer.get_charbox.return_value = (200, 600, 210, 610)
+    result = [([[x, y], [x+w, y], [x+w, y+10], [x, y+10]], text, confidence)
+              for x, y, w, text, confidence in boxes]
+    engine = MagicMock(return_value=(result, None))
+    monkeypatch.setattr(tables, "_engine", lambda: engine)
+    pages = tables.recover_tables(b"offline", ["intact", damaged])
+    page.render.assert_called_once()
+    bitmap = page.render.return_value
+    engine.assert_called_once_with(bitmap.to_numpy.return_value, use_cls=False)
+    bitmap.close.assert_called_once()
+    assert pages[0] == "intact"
+    return pages
+
+
+def test_ocr_temperature_alignment(local, monkeypatch):
+    boxes = [
+        (20, 0, 50, "EIA Code", .99), (100, 0, 160, "Operation Temperature Range(℃)", .99),
+        (30, 20, 25, "X5R", .99), (140, 20, 60, "-55~+85", .98),
+        (30, 40, 25, "X7R", .99), (140, 41, 60, "-55~+125", .95),
+        (300, 40, 70, "-33~+22", .99),  # Adjacent capacitance-change column.
+        (30, 60, 25, "X6S", .99), (140, 60, 60, "-55~+105", .30),
+    ]
+    pages = ocr_page(monkeypatch, "Operation Temperature Range \x0355 \x04\x01\x02125", boxes)
+    assert "X7R -55~+125" in pages[1] and "-33" not in pages[1] and "X6S" not in pages[1]
+    pages[0] = MLCC_CODES
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: pages)
+    draft = local[0]({}, cat="mlcc_cap", code="C990001001", extra=["--mpn", "0402B102K500NT"])
+    for key, value in (("dielectric", "X7R"), ("temp_min_c", "-55"), ("temp_max_c", "125")):
+        item = draft["fields"][key]
+        assert (item["value"], item["page"], item["quote"]) == (value, 2, "X7R -55~+125")
+        assert item["verified"] and item["evidence"] == "OCR_TABLE"
+        assert item["header"] in pages[1]
+
+
+@pytest.mark.parametrize("limits,ohms", [(("max.", "typ."), "2.50"), (("typ.", "max."), "3.10")])
+def test_ocr_inductor_header(local, monkeypatch, limits, ohms):
+    from bomshift.ingest.datasheet_extract import FIELDS, validate
+    # Shorter table than the real PDF. A second mA column is the test current.
+    boxes = [
+        (120, 0, 60, "直流电阻", .99), (200, 0, 50, "额定电流", .99), (270, 0, 35, "型号", .99),
+        (80, 10, 20, "电流", .99), (0, 20, 30, "(μH)", .99), (40, 20, 20, "容差", .99),
+        (80, 20, 30, "(mA)", .99), (120, 20, 30, "(Ω)", .92), (160, 20, 30, "(Ω)", .92),
+        (200, 20, 30, "(mA)", .99), (120, 32, 25, limits[0], .99), (160, 32, 25, limits[1], .99),
+        (200, 32, 25, "max.", .99),
+    ]
+    row = "100 ±10%±20% 0.1 3.10 2.50 2 MLF2012C101 ɗ T000"
+    pages = ocr_page(monkeypatch, "(μH) (MHz) (/g525) (mA)\n"+row, boxes)
+    monkeypatch.setattr("bomshift.ingest.datasheet_extract.pdf_pages", lambda _: pages)
+    mpn = "MLF2012C101KT000"
+    draft = local[0]({}, cat="inductor", code="C990001001", extra=["--mpn", mpn])
+    fields = draft["fields"]
+    assert not fields["saturation_current_a"] and not draft["conflicts"]
+    assert fields["dcr_ohm"]["value"] == ohms
+    current = fields["current_rating_a"]
+    assert current["value"] == "0.002" and current["quote"] == row and current["page"] == 2
+    assert current["verified"] and current["evidence"] == "OCR_TABLE"
+    assert current["header"] in pages[1]
+    for change in ({"value": "0.0001"}, {"header": "伪造表头"}):
+        assert validate("current_rating_a", current | change, FIELDS["inductor"], pages, mpn)
+    for other in ("MLF2012C101KT001", "MLF2012C102KT000"):
+        assert validate("current_rating_a", current, FIELDS["inductor"], pages, other)
+
+
+def test_pdfium_unit_requires_same_row_and_magnitude():
+    from bomshift.ingest.datasheet_tables import _repair_units
+    layer = MagicMock()
+    layer.search.return_value.get_next.return_value = (5, 14)
+    layer.get_charbox.return_value = (30, 300, 34, 307)
+    row = "32 CL05B104KO5NNN 100ʇ 16 10% 0.55"
+    layer.get_text_bounded.return_value = "32\nCL05B104KO5NNN\n100㎋\n16\n10%\n0.55"
+    assert _repair_units(row, layer) == row.replace("ʇ", "nF")
+    layer.get_text_bounded.assert_called_once_with(bottom=300, top=307)
+    for wrong in ("CL05B104KO5VPN 100㎋", "CL05B104KO5NNN 10㎋"):
+        layer.get_text_bounded.return_value = wrong
+        assert _repair_units(row, layer) == row

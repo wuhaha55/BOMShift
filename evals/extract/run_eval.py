@@ -97,6 +97,11 @@ def markdown(parts, report):
     ids = {p["lcsc"] for p in parts}
     if {"C4109", "C11702"} <= ids:
         lines.append("C4109 与 C11702 共用同一份系列手册（SHA-256 相同），请分别按 MPN 核对。")
+    summary = report["metrics"]
+    if all(value is not None for value in summary.values()):
+        lines += ["", f"已比对字段的整体正确率为 **{summary['field_accuracy']:.2%}**，"
+                  f"召回率为 **{summary['recall']:.2%}**，误填 **{summary['false_fills']}** 个，"
+                  f"锚点通过率为 **{summary['anchor_pass_rate']:.2%}**。"]
     lines += ["", "| LCSC | MPN | 类别 | 页数 | 文本字符数 | SHA-256 前 12 位 | 状态 | 锚点通过率 | 字段正确率 | 误填数 | 召回率 |",
               "|" + "---|" * 11]
     for part, row in zip(parts, report["rows"], strict=True):
@@ -114,6 +119,7 @@ def markdown(parts, report):
 ## 统计口径
 
 仅统计人工核对且有对应草稿的器件。汇总时合并字段计数，分母为空时该项不适用。
+页数和文本字符数取自原始手册清单，不包含局部 OCR 补读的文本。
 
 - 锚点通过率为草稿 fields 中 verified 为真的非空值占全部非空值的比例，目标为全部通过。采用抽取器的验证标记，不重复校验引文。
 - 字段正确率为正确字段数除以已比对字段数。未验证或缺失的值视为空，双方均空计正确。数值按标准单位等值比较。
@@ -122,14 +128,15 @@ def markdown(parts, report):
 
 ## 实跑步骤
 
-将 evals/extract/truth_template.json 复制到 out/truth.json，逐项对照原文，按 FIELDS 标准单位填写，无法确定的保留 null。
+先安装 `python -m pip install -e ".[extract]"`。PDFium 和 RapidOCR 在本机读取乱码表格。
+首次评测时将 evals/extract/truth_template.json 复制到 out/truth.json，逐项对照原文，按 FIELDS 标准单位填写，无法确定的保留 null。
 每个器件核完全部字段后才将 human_verified 改为 true。以下 PowerShell 命令在仓库根目录执行，
 替换服务地址和模型名，使用新的草稿目录。第二行会向配置的服务发送手册文本。
 
 ```powershell
 $env:OPENAI_BASE_URL = '<服务地址含 /v1>'; $env:OPENAI_MODEL = '<模型名>'; $env:OPENAI_API_KEY = [Net.NetworkCredential]::new('', (Read-Host 'API Key' -AsSecureString)).Password
-(Get-Content -Raw -Encoding UTF8 evals/extract/manifest.json | ConvertFrom-Json).parts | ForEach-Object { .venv\Scripts\bomshift.exe extract-part --part $_.lcsc --category $_.category --mpn $_.mpn --datasheet $_.path --out "out/drafts/$($_.lcsc).json" }
-.venv\Scripts\python.exe -X utf8 evals/extract/run_eval.py --check-pdfs --truth out/truth.json --drafts-dir out/drafts
+(Get-Content -Raw -Encoding UTF8 evals/extract/manifest.json | ConvertFrom-Json).parts | ForEach-Object { .venv\Scripts\bomshift.exe extract-part --part $_.lcsc --category $_.category --mpn $_.mpn --datasheet $_.path --out "out/drafts_v5/$($_.lcsc).json" }
+.venv\Scripts\python.exe -X utf8 evals/extract/run_eval.py --check-pdfs --truth out/truth.json --drafts-dir out/drafts_v5
 ```
 """
 

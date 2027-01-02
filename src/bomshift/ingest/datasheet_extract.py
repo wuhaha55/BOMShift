@@ -1,4 +1,4 @@
-"""Text-only PDF extraction. Model output stays separate from engineering snapshots."""
+"""Anchored PDF extraction. Model output stays separate from engineering snapshots."""
 from datetime import datetime, timezone
 from decimal import Decimal
 from fractions import Fraction
@@ -15,7 +15,9 @@ from bomshift.agent.orchestrator import OpenAICompatModel, unique_json_pairs
 from bomshift.normalize import units
 from bomshift.schemas import CatalogPart, Specs
 from .basic_matcher import index, mirror_part
+from .datasheet_codes import code_candidates
 from .datasheet_prompt import PROMPT_VERSION, SYSTEM, USER
+from .datasheet_tables import recover_tables
 
 SCHEMA = "bomshift.datasheet_draft.v1"
 DRAFT = "DATASHEET_AI_DRAFT"
@@ -71,8 +73,8 @@ def pdf_pages(raw):
     except Exception as exc:
         raise ValueError("PDF 无法读取或提取文本") from exc
     if not any(page.strip() for page in pages):
-        raise ValueError("NO_TEXT_LAYER: PDF 无文本层，不支持 OCR")
-    return pages
+        raise ValueError("NO_TEXT_LAYER: PDF 无文本层，仅支持对文本表格局部补读")
+    return recover_tables(raw, pages)
 
 
 def _invalid(token):
@@ -150,7 +152,7 @@ def ask(lcsc, mpn, category, pages, timeout=120, *, selector=""):
         text = "\n".join(f"=== PAGE {i} ===\n{page}" for i, page in block.items())
         # Broken PDF fonts may emit raw controls that make copied JSON invalid.
         # Keep the original block for verification so substitutions cannot be evidence.
-        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "�", text)
+        text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "�", text.translate(_PUNCT))
         try:
             answer = _ask_block(client, prefix + text, timeout)
         except ValueError as exc:
@@ -224,12 +226,15 @@ def _numbers(quote, unit, *, table=False):
 
 _ORDERING = re.compile(r"\b(?:\d+(?:st|nd|rd|th)\s+codes?|ordering(?: information)?|part\s+numbering|how to order)\b"
                        r"|e\.g\.\s*:?\s*[a-z]\s*=|订货|编码规则|型号表示法", re.I)
-_MAPPING = re.compile(r"\b[A-Z]\s*=\s*±?\s*\d+(?:\.\d+)?\s*%", re.I)
+_MAPPING = re.compile(r"(?<!°)\b[A-Z](?:\s*[=:]\s*|\s+)±?\s*\d+(?:\.\d+)?\s*%", re.I)
+_CODE_LABEL = re.compile(r"\b(?:tolerance|dielectric|capacitance|voltage)\s+code\b", re.I)
+_CODE_CELL = re.compile(r"\b(?:[A-Z]{1,2}(?:\s*[=:]\s*|\s+)|\d{3,4}\s*[=:]\s*)"
+                        r"(?:±?\s*\d+(?:\.\d+)?\s*(?:%|V|[pnμu]?F|Ω)|[A-Z]\d[A-Z])")
 _LIMITS = re.compile(r"(?P<min>\bmin\b|最小值)|(?P<typ>\btyp(?:ical)?\b|代表值|典型值)"
                      r"|(?P<max>\bmax\b|最大值)", re.I)
 _SIZES = r"(?:01005|0201|0402|0603|0805|1206|1210|1812|2512)"
 _PACKAGE = re.compile(rf"\b{_SIZES}\b")
-_FAMILY = re.compile(r"\b(?:CL\d{2}|CMI\d{6}[a-z]|MLF\d{4})[a-z0-9]*", re.I)
+_FAMILY = re.compile(rf"\b(?:CL\d{{2}}|CMI\d{{6}}[a-z]|MLF\d{{4}}|{_SIZES}[a-z]+\d)[a-z0-9]*", re.I)
 # 连续的字母数字型号列，排除数值、单位和参数名。
 _MODEL = r"(?:[A-Za-z]+[-_]?\d|\d+[A-Za-z]+[-_]?\d)[A-Za-z0-9_.-]*"
 _COLUMNS = re.compile(rf"(?<![\w.-]){_MODEL}(?:\s+{_MODEL})+(?![\w.-])")
@@ -239,11 +244,13 @@ def _series_row(target, context):
     """Match standalone package or series tokens, never a sibling part number."""
     package = re.search(rf"(?:^|[-_])({_SIZES})(?!\d)", target)
     sizes = set(_PACKAGE.findall(context))
-    if package and sizes:
-        return sizes == {package[1]}
+    if package and sizes and sizes != {package[1]}:
+        return False
     models = {m.group().casefold() for m in _FAMILY.finditer(context)}
     if models and _FAMILY.match(target):
         return len(models) == 1 and target.startswith(next(iter(models)))
+    if package and sizes:
+        return True
     return None
 
 
@@ -274,8 +281,41 @@ def _typ_value(order, values, anchor, unit, key):
     return values[order.index("typ")]
 
 
-def _inductor_value(key, header, anchor):
+def _ocr_inductor(key, header, anchor, target):
+    """Match the entire part pattern including suffix. A triangle denotes one tolerance code."""
+    columns = header.removeprefix("[OCR] ").split(" | ")
+    cells = anchor.split(maxsplit=len(columns) - 1)
+    if len(cells) != len(columns) or columns[-1] != "型号" or len(columns) < 4:
+        return None
+    model = "".join(cells[-1].split()).casefold()
+    if model != target:
+        pattern = re.fullmatch(r"([a-z0-9-]+)[△ɗ]([a-z0-9-]+)", model)
+        if not pattern or not re.fullmatch(pattern[1] + "[a-z]" + pattern[2], target):
+            return None
+    if not re.fullmatch(r"(?:±\d+(?:\.\d+)?%)+", cells[1]):
+        return None
+    if any(not re.fullmatch(r"\d+(?:\.\d+)?", c) for c in cells[:1] + cells[2:-1]):
+        return None
+    # A merged DCR label applies to both its Max and Typ columns.
+    choices = []
+    for i, column in enumerate(columns):
+        if key == "value_base" and i == 0:
+            unit = re.fullmatch(r"\(([μunm]?H)\)", column)
+        elif key == "dcr_ohm" and ("直流电阻" in column or (i and "直流电阻" in columns[i-1])):
+            unit = re.fullmatch(r"(?:直流电阻\s*)?\(([mμ]?Ω)\) typ\.?", column, re.I)
+        elif key == "current_rating_a":
+            unit = re.fullmatch(r"额定电流\s*\(([mμ]?A)\)(?: max\.?)?", column)
+        else:
+            continue
+        if unit:
+            choices.append(next(_numbers(cells[i] + unit[1], unit[1][-1]), None))
+    return choices[0] if len(choices) == 1 else None
+
+
+def _inductor_value(key, header, anchor, target):
     """Resolve bare cells only when header units account for the data columns."""
+    if header.startswith("[OCR] "):
+        return _ocr_inductor(key, header, anchor, target)
     cells = anchor.split()
     if len(cells) < 2:
         return None
@@ -336,12 +376,13 @@ def _check_row(key, number, unit, anchor, header, page, target, named, metadata,
         if len(values) != 2 or values[0] > values[1]:
             return "AMBIGUOUS_QUOTE"
         return None if number == values[0 if key == "temp_min_c" else 1] else "VALUE_NOT_IN_QUOTE"
-    if (series or named) and unit in ("H", "A", "Ω") and re.search(r"\([μunm]?H\)", header):
-        selected = _inductor_value(key, header, anchor)
+    if ((series or named or header.startswith("[OCR] ")) and unit in ("H", "A", "Ω")
+            and re.search(r"\([μunm]?H\)", header)):
+        selected = _inductor_value(key, header, anchor, target)
         if selected is None:
             return "AMBIGUOUS_QUOTE"
         values = [selected]
-        evidence = "MODEL_COLUMN"
+        evidence = "OCR_TABLE" if header.startswith("[OCR] ") else "MODEL_COLUMN"
     elif cols and "typ" in limits:
         return "AMBIGUOUS_QUOTE"
     elif cols:
@@ -392,6 +433,26 @@ def _header_text(text):
     return re.sub(r"(?<=[一-鿿]) (?=[一-鿿])| (?=\()", "", text)
 
 
+def _category(allowed):
+    return next((name for name, fields in FIELDS.items() if fields == allowed), None)
+
+
+def _check_code(item, key, allowed, mpn, page, anchor, value, metadata):
+    # Even when the model supplies the code, re-derive the field, position,
+    # quote and converted value from the cited manual page.
+    for field, decoded in code_candidates(mpn, _category(allowed), [page]):
+        if (key != field or decoded["code"] != item.get("code")
+                or normalize(decoded["quote"]) not in anchor):
+            continue
+        expected = decoded["value"] if key == "dielectric" else Decimal(decoded["value"])
+        if expected != value:
+            return "VALUE_NOT_IN_QUOTE"
+        if metadata is not None:
+            metadata.update(evidence="MPN_CODE", code=decoded["code"])
+        return None
+    return "AMBIGUOUS_QUOTE"
+
+
 def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
     allowed = _draft_fields(allowed)
     if key not in allowed or not isinstance(item, dict):
@@ -421,16 +482,28 @@ def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
     target = normalize(mpn).casefold() if mpn else ""
     named = bool(target and re.search(rf"(?<![\w.-]){re.escape(target)}(?![\w.-])", anchor.casefold()))
     context = heading + " " + anchor
-    if _MAPPING.search(context) or _ORDERING.search(context):
-        return "AMBIGUOUS_QUOTE"
-    series = _series_row(target, context)
-    if series is False:
-        return "AMBIGUOUS_QUOTE"
-    if series and not heading:
-        # A clipped row must not hide a directly preceding ordering label.
-        before = pages[page-1].partition(anchor)[0].rstrip(" :.-")
-        if any(m.end() == len(before) for m in _ORDERING.finditer(before)):
+    coded = item.get("evidence") == "MPN_CODE"
+    if not coded:
+        if _MAPPING.search(context) or _ORDERING.search(context):
             return "AMBIGUOUS_QUOTE"
+        source = pages[page-1]
+        ordering = _ORDERING.search(source) or _CODE_LABEL.search(source)
+        for cell in _CODE_CELL.finditer(source):
+            if (ordering or "=" in cell[0]) and (anchor in cell[0] or cell[0] in anchor):
+                return "AMBIGUOUS_QUOTE"
+        series = _series_row(target, context)
+        if series is False:
+            return "AMBIGUOUS_QUOTE"
+        if series and not heading:
+            # A clipped row must not hide a directly preceding ordering label.
+            before = pages[page-1].partition(anchor)[0].rstrip(" :.-")
+            if any(m.end() == len(before) for m in _ORDERING.finditer(before)):
+                return "AMBIGUOUS_QUOTE"
+    if heading.startswith("[OCR] "):
+        if heading + " " + anchor not in pages[page-1] and "型号" not in heading:
+            return "ANCHOR_NOT_FOUND"
+        if metadata is not None:
+            metadata["evidence"] = "OCR_TABLE"
     unit, value = allowed[key], item.get("value")
     supplied_unit = item.get("unit", "")
     if key == "dielectric" and supplied_unit is None:
@@ -440,6 +513,8 @@ def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
     if key == "dielectric":
         if not _DIELECTRIC.fullmatch(value):
             return "UNIT_INVALID"
+        if coded:
+            return _check_code(item, key, allowed, mpn, pages[page-1], anchor, value, metadata)
         codes = set(_DIELECTRIC.findall(anchor))
         if len(codes) >= 2:
             return "AMBIGUOUS_QUOTE"
@@ -458,6 +533,8 @@ def validate(key, item, allowed, pages, mpn=None, block=None, *, metadata=None):
                 return "UNIT_INVALID"
         except ValueError:
             return "UNIT_INVALID"
+    if coded:
+        return _check_code(item, key, allowed, mpn, pages[page-1], anchor, number, metadata)
     return _check_row(key, number, unit, anchor, heading, pages[page-1], target, named, metadata, series)
 
 
@@ -481,9 +558,35 @@ def _specs(fields):
     return Specs(**values)
 
 
-def _merge_answers(answers, allowed, pages, mpn, *, dielectric=None):
+def _ocr_candidates(pages, allowed, mpn, dielectric):
+    """Read only adjacent rows of a recovered table with an unambiguous selector."""
+    for page, text in enumerate(pages, 1):
+        if "[OCR] " not in text:
+            continue
+        header = ""
+        for row in text.splitlines():
+            if row.startswith("[OCR] "):
+                header = row
+                continue
+            if not header:
+                continue
+            if "型号" in header and allowed == FIELDS["inductor"] and mpn:
+                for key in ("value_base", "dcr_ohm", "current_rating_a"):
+                    value = _ocr_inductor(key, normalize(header), normalize(row), mpn.casefold())
+                    if value is not None:
+                        yield key, dict(value=str(value), unit=allowed[key], header=header, page=page, quote=row)
+            elif "Operation Temperature Range" in header and dielectric:
+                interval = re.fullmatch(r"(\w+) ([+-]?\d+)\s*~\s*([+-]?\d+)", normalize(row))
+                if interval and interval[1] == dielectric:
+                    for key, value in zip(("dielectric", "temp_min_c", "temp_max_c"), interval.groups()):
+                        yield key, dict(value=value.lstrip("+"), unit=allowed[key], header=header, page=page, quote=row)
+                header = ""
+
+
+def _merge_answers(answers, allowed, pages, mpn, *, dielectric=None, tables=()):
     allowed = _draft_fields(allowed)
     candidates = {key: {} for key in allowed}
+    decoded = {key: {} for key in allowed}
     disputed = set()
     rejected, notes = [], []
 
@@ -500,8 +603,16 @@ def _merge_answers(answers, allowed, pages, mpn, *, dielectric=None):
             return
         value = item["value"]
         token = value if key == "dielectric" else Decimal(value)
-        candidates[key].setdefault(token, dict(value=value, unit=allowed[key], page=item["page"],
-                                               quote=item["quote"], verified=True, **metadata))
+        table = decoded if metadata.get("evidence") == "MPN_CODE" else candidates
+        table[key].setdefault(token, dict(value=value, unit=allowed[key], page=item["page"],
+                                          quote=item["quote"], verified=True, **metadata))
+
+    # Complete documented codes even when the model omits them. They still pass
+    # the same independent page, conversion, type and range checks.
+    for key, item in code_candidates(mpn, _category(allowed), pages):
+        record(key, item, None)
+    for key, item in tables:
+        record(key, item, None)
 
     for model, block, answer in answers:
         if answer.get("notes"):
@@ -514,13 +625,18 @@ def _merge_answers(answers, allowed, pages, mpn, *, dielectric=None):
                     or conflict["field"] not in allowed or not isinstance(conflict.get("values"), list)):
                 raise ValueError("无效冲突字段或列表")
             key = conflict["field"]
-            disputed.add(key)
             for item in conflict["values"]:
                 record(key, item, block)
+            # Only a proven code vs. table discrepancy has a defined precedence.
+            if not (decoded[key] and candidates[key]
+                    and any(isinstance(v, dict) and v.get("evidence") == "MPN_CODE" for v in conflict["values"])):
+                disputed.add(key)
 
     fields = dict.fromkeys(allowed)
     conflicts = []
     for key, by_value in candidates.items():
+        if not by_value and key not in disputed:
+            by_value = decoded[key]
         if key in disputed or len(by_value) > 1:
             conflicts.append(dict(field=key, reason="CONFLICT", values=list(by_value.values())))
         elif by_value:
@@ -550,7 +666,10 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
     dielectric = None
     if ref and ref.mpn == identity["mpn"] and ref.category == category:
         if category == "resistor" and ref.specs.value_base is not None:
-            selector = f"（仅用于温度系数分档，目录阻值 {ref.specs.value_base:f}Ω）"
+            selector = (f"（仅用于温度系数分档，目录阻值 {ref.specs.value_base:f}Ω。"
+                        "tempco_ppm 的 header 只抄封装小标题，quote 只抄匹配阻值的一行，不重复封装或其他档。"
+                        "阻值和容差可按编码规则取。功率只能从 Type Power Rating 表取，电压只能从 Type Max. "
+                        "Working Voltage 表取，这两项必须分别提供 header 和匹配封装的整行 quote。）")
         elif category == "mlcc_cap":
             # 镜像未收录的料号也可用同型号报价定位系列表，温度仍须通过 PDF 原文锚点。
             codes = {p.specs.dielectric for p in refs if p.mpn == ref.mpn
@@ -561,13 +680,18 @@ def extract_part(lcsc, category, datasheet, out, *, mpn=None, footprint=None, qu
                             f" 或工作温度范围列，按 {code} 整行抄录，保留参考温度、百分比和区间。"
                             "不得使用温度循环测试条件。）")
     model = identity["mpn"] or ""
+    if category == "mlcc_cap" and not dielectric:
+        codes = {v["value"] for key, v in code_candidates(model, category, pages) if key == "dielectric"}
+        if len(codes) == 1:
+            dielectric = codes.pop()
     if category == "mlcc_cap" and re.fullmatch(r"CL\d{2}[A-Z0-9]{11}", model):
         stem = model[:-1]
         if any(re.search(rf"(?m)^\d+\s+{stem}\s+", page) for page in pages):
-            selector += f"（Product Lineup 省略包装尾码，目标行型号为 {stem}，该行可取电压、公差）"
+            selector += f"（Product Lineup 省略包装尾码，目标行型号为 {stem}，该行可取带单位的容量、电压、公差）"
     answers = ask(lcsc, identity["mpn"], category, pages, timeout, selector=selector)
     model, fields, rejected, conflicts, notes = _merge_answers(
-        answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"], dielectric=dielectric)
+        answers, FIELDS[category], list(map(normalize, pages)), identity["mpn"], dielectric=dielectric,
+        tables=_ocr_candidates(pages, FIELDS[category], model, dielectric))
     if fields.get("temp_min_c") and fields.get("temp_max_c"):
         if Decimal(fields["temp_min_c"]["value"]) > Decimal(fields["temp_max_c"]["value"]):
             for key in ("temp_min_c", "temp_max_c"):

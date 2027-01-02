@@ -32,14 +32,14 @@ BOMShift 是一套面向嘉立创 EDA 生态（**#嘉立创EDA AI生态热身赛
 - **默认离线、可选在线取价、AI 只读不越权** —— 离线用镜像与用户导出；`fetch-quotes` 可选抓取立创商城公开商品页展示价（限速、缓存、带来源与采集时间，失败回退手动导出），不绕过登录/验证码，预留官方 API 适配器槽位；MCP 支持 `catalog_ref` 会话级联，模式 A 仅在工程副本执行并支持自动回滚
 
 ![license MIT](https://img.shields.io/badge/license-MIT-2ea043?style=flat-square)
-![version 4.8.0](https://img.shields.io/badge/version-4.8.0-0969da?style=flat-square)
+![version 4.9.0](https://img.shields.io/badge/version-4.9.0-0969da?style=flat-square)
 ![python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?style=flat-square)
-![tests 843 passed](https://img.shields.io/badge/tests-843%20passed-2ea043?style=flat-square)
+![tests 867 passed](https://img.shields.io/badge/tests-867%20passed-2ea043?style=flat-square)
 ![CI GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088ff?style=flat-square)
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio%20read--only-7c3aed?style=flat-square)
 ![JLC EDA](https://img.shields.io/badge/%E5%98%89%E7%AB%8B%E5%88%9BEDA-AI%E7%94%9F%E6%80%81%E7%83%AD%E8%BA%AB%E8%B5%9B-f97316?style=flat-square)
 
-**当前版本 v4.8.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/) · [抽参评测表](docs/datasheet_eval.md) · [HK32 真实板报告](docs/hk32_real_board_eval.md)
+**当前版本 v4.9.0** · [CHANGELOG](CHANGELOG.md) · [验收指标与边界](ACCEPTANCE.md) · [验收证据](demo/evidence/) · [抽参评测表](docs/datasheet_eval.md) · [HK32 真实板报告](docs/hk32_real_board_eval.md)
 
 下载后双击体验 [demo/workbench.html](demo/workbench.html) · [demo/index.html](demo/index.html)
 
@@ -301,7 +301,8 @@ python evals/llm_bench/run.py --provider openai --base-url "$OPENAI_BASE_URL" --
 
 - **实测规模上限**：单板 **200 行** BOM（`scan` `2.07s` / `run` `2.51s`）与 **500 行** BOM（`scan` `2.25s` / `run` `2.68s`）均已端到端压测通过。组合优化耗时取决于“存在候选的独立换料组数”，而非原始 BOM 总行数。
 - **固定人工复核交付物**：`bomshift scan`、`bomshift run` 与 `import-catalog` 均**固定导出 `missing_evidence_checklist.md`**（含逐料号/逐位号缺失字段与补证责任方）及 `scan.csv` 逐行原因码；本地工作台提供一键下载「缺证清单」按钮。能自动判定的由确定性内核完成，需要人工确认的明确列清、绝不静默跳过。
-- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`843 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
+- **手册抽参**。安装 `python -m pip install -e ".[extract]"` 后，`extract-part` 会在本地用 PDFium 和 RapidOCR 补读部分乱码表格，并将分页文本发送到配置的模型。草稿用 `OCR_TABLE` 标明补读的表头或行。按手册型号规则解码的字段标记为 `MPN_CODE`，记录码段和原文。参数表优先，仍需人工签核。
+- **数据安全与测试基线**：本地工作台仅监听 `127.0.0.1:8765`，上传文件仅在内存中处理；静态检查无法替代热仿真或 EMI 仿真。全量离线测试 **`867 passed`**（已配置 GitHub Actions CI），定点故障注入回归 **M1–M6 `6/6` 检出**；实机模式 A 归档见 [实机记录](docs/client-run.json)。
 
 | 场景 | 是否适用 | 说明 |
 |---|---|---|
@@ -310,7 +311,7 @@ python evals/llm_bench/run.py --provider openai --base-url "$OPENAI_BASE_URL" --
 | 大板（200–500+ 行）快速扫雷与缺证清单整理 | **适用** | 500 行 BOM 3 秒内输出 `scan.csv`、`optimized_bom.csv` 与 `missing_evidence_checklist.md` |
 | 连接器/晶振/MCU 等核心 IC 的自动替换或自动改板 | **不适用** | Tier 2 `manual` 仅查库别/库存/手册；跨封装仅输出 `L3 ECO` 提案供人工评审 |
 | 未导入真实报价时直接用于财务下单结算 | **不适用** | 镜像与抓价仅作参考；正式下单必须导入你的官方报价单并人工核对缺证清单 |
-| 扫描版（无文本层）PDF 手册抽参或替代热/EMI 仿真 | **不适用** | 无文本层返回 `NO_TEXT_LAYER`（不做 OCR）；门禁不替代电路与热/EMI 仿真 |
+| 扫描版（无文本层）PDF 手册抽参或替代热/EMI 仿真 | **不适用** | 无文本层返回 `NO_TEXT_LAYER`。局部 OCR 依赖文本层定位。门禁不替代电路与热/EMI 仿真 |
 
 ---
 
